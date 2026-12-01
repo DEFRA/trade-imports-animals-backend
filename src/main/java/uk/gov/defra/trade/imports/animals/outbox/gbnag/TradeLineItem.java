@@ -35,8 +35,11 @@ public record TradeLineItem(
             TradeProductInstance.instancesFrom(species));
     }
 
-    private static Integer deliveredCountOf(Species species) {
-        return species.getNoOfAnimals() != null ? species.getNoOfAnimals() : species.getQuantity();
+    private static Long deliveredCountOf(Species species) {
+        if (species.getNoOfAnimals() != null) {
+            return species.getNoOfAnimals();
+        }
+        return species.getQuantity() == null ? null : species.getQuantity().longValue();
     }
 
     private static TradeLineItem fromComplementTotals(Commodity entry) {

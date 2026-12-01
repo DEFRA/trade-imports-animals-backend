@@ -16,7 +16,7 @@ public final class NotificationTestData {
         return Species.builder()
             .value("BOV")
             .text("Bovine")
-            .noOfAnimals(10)
+            .noOfAnimals(10L)
             .noOfPackages(5)
             .earTag("UK01234567890")
             .passport("UK0123456700999")
@@ -26,14 +26,7 @@ public final class NotificationTestData {
 
     public static List<Commodity> germinalCommodities() {
         return List.of(
-            Commodity.builder()
-                .name("05111000")
-                .commodityCode("05111000")
-                .temperature("chilled")
-                .species(List.of(
-                    Species.builder().value("1148346").text("Bos taurus").commonName("Domestic Cattle")
-                        .quantity(40).noOfPackages(2).totalGrossWeight(new BigDecimal("24.50")).build()))
-                .build(),
+            bosTaurusGerminalCommodity(bosTaurusGerminalSpecies().quantity(40).build()),
             Commodity.builder()
                 .name("05119985")
                 .commodityCode("05119985")
@@ -42,6 +35,29 @@ public final class NotificationTestData {
                     Species.builder().value("749313").text("Bubalus bubalis").commonName("Water Buffalo")
                         .quantity(7).noOfPackages(1).totalGrossWeight(new BigDecimal("3.10")).build()))
                 .build());
+    }
+
+    public static List<Commodity> germinalCommodityOfAnimals(long noOfAnimals) {
+        return List.of(
+            bosTaurusGerminalCommodity(bosTaurusGerminalSpecies().noOfAnimals(noOfAnimals).build()));
+    }
+
+    private static Species.SpeciesBuilder bosTaurusGerminalSpecies() {
+        return Species.builder()
+            .value("1148346")
+            .text("Bos taurus")
+            .commonName("Domestic Cattle")
+            .noOfPackages(2)
+            .totalGrossWeight(new BigDecimal("24.50"));
+    }
+
+    private static Commodity bosTaurusGerminalCommodity(Species species) {
+        return Commodity.builder()
+            .name("05111000")
+            .commodityCode("05111000")
+            .temperature("chilled")
+            .species(List.of(species))
+            .build();
     }
 
     public static List<ConsignmentParty> consignors() {

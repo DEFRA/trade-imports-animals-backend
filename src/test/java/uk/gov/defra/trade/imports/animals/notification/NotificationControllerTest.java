@@ -157,7 +157,7 @@ class NotificationControllerTest {
             Species species = species();
             Commodity complement = Commodity.builder()
                 .name("Live bovine animals")
-                .totalNoOfAnimals(5)
+                .totalNoOfAnimals(5L)
                 .species(List.of(species))
                 .build();
             NotificationDto notificationDto = NotificationDto.builder()
@@ -312,7 +312,7 @@ class NotificationControllerTest {
                 .build();
             Commodity complement = Commodity.builder()
                 .name("Cow")
-                .totalNoOfAnimals(2)
+                .totalNoOfAnimals(2L)
                 .totalNoOfPackages(1)
                 .species(List.of(species))
                 .build();

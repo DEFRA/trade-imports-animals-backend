@@ -98,7 +98,7 @@ class NotificationIT extends IntegrationBase {
             .name("Live bovine animals")
             .commodityCode("0102")
             .description("Live cattle")
-            .totalNoOfAnimals(10)
+            .totalNoOfAnimals(10L)
             .totalNoOfPackages(5)
             .species(List.of(species))
             .build();
@@ -583,7 +583,7 @@ class NotificationIT extends IntegrationBase {
         Species initialSpecies = Species.builder()
             .value("OVI")
             .text("Ovine")
-            .noOfAnimals(5)
+            .noOfAnimals(5L)
             .noOfPackages(2)
             .earTag("UK09876543210")
             .passport("UK0987654300888")
@@ -593,7 +593,7 @@ class NotificationIT extends IntegrationBase {
             .name("Live ovine animals")
             .commodityCode("0104")
             .description("Live sheep")
-            .totalNoOfAnimals(5)
+            .totalNoOfAnimals(5L)
             .totalNoOfPackages(2)
             .species(List.of(initialSpecies))
             .build();
@@ -619,7 +619,7 @@ class NotificationIT extends IntegrationBase {
             .name("Live bovine animals")
             .commodityCode("0102")
             .description("Live cattle")
-            .totalNoOfAnimals(10)
+            .totalNoOfAnimals(10L)
             .totalNoOfPackages(5)
             .species(List.of(updatedSpecies))
             .build();
@@ -1886,7 +1886,7 @@ class NotificationIT extends IntegrationBase {
                 Commodity::getDescription,
                 Commodity::getTotalNoOfAnimals,
                 Commodity::getTotalNoOfPackages)
-            .containsExactly("Live bovine animals", "0102", "Live cattle", 10, 5);
+            .containsExactly("Live bovine animals", "0102", "Live cattle", 10L, 5);
 
         Species species = complement.getSpecies().getFirst();
         assertThat(species)
@@ -1899,7 +1899,7 @@ class NotificationIT extends IntegrationBase {
                 Species::getPassport,
                 Species::getMicrochip)
             .containsExactly(
-                "BOV", "Bovine", 10, 5, "UK01234567890", "UK0123456700999", "900123456789012");
+                "BOV", "Bovine", 10L, 5, "UK01234567890", "UK0123456700999", "900123456789012");
 
         assertThat(notificationAggregate.getNotification())
             .extracting(Notification::getReasonForImport, Notification::getCphNumber)
@@ -2724,7 +2724,7 @@ class NotificationIT extends IntegrationBase {
     private NotificationDto sourceNotificationWithAllOperators() {
         Commodity complement = Commodity.builder()
             .name("Live bovine animals")
-            .totalNoOfAnimals(10)
+            .totalNoOfAnimals(10L)
             .totalNoOfPackages(5)
             .species(List.of(NotificationTestData.species()))
             .build();
@@ -2937,17 +2937,71 @@ class NotificationIT extends IntegrationBase {
         assertThat(event.getSubType()).isEqualTo("GBN-AG");
         assertThat(event.getEventType()).isEqualTo("uk.gov.defra.imports.notification.NotificationSubmitted");
         assertThat(event.getAggregateVersion()).isEqualTo(2L);
-        assertThat(gbnAgTradeLineQuantities(event)).containsExactly(40, 7);
+        assertThat(gbnAgTradeLineQuantities(event)).containsExactly(40L, 7L);
+    }
+
+    @Test
+    void submit_shouldPublishATradeLineQuantityAboveTheLargestInteger() {
+        NotificationDto dto = createNotificationDto("GB", "Germinal products");
+        dto.setCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        dto.setCommodities(NotificationTestData.germinalCommodityOfAnimals(3_000_000_000L));
+        String referenceNumber = createAndRead(dto).getReferenceNumber();
+
+        submit(referenceNumber);
+
+        assertThat(gbnAgTradeLineQuantities(submittedOutboxEvent())).containsExactly(3_000_000_000L);
+    }
+
+    @Test
+    void save_shouldKeepANumberOfAnimalsUpToTheLargestLongExactly() {
+        String referenceNumber = createDraftReference();
+        String largestLong = String.valueOf(Long.MAX_VALUE);
+
+        saveRawAndReadStoredNotification(referenceNumber, Map.of("commodities", List.of(Map.of(
+            "name", "Live cattle",
+            "totalNoOfAnimals", largestLong,
+            "species", List.of(Map.of("value", "BOV", "noOfAnimals", largestLong))))));
+
+        Commodity commodity = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getNotification().getCommodities().getFirst();
+        assertThat(commodity.getTotalNoOfAnimals()).isEqualTo(Long.MAX_VALUE);
+        assertThat(commodity.getSpecies().getFirst().getNoOfAnimals()).isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void save_shouldKeepAGerminalSpeciesIdentificationAnswersWithDateOnlyDates() {
+        String referenceNumber = createDraftReference();
+
+        Document storedNotification = saveRawAndReadStoredNotification(referenceNumber, Map.of("commodities", List.of(Map.of(
+            "name", "05111000",
+            "species", List.of(Map.of(
+                "value", "1148346",
+                "donorNameOrId", "Donor-7731",
+                "collectionDate", "2026-03-27",
+                "productionDate", "2026-04-02",
+                "identificationMark", "MARK-5521"))))));
+
+        Species storedSpecies = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getNotification().getCommodities().getFirst().getSpecies().getFirst();
+        assertThat(storedSpecies)
+            .extracting(Species::getDonorNameOrId, Species::getCollectionDate, Species::getProductionDate,
+                Species::getIdentificationMark)
+            .containsExactly("Donor-7731", LocalDate.parse("2026-03-27"), LocalDate.parse("2026-04-02"), "MARK-5521");
+        Document rawSpecies = ((List<Document>) storedNotification.getList("commodities", Document.class)
+            .getFirst().get("species")).getFirst();
+        assertThat(rawSpecies.get("collectionDate")).isEqualTo("2026-03-27");
+        assertThat(rawSpecies.get("productionDate")).isEqualTo("2026-04-02");
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Object> gbnAgTradeLineQuantities(OutboxEvent event) {
+    private static List<Long> gbnAgTradeLineQuantities(OutboxEvent event) {
         Map<String, Object> consignment = (Map<String, Object>) event.getData().get("specifiedConsignment");
         List<Map<String, Object>> items = (List<Map<String, Object>>) consignment.get("includedConsignmentItem");
         return items.stream()
             .flatMap(item -> ((List<Map<String, Object>>) item.get("includedTradeLineItem")).stream())
             .map(line -> ((List<Map<String, Object>>) line.get("specifiedLineTradeDelivery")).getFirst())
-            .map(delivery -> ((Map<String, Object>) delivery.get("productUnitQuantity")).get("content"))
+            .map(delivery -> ((Number) ((Map<String, Object>) delivery.get("productUnitQuantity")).get("content")).longValue())
             .toList();
     }
 

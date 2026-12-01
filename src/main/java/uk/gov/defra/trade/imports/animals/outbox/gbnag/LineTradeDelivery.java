@@ -4,10 +4,10 @@ import java.util.List;
 
 public record LineTradeDelivery(ProductUnitQuantity productUnitQuantity) {
 
-    public record ProductUnitQuantity(Integer content, String unitCode) {}
+    public record ProductUnitQuantity(Long content, String unitCode) {}
 
     @SuppressWarnings("java:S1168")
-    static List<LineTradeDelivery> ofQuantity(Integer quantity) {
+    static List<LineTradeDelivery> ofQuantity(Long quantity) {
         if (quantity == null) {
             return null;
         }
