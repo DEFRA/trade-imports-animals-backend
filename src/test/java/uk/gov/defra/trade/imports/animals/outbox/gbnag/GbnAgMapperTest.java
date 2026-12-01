@@ -731,7 +731,7 @@ class GbnAgMapperTest {
                 assertThat(buffalo.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(3);
                 assertThat(buffalo.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(2);
             });
-        assertThat(lines).allSatisfy(line -> {
+        assertThat(lines).isNotEmpty().allSatisfy(line -> {
             assertThat(line.applicableClassification()).singleElement()
                 .satisfies(c -> assertThat(c.classCode().value()).isEqualTo("0102"));
             assertThat(line.commonName()).isNull();
@@ -762,7 +762,7 @@ class GbnAgMapperTest {
 
         List<TradeLineItem> lines = germinalTradeLines(mapper.toGbnAgEventData(germinalNotification(), 1, List.of()));
 
-        assertThat(lines).allSatisfy(line -> {
+        assertThat(lines).isNotEmpty().allSatisfy(line -> {
             JsonNode tradeLine = objectMapper.valueToTree(line);
             assertThat(tradeLine.fieldNames()).toIterable().isSubsetOf(
                 "applicableClassification",
@@ -785,7 +785,7 @@ class GbnAgMapperTest {
 
         List<TradeLineItem> lines = germinalTradeLines(mapper.toGbnAgEventData(germinalNotification(), 1, List.of()));
 
-        assertThat(lines).allSatisfy(line -> assertThat(objectMapper.valueToTree(line).fieldNames()).toIterable()
+        assertThat(lines).isNotEmpty().allSatisfy(line -> assertThat(objectMapper.valueToTree(line).fieldNames()).toIterable()
             .containsExactlyInAnyOrder(
                 "applicableClassification",
                 "description",
