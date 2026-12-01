@@ -48,6 +48,8 @@ public class NotificationAggregate {
 
     private NotificationStatus status;
 
+    private NotificationCategory category;
+
     private Instant created;
 
     private Instant updated;

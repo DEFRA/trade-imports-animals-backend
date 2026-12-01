@@ -967,7 +967,7 @@ class NotificationControllerTest {
         @Test
         void findDashboardPage_shouldReturnEmptyPage() throws Exception {
             // Given
-            when(notificationService.findDashboardPage(eq(1), isNull(), isNull(), eq(ORG_ID))).thenReturn(
+            when(notificationService.findDashboardPage(eq(1), isNull(), isNull(), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(Collections.emptyList(), 1, 25, 0, 0, 0));
 
             // When & Then
@@ -999,7 +999,7 @@ class NotificationControllerTest {
                 consignors().getLast(),
                 Transport.builder().transporter(transporters().getLast()).build());
 
-            when(notificationService.findDashboardPage(eq(1), isNull(), isNull(), eq(ORG_ID))).thenReturn(
+            when(notificationService.findDashboardPage(eq(1), isNull(), isNull(), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(List.of(notification1, notification2), 1, 25, 2, 2,
                     1));
 
@@ -1033,7 +1033,7 @@ class NotificationControllerTest {
         @Test
         void findDashboardPage_shouldPassPageParam() throws Exception {
             // Given
-            when(notificationService.findDashboardPage(eq(2), isNull(), isNull(), eq(ORG_ID))).thenReturn(
+            when(notificationService.findDashboardPage(eq(2), isNull(), isNull(), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(Collections.emptyList(), 2, 25, 0, 120, 3));
 
             // When & Then
@@ -1050,7 +1050,7 @@ class NotificationControllerTest {
 
         @Test
         void findDashboardPage_shouldPassSortParam() throws Exception {
-            when(notificationService.findDashboardPage(eq(1), eq("createdAt,desc"), isNull(), eq(ORG_ID))).thenReturn(
+            when(notificationService.findDashboardPage(eq(1), eq("createdAt,desc"), isNull(), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(Collections.emptyList(), 1, 25, 0, 0, 0));
 
             mockMvc.perform(get("/notifications")
@@ -1059,12 +1059,12 @@ class NotificationControllerTest {
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
                 .andExpect(status().isOk());
 
-            verify(notificationService).findDashboardPage(1, "createdAt,desc", null, ORG_ID);
+            verify(notificationService).findDashboardPage(1, "createdAt,desc", null, null, ORG_ID);
         }
 
         @Test
         void findDashboardPage_shouldPassReferenceNumberParam() throws Exception {
-            when(notificationService.findDashboardPage(eq(1), isNull(), eq(REF_1), eq(ORG_ID))).thenReturn(
+            when(notificationService.findDashboardPage(eq(1), isNull(), eq(REF_1), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(Collections.emptyList(), 1, 25, 0, 0, 0));
 
             mockMvc.perform(get("/notifications")
@@ -1073,12 +1073,12 @@ class NotificationControllerTest {
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
                 .andExpect(status().isOk());
 
-            verify(notificationService).findDashboardPage(1, null, REF_1, ORG_ID);
+            verify(notificationService).findDashboardPage(1, null, REF_1, null, ORG_ID);
         }
 
         @Test
         void findDashboardPage_shouldPassInvalidReferenceNumberToService() throws Exception {
-            when(notificationService.findDashboardPage(eq(1), isNull(), eq("invalid-ref"), eq(ORG_ID))).thenReturn(
+            when(notificationService.findDashboardPage(eq(1), isNull(), eq("invalid-ref"), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(Collections.emptyList(), 1, 25, 0, 0, 0));
 
             mockMvc.perform(get("/notifications")
@@ -1087,7 +1087,7 @@ class NotificationControllerTest {
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
                 .andExpect(status().isOk());
 
-            verify(notificationService).findDashboardPage(1, null, "invalid-ref", ORG_ID);
+            verify(notificationService).findDashboardPage(1, null, "invalid-ref", null, ORG_ID);
         }
     }
 

@@ -698,15 +698,15 @@ class NotificationServiceTest {
         void findDashboardPage_shouldReturnEmptyPage() {
             Page<NotificationView> emptyPage = new PageImpl<>(
                 Collections.emptyList(), PageRequest.of(0, 54), 0);
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).isEmpty();
             assertThat(result.totalElements()).isZero();
             verify(notificationRepository, times(1))
-                .findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
@@ -723,10 +723,10 @@ class NotificationServiceTest {
             Page<NotificationView> page = new PageImpl<>(
                 List.of(draft, submitted), PageRequest.of(0, 54), 0);
 
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(page);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).hasSize(2);
             assertThat(result.content()).extracting(NotificationView::getStatus)
@@ -734,7 +734,7 @@ class NotificationServiceTest {
             assertThat(result.page()).isEqualTo(1);
             assertThat(result.size()).isEqualTo(54);
             verify(notificationRepository, times(1))
-                .findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
@@ -746,10 +746,10 @@ class NotificationServiceTest {
                 .build();
             Page<NotificationView> page = new PageImpl<>(
                 List.of(view), PageRequest.of(0, 54), 1);
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(page);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).hasSize(1);
             assertThat(result.content().getFirst().getReferenceNumber()).isEqualTo(
@@ -768,10 +768,10 @@ class NotificationServiceTest {
             Page<NotificationView> page = new PageImpl<>(
                 List.of(amend), PageRequest.of(0, 54), 0);
 
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(page);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).hasSize(1);
             assertThat(result.content()).extracting(NotificationView::getStatus)
@@ -782,14 +782,14 @@ class NotificationServiceTest {
         void findDashboardPage_shouldUseCreatedAtSort_whenRequested() {
             Page<NotificationView> emptyPage = new PageImpl<>(
                 Collections.emptyList(), PageRequest.of(0, 54), 0);
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
-            notificationService.findDashboardPage(1, "createdAt,asc", null, ORG_ID);
+            notificationService.findDashboardPage(1, "createdAt,asc", null, null, ORG_ID);
 
             ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-            verify(notificationRepository).findAllViewByStatusInAndOrganisationId(
-                eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), pageableCaptor.capture());
+            verify(notificationRepository).findAllViewByStatusInAndOrganisationIdAndCategoryIn(
+                eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), pageableCaptor.capture());
             assertThat(pageableCaptor.getValue().getSort().getOrderFor("created").getDirection())
                 .isEqualTo(Sort.Direction.ASC);
         }
@@ -801,46 +801,50 @@ class NotificationServiceTest {
                 .status(DRAFT)
                 .build();
 
-            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID))
+            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched()))
                 .thenReturn(Optional.of(draft));
 
             NotificationPageResponse result =
-                notificationService.findDashboardPage(1, null, "GBN-AG-26-ABC123", ORG_ID);
+                notificationService.findDashboardPage(1, null, "GBN-AG-26-ABC123", null, ORG_ID);
 
             assertThat(result.content()).hasSize(1);
             assertThat(result.content().getFirst().getReferenceNumber())
                 .isEqualTo("GBN-AG-26-ABC123");
             assertThat(result.totalElements()).isEqualTo(1);
             verify(notificationRepository, never())
-                .findAllViewByStatusInAndOrganisationId(any(), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(any(), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
         void findDashboardPage_shouldReturnEmptyPage_whenReferenceNumberNotFound() {
-            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ZZZZZZ", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID))
+            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ZZZZZZ", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched()))
                 .thenReturn(Optional.empty());
 
             NotificationPageResponse result =
-                notificationService.findDashboardPage(1, null, "GBN-AG-26-ZZZZZZ", ORG_ID);
+                notificationService.findDashboardPage(1, null, "GBN-AG-26-ZZZZZZ", null, ORG_ID);
 
             assertThat(result.content()).isEmpty();
             assertThat(result.totalElements()).isZero();
             verify(notificationRepository, never())
-                .findAllViewByStatusInAndOrganisationId(any(), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(any(), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
         void findDashboardPage_shouldTrimReferenceNumber_beforeLookup() {
-            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID))
+            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched()))
                 .thenReturn(Optional.empty());
 
-            notificationService.findDashboardPage(1, null, "  GBN-AG-26-ABC123  ", ORG_ID);
+            notificationService.findDashboardPage(1, null, "  GBN-AG-26-ABC123  ", null, ORG_ID);
 
-            verify(notificationRepository).findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID);
+            verify(notificationRepository).findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched());
         }
     }
 
@@ -2639,7 +2643,22 @@ class NotificationServiceTest {
         }
 
         @Test
-        void saveNotification_shouldLogOnlyTheSavedReference_whenCreating() {
+        void saveNotification_shouldLogOnlyTheSavedReferenceAndCategory_whenCreating() {
+            when(referenceNumberGenerator.generate()).thenReturn(REFERENCE);
+            when(notificationRepository.save(any(NotificationAggregate.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+            NotificationDto germinal = NotificationDto.builder()
+                .category(NotificationCategory.GERMINAL_PRODUCTS).build();
+
+            List<String> messages = messagesLoggedDuring(
+                () -> notificationService.saveNotification(germinal, "trace", null, ORG_ID));
+
+            assertThat(messages).containsExactly(
+                "NotificationAggregate saved with reference number: GBN-AG-26-LOG001 and category: germinal-products");
+        }
+
+        @Test
+        void saveNotification_shouldLogLiveAnimals_whenTheRecordHasNoCategory() {
             when(referenceNumberGenerator.generate()).thenReturn(REFERENCE);
             when(notificationRepository.save(any(NotificationAggregate.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -2647,7 +2666,8 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.saveNotification(NotificationDto.builder().build(), "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("NotificationAggregate saved with reference number: GBN-AG-26-LOG001");
+            assertThat(messages).containsExactly(
+                "NotificationAggregate saved with reference number: GBN-AG-26-LOG001 and category: live-animals");
         }
     }
 

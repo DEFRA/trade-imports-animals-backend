@@ -150,6 +150,7 @@ public class NotificationService {
         log.info("Copying notification {} in status {} from its {} answers", referenceNumber,
             source.getStatus(), copyingPreAmendSnapshot ? "pre-amendment" : "own");
         NotificationDto copyDto = NotificationDto.builder()
+            .category(source.getCategory())
             .fulfilments(fulfilmentsToCopy == null ? null : deepCopyFulfilments(fulfilmentsToCopy))
             .build();
         return createNotification(copyDto, correlationId, actor, organisationId);
@@ -173,17 +174,18 @@ public class NotificationService {
 
     @Timed("service.findDashboardPage.time")
     public NotificationPageResponse findDashboardPage(
-        int page, String sort, String referenceNumber, String organisationId) {
+        int page, String sort, String referenceNumber, NotificationCategory category, String organisationId) {
         List<NotificationStatus> dashboardStatuses = List.of(
             NotificationStatus.DRAFT, NotificationStatus.SUBMITTED, NotificationStatus.AMEND);
+        List<NotificationCategory> categories = NotificationCategory.countedAs(category).storedValuesMatched();
         var pageable = PageRequest.of(page - 1, listPageSize, NotificationSort.toSort(sort));
 
         String trimmedReferenceNumber = StringUtils.trimToNull(referenceNumber);
         if (trimmedReferenceNumber != null) {
             log.debug("Fetching notification by reference {} for dashboard", trimmedReferenceNumber);
             Page<NotificationView> matched = notificationRepository
-                .findViewByReferenceNumberAndStatusInAndOrganisationId(
-                    trimmedReferenceNumber, dashboardStatuses, organisationId)
+                .findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                    trimmedReferenceNumber, dashboardStatuses, organisationId, categories)
                 .<Page<NotificationView>>map(notification ->
                     new PageImpl<>(List.of(notification), pageable, 1))
                 .orElseGet(() -> Page.empty(pageable));
@@ -193,8 +195,8 @@ public class NotificationService {
         }
 
         log.debug("Fetching notifications page {} (size {}) with sort {}", page, listPageSize, sort);
-        Page<NotificationView> result = notificationRepository.findAllViewByStatusInAndOrganisationId(
-            dashboardStatuses, organisationId, pageable);
+        Page<NotificationView> result = notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(
+            dashboardStatuses, organisationId, categories, pageable);
         log.debug("Found {} notifications on page {} of {}",
             result.getNumberOfElements(), result.getNumber() + 1, result.getTotalPages());
         return NotificationPageResponse.from(result);
@@ -458,6 +460,7 @@ public class NotificationService {
         NotificationAggregate notificationAggregate = new NotificationAggregate();
         notificationAggregate.setCreated(clock.instant());
         notificationAggregate.setOrganisationId(organisationId);
+        notificationAggregate.setCategory(dto.getCategory());
         stampExpiry(notificationAggregate);
         setNotificationDetails(dto, notificationAggregate);
         int maxAttempts = 3;
@@ -472,7 +475,8 @@ public class NotificationService {
                     NotificationStatus.DRAFT,
                     OutboxEventType.NOTIFICATION_CREATED,
                     actor);
-                log.info("NotificationAggregate saved with reference number: {}", saved.getReferenceNumber());
+                log.info("NotificationAggregate saved with reference number: {} and category: {}",
+                    saved.getReferenceNumber(), NotificationCategory.countedAsSetId(saved.getCategory()));
                 return saved;
             } catch (DuplicateKeyException collision) {
                 log.warn("Reference number {} collided on persistence attempt {}/{}",

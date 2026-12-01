@@ -20,16 +20,18 @@ public interface NotificationRepository extends MongoRepository<NotificationAggr
 
     @Query(
         value = "{ 'referenceNumber': ?0, 'organisationId': ?1 }",
-        fields = "{ 'referenceNumber': 1, 'concurrencyToken': 1, 'status': 1, 'created': 1, "
+        fields = "{ 'referenceNumber': 1, 'concurrencyToken': 1, 'status': 1, 'category': 1, 'created': 1, "
             + "'submittedAt': 1, 'fulfilments': 1, 'answersDifferFromSubmitted': 1 }")
     Optional<NotificationAggregate> findFulfilmentFieldsByReferenceNumberAndOrganisationId(
         String referenceNumber, String organisationId);
 
-    Optional<NotificationView> findViewByReferenceNumberAndStatusInAndOrganisationId(
-        String referenceNumber, List<NotificationStatus> statuses, String organisationId);
+    Optional<NotificationView> findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+        String referenceNumber, List<NotificationStatus> statuses, String organisationId,
+        List<NotificationCategory> categories);
 
-    Page<NotificationView> findAllViewByStatusInAndOrganisationId(
-        List<NotificationStatus> statuses, String organisationId, Pageable pageable);
+    Page<NotificationView> findAllViewByStatusInAndOrganisationIdAndCategoryIn(
+        List<NotificationStatus> statuses, String organisationId, List<NotificationCategory> categories,
+        Pageable pageable);
 
     Optional<NotificationExpiry> findExpiryByReferenceNumber(String referenceNumber);
 

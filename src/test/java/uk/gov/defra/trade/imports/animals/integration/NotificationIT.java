@@ -2,6 +2,8 @@ package uk.gov.defra.trade.imports.animals.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
 import java.time.Instant;
@@ -34,6 +36,7 @@ import uk.gov.defra.trade.imports.animals.notification.ConsignmentParty;
 import uk.gov.defra.trade.imports.animals.notification.MeansOfTransport;
 import uk.gov.defra.trade.imports.animals.notification.Notification;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
+import uk.gov.defra.trade.imports.animals.notification.NotificationCategory;
 import uk.gov.defra.trade.imports.animals.notification.NotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.NotificationPageResponse;
@@ -75,6 +78,9 @@ class NotificationIT extends IntegrationBase {
 
     @Autowired
     private MongoTemplate mongoTemplate;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @BeforeEach
     void setUp() {
@@ -1835,12 +1841,20 @@ class NotificationIT extends IntegrationBase {
 
     private NotificationPageResponse findAllNotificationsPage(
         int page, String sort, String referenceNumber) {
+        return findAllNotificationsPage(page, sort, referenceNumber, null);
+    }
+
+    private NotificationPageResponse findAllNotificationsPage(
+        int page, String sort, String referenceNumber, String category) {
         String uri = NOTIFICATION_ENDPOINT + "?page=" + page;
         if (sort != null) {
             uri += "&sort=" + sort;
         }
         if (referenceNumber != null) {
             uri += "&referenceNumber=" + referenceNumber;
+        }
+        if (category != null) {
+            uri += "&category=" + category;
         }
         return webClient("NoAuth")
             .get()
@@ -2774,6 +2788,157 @@ class NotificationIT extends IntegrationBase {
         assertThat(fulfilmentsView).isNotNull();
         assertThat(fulfilmentsView.get("answersDifferFromSubmitted")).isInstanceOf(Boolean.class);
         return (Boolean) fulfilmentsView.get("answersDifferFromSubmitted");
+    }
+
+    @Test
+    void post_shouldStoreTheCategoryAtTheRootOfTheRecord() {
+        NotificationAggregate germinal = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        NotificationAggregate live = createInCategory(NotificationCategory.LIVE_ANIMALS);
+
+        assertThat(storedCategory(germinal.getReferenceNumber())).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(storedCategory(live.getReferenceNumber())).isEqualTo("LIVE_ANIMALS");
+        assertThat(germinal.getCategory()).isEqualTo(NotificationCategory.GERMINAL_PRODUCTS);
+    }
+
+    @Test
+    void writes_shouldLeaveTheStoredCategoryAsItWasCreated() {
+        String referenceNumber = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+
+        NotificationDto replacement = sourceNotificationWithAllOperators();
+        replacement.setCategory(NotificationCategory.LIVE_ANIMALS);
+        putWhileAmending(referenceNumber, replacement);
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        submit(referenceNumber);
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
+            .exchange().expectStatus().isOk();
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", referenceNumber)
+            .exchange().expectStatus().isOk();
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+    }
+
+    @Test
+    void copy_shouldKeepTheSourceCategory() {
+        NotificationAggregate source = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+
+        NotificationAggregate copy = copyAndRead(source);
+
+        assertThat(storedCategory(copy.getReferenceNumber())).isEqualTo("GERMINAL_PRODUCTS");
+    }
+
+    @Test
+    void findFulfilments_shouldReturnTheCategoryAndCountARecordWithNoneAsLiveAnimals() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String uncategorisedReference = createDraftReference();
+
+        assertThat(storedCategory(uncategorisedReference)).isNull();
+        assertThat(fulfilmentsCategory(germinalReference)).isEqualTo("germinal-products");
+        assertThat(fulfilmentsCategory(uncategorisedReference)).isEqualTo("live-animals");
+    }
+
+    @Test
+    void save_shouldSaveAndSubmitARecordWithNoCategoryAsLiveAnimals() {
+        String referenceNumber = createDraftReference();
+
+        NotificationDto replacement = sourceNotificationWithAllOperators();
+        putWhileAmending(referenceNumber, replacement);
+        submit(referenceNumber);
+
+        assertThat(fulfilmentsCategory(referenceNumber)).isEqualTo("live-animals");
+        assertThat(findNotificationsIn("live-animals", null).content())
+            .extracting(NotificationView::getReferenceNumber).containsExactly(referenceNumber);
+        assertThat(findAllNotificationsPage().content())
+            .extracting(NotificationView::getStatus).containsExactly(NotificationStatus.SUBMITTED);
+    }
+
+    @Test
+    void findAll_shouldListEachCategoryOnItsOwn() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String liveReference = createInCategory(NotificationCategory.LIVE_ANIMALS).getReferenceNumber();
+        String uncategorisedReference = createDraftReference();
+
+        assertThat(findNotificationsIn("germinal-products", null).content())
+            .extracting(NotificationView::getReferenceNumber).containsExactly(germinalReference);
+        assertThat(findNotificationsIn("live-animals", null).content())
+            .extracting(NotificationView::getReferenceNumber)
+            .containsExactlyInAnyOrder(liveReference, uncategorisedReference);
+        assertThat(findAllNotificationsPage().content())
+            .extracting(NotificationView::getReferenceNumber)
+            .containsExactlyInAnyOrder(liveReference, uncategorisedReference);
+        assertThat(findNotificationsIn("live-animals", germinalReference).content()).isEmpty();
+        assertThat(findNotificationsIn("germinal-products", germinalReference).content()).hasSize(1);
+    }
+
+    @Test
+    void findAll_shouldRefuseAnUnknownCategory() {
+        webClient("NoAuth")
+            .get().uri(NOTIFICATION_ENDPOINT + "?category=plants")
+            .exchange()
+            .expectStatus().isBadRequest();
+    }
+
+    @Test
+    void post_shouldRefuseAnUnknownCategory() {
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT)
+            .bodyValue(Map.of("notification", Map.of("category", "plants")))
+            .exchange()
+            .expectStatus().isBadRequest();
+    }
+
+    @Test
+    void post_shouldWriteTheSameCreatedEventEnvelopeForEachCategory() {
+        createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        createInCategory(NotificationCategory.LIVE_ANIMALS);
+
+        List<OutboxEvent> events = outboxEventRepository.findAll();
+
+        assertThat(events).hasSize(2);
+        assertThat(envelopeKeys(events.get(0))).isEqualTo(envelopeKeys(events.get(1)));
+        assertThat(events).allSatisfy(event -> {
+            assertThat(event.getAggregateType()).isEqualTo("Notification");
+            assertThat(event.getSubType()).isEqualTo("GBN-AG");
+            assertThat(event.getAggregateVersion()).isEqualTo(1L);
+            assertThat(event.getEventId()).isNotNull();
+            assertThat(event.getAggregateId()).isNotNull();
+            assertThat(event.getTimestamp()).isNotNull();
+            assertThat(event.getMetadata()).isNotNull();
+            assertThat(event.getStatusChanges()).hasSize(1);
+        });
+    }
+
+    private List<String> envelopeKeys(OutboxEvent event) {
+        return objectMapper
+            .convertValue(event, new TypeReference<Map<String, Object>>() { })
+            .keySet().stream().sorted().toList();
+    }
+
+    private NotificationAggregate createInCategory(NotificationCategory category) {
+        NotificationDto dto = createNotificationDto("GB", "Live cattle");
+        dto.setCategory(category);
+        return createAndRead(dto);
+    }
+
+    private String storedCategory(String referenceNumber) {
+        return NotificationTestSupport.storedDocument(mongoTemplate, referenceNumber).getString("category");
+    }
+
+    private String fulfilmentsCategory(String referenceNumber) {
+        Map<?, ?> view = webClient("NoAuth")
+            .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/fulfilments", referenceNumber)
+            .exchange().expectStatus().isOk()
+            .expectBody(Map.class).returnResult().getResponseBody();
+        return (String) view.get("category");
+    }
+
+    private NotificationPageResponse findNotificationsIn(String category, String referenceNumber) {
+        return findAllNotificationsPage(1, null, referenceNumber, category);
     }
 
 }
