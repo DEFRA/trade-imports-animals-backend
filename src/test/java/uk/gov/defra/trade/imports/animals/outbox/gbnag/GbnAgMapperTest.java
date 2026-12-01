@@ -34,6 +34,7 @@ import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.notification.Transporter;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
+import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
 
 class GbnAgMapperTest {
 
@@ -736,6 +737,89 @@ class GbnAgMapperTest {
             assertThat(line.commonName()).isNull();
             assertThat(line.description()).isNull();
         });
+    }
+
+    @Test
+    void shouldPublishEachGerminalSpeciesQuantityAsItsTradeLineQuantity() {
+        GbnAgEventData eventData = mapper.toGbnAgEventData(germinalNotification(), 1, List.of());
+
+        assertThat(germinalTradeLines(eventData)).satisfiesExactly(
+            semen -> {
+                assertThat(semen.scientificName()).isEqualTo("Bos taurus");
+                assertThat(semen.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(40);
+                assertThat(semen.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(2);
+            },
+            embryos -> {
+                assertThat(embryos.scientificName()).isEqualTo("Bubalus bubalis");
+                assertThat(embryos.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(7);
+                assertThat(embryos.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(1);
+            });
+    }
+
+    @Test
+    void shouldSendOnlyTheTradeLineAndDeliveryKeysTheProfileDefinesForAGerminalNotification() {
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        List<TradeLineItem> lines = germinalTradeLines(mapper.toGbnAgEventData(germinalNotification(), 1, List.of()));
+
+        assertThat(lines).allSatisfy(line -> {
+            JsonNode tradeLine = objectMapper.valueToTree(line);
+            assertThat(tradeLine.fieldNames()).toIterable().isSubsetOf(
+                "applicableClassification",
+                "description",
+                "scientificName",
+                "commonName",
+                "specifiedLineTradeDelivery",
+                "physicalReferencedLogisticsPackage",
+                "individualTradeProductInstance");
+            JsonNode delivery = tradeLine.get("specifiedLineTradeDelivery").get(0);
+            assertThat(delivery.fieldNames()).toIterable().containsExactly("productUnitQuantity");
+            assertThat(delivery.get("productUnitQuantity").fieldNames()).toIterable()
+                .isSubsetOf("content", "unitCode");
+        });
+    }
+
+    @Test
+    void shouldPublishAGerminalTradeLineWithOnlyTheProfilesTradeLineKeys() {
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        List<TradeLineItem> lines = germinalTradeLines(mapper.toGbnAgEventData(germinalNotification(), 1, List.of()));
+
+        assertThat(lines).allSatisfy(line -> assertThat(objectMapper.valueToTree(line).fieldNames()).toIterable()
+            .containsExactlyInAnyOrder(
+                "applicableClassification",
+                "description",
+                "scientificName",
+                "commonName",
+                "specifiedLineTradeDelivery",
+                "physicalReferencedLogisticsPackage",
+                "individualTradeProductInstance"));
+    }
+
+    @Test
+    void shouldPublishNoUnweanedFlagDestinationOrPermanentAddressForAGerminalNotification() {
+        GbnAgEventData eventData = mapper.toGbnAgEventData(germinalNotification(), 1, List.of());
+
+        assertThat(eventData.specifiedConsignment().isOrHasUnweanedAnimals()).isNull();
+        assertThat(eventData.specifiedConsignment().finalDestinationLocation()).isNull();
+        assertThat(germinalTradeLines(eventData))
+            .flatExtracting(TradeLineItem::individualTradeProductInstance)
+            .allSatisfy(instance -> assertThat(instance.permanentLocation()).isNull());
+    }
+
+    private static NotificationAggregate germinalNotification() {
+        return NotificationAggregate.builder()
+            .referenceNumber("GBN-AG-26-GRM001")
+            .notification(Notification.builder()
+                .commodities(NotificationTestData.germinalCommodities())
+                .build())
+            .build();
+    }
+
+    private static List<TradeLineItem> germinalTradeLines(GbnAgEventData eventData) {
+        return eventData.specifiedConsignment().includedConsignmentItem().stream()
+            .flatMap(item -> item.includedTradeLineItem().stream())
+            .toList();
     }
 
     @Test

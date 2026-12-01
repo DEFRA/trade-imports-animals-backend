@@ -21,6 +21,7 @@ public class Commodity {
 
     private Integer totalNoOfAnimals;
     private Integer totalNoOfPackages;
+    private String temperature;
     @Builder.Default
     private List<Species> species = new ArrayList<>();
 }

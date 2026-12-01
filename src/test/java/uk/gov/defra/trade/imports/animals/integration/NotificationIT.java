@@ -2913,6 +2913,51 @@ class NotificationIT extends IntegrationBase {
         });
     }
 
+    @Test
+    void post_shouldReadBackAGerminalNotificationsQuantityPackagesWeightAndTemperature() {
+        NotificationAggregate saved = createGerminalWithQuantities();
+
+        List<Commodity> commodities = saved.getNotification().getCommodities();
+
+        assertThat(commodities).extracting(Commodity::getTemperature).containsExactly("chilled", "chilled");
+        Species semen = commodities.getFirst().getSpecies().getFirst();
+        assertThat(semen.getQuantity()).isEqualTo(40);
+        assertThat(semen.getNoOfPackages()).isEqualTo(2);
+        assertThat(semen.getTotalGrossWeight()).isEqualByComparingTo("24.50");
+        assertThat(semen.getTotalGrossWeight().scale()).isEqualTo(2);
+    }
+
+    @Test
+    void submit_shouldPublishAGerminalNotificationAsAGbnAgSubmittedEventWithEachSpeciesQuantityAsItsTradeLineQuantity() {
+        String referenceNumber = createGerminalWithQuantities().getReferenceNumber();
+
+        submit(referenceNumber);
+
+        OutboxEvent event = submittedOutboxEvent();
+        assertThat(event.getSubType()).isEqualTo("GBN-AG");
+        assertThat(event.getEventType()).isEqualTo("uk.gov.defra.imports.notification.NotificationSubmitted");
+        assertThat(event.getAggregateVersion()).isEqualTo(2L);
+        assertThat(gbnAgTradeLineQuantities(event)).containsExactly(40, 7);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> gbnAgTradeLineQuantities(OutboxEvent event) {
+        Map<String, Object> consignment = (Map<String, Object>) event.getData().get("specifiedConsignment");
+        List<Map<String, Object>> items = (List<Map<String, Object>>) consignment.get("includedConsignmentItem");
+        return items.stream()
+            .flatMap(item -> ((List<Map<String, Object>>) item.get("includedTradeLineItem")).stream())
+            .map(line -> ((List<Map<String, Object>>) line.get("specifiedLineTradeDelivery")).getFirst())
+            .map(delivery -> ((Map<String, Object>) delivery.get("productUnitQuantity")).get("content"))
+            .toList();
+    }
+
+    private NotificationAggregate createGerminalWithQuantities() {
+        NotificationDto dto = createNotificationDto("GB", "Germinal products");
+        dto.setCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        dto.setCommodities(NotificationTestData.germinalCommodities());
+        return createAndRead(dto);
+    }
+
     private List<String> envelopeKeys(OutboxEvent event) {
         return objectMapper
             .convertValue(event, new TypeReference<Map<String, Object>>() { })
