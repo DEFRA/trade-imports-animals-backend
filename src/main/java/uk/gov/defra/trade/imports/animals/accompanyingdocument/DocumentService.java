@@ -136,6 +136,17 @@ public class DocumentService {
     uploadSessionRepository.deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);
   }
 
+  /**
+   * Deletes every accompanying document and upload session. The files themselves are left in the
+   * documents bucket, as they are by every other delete here.
+   */
+  @Timed("service.deleteAllDocuments.time")
+  public void deleteAll() {
+    log.info("Deleting all accompanying documents and upload sessions");
+    accompanyingDocumentRepository.deleteAll();
+    uploadSessionRepository.deleteAll();
+  }
+
   @Timed("service.findByUploadId.time")
   public AccompanyingDocument findByUploadId(String uploadId) {
     return accompanyingDocumentRepository.findByUploadId(uploadId)

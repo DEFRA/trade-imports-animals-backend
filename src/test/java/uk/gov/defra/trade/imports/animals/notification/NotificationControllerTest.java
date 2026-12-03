@@ -6,13 +6,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -22,7 +19,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import static uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
-import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.consignors;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.destinations;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.species;
@@ -51,9 +47,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxReplayService;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
 
 @WebMvcTest(NotificationController.class)
 @AutoConfigureMockMvc(addFilters = true)
@@ -83,12 +76,6 @@ class NotificationControllerTest {
 
     @MockitoBean
     private NotificationService notificationService;
-
-    @MockitoBean
-    private OutboxService outboxService;
-
-    @MockitoBean
-    private OutboxReplayService outboxReplayService;
 
     @Nested
     class ReplaceNotification {
@@ -1092,94 +1079,6 @@ class NotificationControllerTest {
     }
 
     @Nested
-    class Delete {
-
-        @Test
-        void delete_shouldReturn204_whenAllReferenceNumbersExist() throws Exception {
-            // Given
-            List<String> referenceNumbers = List.of(REF_1, REF_2);
-            doNothing().when(notificationService).deleteByReferenceNumbers(eq(referenceNumbers), any(AuditContext.class));
-
-            // When & Then
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(traceIdHeader,"trace-abc")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content(objectMapper.writeValueAsString(referenceNumbers)))
-                .andExpect(status().isNoContent());
-
-            verify(notificationService).deleteByReferenceNumbers(referenceNumbers, new AuditContext("trace-abc", "user-123"));
-        }
-
-        @Test
-        void delete_shouldReturn404_whenReferenceNumberNotFound() throws Exception {
-            // Given
-            List<String> referenceNumbers = List.of(NONEXISTENT_REF);
-            doThrow(new NotFoundException(
-                "Cannot find notifications with reference numbers: " + NONEXISTENT_REF))
-                .when(notificationService).deleteByReferenceNumbers(eq(referenceNumbers), any(AuditContext.class));
-
-            // When & Then
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(traceIdHeader,"trace-abc")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content(objectMapper.writeValueAsString(referenceNumbers)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value(
-                    "Cannot find notifications with reference numbers: " + NONEXISTENT_REF));
-        }
-
-        @Test
-        void delete_shouldReturn400_whenListIsEmpty() throws Exception {
-            // When & Then
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(traceIdHeader,"trace-abc")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content("[]"))
-                .andExpect(status().isBadRequest());
-
-            verify(notificationService, never()).deleteByReferenceNumbers(any(), any());
-        }
-
-        @Test
-        void delete_shouldReturn400_whenTraceIdHeaderIsMissing() throws Exception {
-            // Given
-            List<String> referenceNumbers = List.of(REF_1);
-
-            // When & Then
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content(objectMapper.writeValueAsString(referenceNumbers)))
-                .andExpect(status().isBadRequest());
-
-            verify(notificationService, never()).deleteByReferenceNumbers(any(), any());
-        }
-
-        @Test
-        void delete_shouldReturn400_whenUserIdHeaderIsMissing() throws Exception {
-            // Given
-            List<String> referenceNumbers = List.of(REF_1);
-
-            // When & Then
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(traceIdHeader,"trace-abc")
-                    .content(objectMapper.writeValueAsString(referenceNumbers)))
-                .andExpect(status().isBadRequest());
-
-            verify(notificationService, never()).deleteByReferenceNumbers(any(), any());
-        }
-    }
-
-    @Nested
     class FindFulfilments {
 
         @Test
@@ -1223,105 +1122,6 @@ class NotificationControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value(
                     "Cannot find notification with reference number: " + NONEXISTENT_REF));
-        }
-    }
-
-    @Nested
-    class FindAllReferenceNumbers {
-
-        @Test
-        void findAllReferenceNumbers_shouldReturnEmptyPage() throws Exception {
-            // Given
-            when(notificationService.findAllReferenceNumbers(0)).thenReturn(
-                new ReferenceNumberPageResponse(Collections.emptyList(), 0, 25, 0, 0, 0));
-
-            // When & Then
-            mockMvc.perform(get("/notifications/reference-numbers")
-                    .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content").isArray())
-                .andExpect(jsonPath("$.content").isEmpty())
-                .andExpect(jsonPath("$.page").value(0))
-                .andExpect(jsonPath("$.size").value(25))
-                .andExpect(jsonPath("$.numberOfElements").value(0))
-                .andExpect(jsonPath("$.totalElements").value(0))
-                .andExpect(jsonPath("$.totalPages").value(0));
-        }
-
-        @Test
-        void findAllReferenceNumbers_shouldReturnPageOfReferenceNumbers() throws Exception {
-            // Given
-            when(notificationService.findAllReferenceNumbers(0)).thenReturn(
-                new ReferenceNumberPageResponse(List.of(REF_1, REF_2), 0, 25, 2, 2, 1));
-
-            // When & Then
-            mockMvc.perform(get("/notifications/reference-numbers")
-                    .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(2))
-                .andExpect(jsonPath("$.content[0]").value(REF_1))
-                .andExpect(jsonPath("$.content[1]").value(REF_2))
-                .andExpect(jsonPath("$.page").value(0))
-                .andExpect(jsonPath("$.size").value(25))
-                .andExpect(jsonPath("$.totalElements").value(2))
-                .andExpect(jsonPath("$.totalPages").value(1));
-        }
-
-        @Test
-        void findAllReferenceNumbers_shouldPassPageParam() throws Exception {
-            // Given
-            when(notificationService.findAllReferenceNumbers(2)).thenReturn(
-                new ReferenceNumberPageResponse(Collections.emptyList(), 2, 25, 0, 120, 5));
-
-            // When & Then
-            mockMvc.perform(get("/notifications/reference-numbers")
-                    .param("page", "2")
-                    .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page").value(2))
-                .andExpect(jsonPath("$.size").value(25))
-                .andExpect(jsonPath("$.totalElements").value(120))
-                .andExpect(jsonPath("$.totalPages").value(5));
-        }
-    }
-
-    @Nested
-    class GetOutboxEvents {
-
-        @Test
-        void getOutboxEvents_shouldReturnEventsForReferenceNumber() throws Exception {
-            // Given
-            String referenceNumber = "GBN-AG-26-ABC123";
-            List<OutboxEvent> events = List.of(
-                OutboxEvent.builder().aggregateVersion(1L)
-                    .eventType("uk.gov.defra.imports.notification.NotificationSubmitted").build(),
-                OutboxEvent.builder().aggregateVersion(2L)
-                    .eventType("uk.gov.defra.imports.notification.NotificationSubmitted").build()
-            );
-            when(outboxService.findByReferenceNumber(referenceNumber)).thenReturn(events);
-
-            // When & Then
-            mockMvc.perform(get("/notifications/{referenceNumber}/outbox-events", referenceNumber)
-                    .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].aggregateVersion").value(1))
-                .andExpect(jsonPath("$[1].aggregateVersion").value(2));
-        }
-
-        @Test
-        void getOutboxEvents_shouldReturnEmptyList_whenNoEventsExist() throws Exception {
-            // Given
-            String referenceNumber = "GBN-AG-26-ABSENT";
-            when(outboxService.findByReferenceNumber(referenceNumber)).thenReturn(List.of());
-
-            // When & Then
-            mockMvc.perform(get("/notifications/{referenceNumber}/outbox-events", referenceNumber)
-                    .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$").isEmpty());
         }
     }
 
@@ -1423,56 +1223,6 @@ class NotificationControllerTest {
                 eq(REF_1), anyString(),
                 argThat(a -> a != null && ORG_ID.equals(a.getOrganisationId())),
                 eq(ORG_ID));
-        }
-    }
-
-    @Nested
-    class ReplayOutboxEvents {
-
-        @Test
-        void replay_shouldReturn200WithEventCount_whenEventsExist() throws Exception {
-            when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class))).thenReturn(2);
-
-            mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(traceIdHeader,"trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.eventsReplayed").value(2));
-
-            verify(outboxReplayService).replay(REF_1, new AuditContext("trace-abc", "user-123"));
-        }
-
-        @Test
-        void replay_shouldReturn404_whenNoEventsFound() throws Exception {
-            when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class)))
-                .thenThrow(new NotFoundException("No outbox events found for: " + REF_1));
-
-            mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(traceIdHeader,"trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
-                .andExpect(status().isNotFound());
-        }
-
-        @Test
-        void replay_shouldReturn401_whenAdminSecretIsMissing() throws Exception {
-            mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                    .header(traceIdHeader,"trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
-                .andExpect(status().isUnauthorized());
-
-            verify(outboxReplayService, never()).replay(any(), any());
-        }
-
-        @Test
-        void replay_shouldReturn400_whenUserIdHeaderIsMissing() throws Exception {
-            mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                    .header("Trade-Imports-Animals-Admin-Secret", "test-secret")
-                    .header(traceIdHeader,"trace-abc"))
-                .andExpect(status().isBadRequest());
-
-            verify(outboxReplayService, never()).replay(any(), any());
         }
     }
 

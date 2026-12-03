@@ -15,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,9 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 import uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.outbox.Actor;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxReplayService;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
 
 @RestController
 @RequestMapping("/notifications")
@@ -43,8 +39,6 @@ public class NotificationController {
     public static final String HEADER_USER_ID = "User-Id";
 
     private final NotificationService notificationService;
-    private final OutboxService outboxService;
-    private final OutboxReplayService outboxReplayService;
 
     @PostMapping
     @Operation(summary = "Save notification", description = "Creates or updates a notification")
@@ -212,50 +206,6 @@ public class NotificationController {
         return ResponseEntity.ok(notificationService.findFulfilmentsView(referenceNumber, organisationId));
     }
 
-    @GetMapping("/reference-numbers")
-    @Operation(summary = "List notification reference numbers",
-        description = "Returns a paginated list of notification reference numbers without loading full documents")
-    @ApiResponse(responseCode = "200", description = "Paginated reference numbers returned",
-        content = @Content(schema = @Schema(implementation = ReferenceNumberPageResponse.class)))
-    @ApiResponse(responseCode = "401", description = "Unauthorised", content = @Content)
-    @Timed("controller.getAllReferenceNumbers.time")
-    public ReferenceNumberPageResponse findAllReferenceNumbers(
-        @RequestParam(defaultValue = "0") @Min(0) int page) {
-        log.debug("GET /notifications/reference-numbers?page={}", page);
-        return notificationService.findAllReferenceNumbers(page);
-    }
-
-    @GetMapping("/{referenceNumber}/outbox-events")
-    @Operation(summary = "Get outbox events for a notification",
-        description = "Returns all outbox events for a notification reference number in chronological write order (aggregateVersion ascending)")
-    @ApiResponse(responseCode = "200", description = "Events returned", content = @Content)
-    @ApiResponse(responseCode = "401", description = "Unauthorised", content = @Content)
-    @Timed("controller.getOutboxEvents.time")
-    public List<OutboxEvent> getOutboxEvents(
-        @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber) {
-        log.debug("GET /notifications/{}/outbox-events - Fetching outbox events", referenceNumber);
-        return outboxService.findByReferenceNumber(referenceNumber);
-    }
-
-    @PostMapping("/{referenceNumber}/replay")
-    @Operation(summary = "Replay outbox events",
-        description = "Re-publishes all outbox events for a notification to SNS FIFO in aggregate version order. "
-            + "The outbox is read-only — no data is mutated. Each event is re-published with the same "
-            + "MessageGroupId (aggregateId) and MessageDeduplicationId (eventId) as the original publish.")
-    @ApiResponse(responseCode = "200", description = "Replay complete",
-        content = @Content(schema = @Schema(implementation = ReplayResponse.class)))
-    @ApiResponse(responseCode = "404", description = "No outbox events found for this notification", content = @Content)
-    @ApiResponse(responseCode = "401", description = "Unauthorised", content = @Content)
-    @Timed("controller.replayOutboxEvents.time")
-    public ResponseEntity<ReplayResponse> replay(
-        @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber,
-        @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = false, defaultValue = "") String traceId,
-        @RequestHeader(value = HEADER_USER_ID, required = true) String userId) {
-        log.info("POST /notifications/{}/replay - userId={}", referenceNumber, userId);
-        int count = outboxReplayService.replay(referenceNumber, new AuditContext(traceId, userId));
-        return ResponseEntity.ok(new ReplayResponse(count));
-    }
-
     @PostMapping("/{referenceNumber}/soft-delete")
     @Operation(summary = "Soft-delete notification",
         description = "Transitions notification status to DELETED (soft delete). Only DRAFT, SUBMITTED and AMEND notifications can be deleted.")
@@ -294,20 +244,5 @@ public class NotificationController {
 
     private static String userIdOf(Actor actor) {
         return actor != null ? actor.getId() : null;
-    }
-
-    @DeleteMapping
-    @Operation(summary = "Delete notifications", description = "Deletes notifications by reference numbers")
-    @Timed("controller.deleteNotifications.time")
-    public ResponseEntity<Void> delete(@RequestBody List<String> referenceNumbers,
-        @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = true) String traceId,
-        @RequestHeader(value = NotificationController.HEADER_USER_ID, required = true) String userId) {
-        if (referenceNumbers == null || referenceNumbers.isEmpty()) {
-            return ResponseEntity.badRequest().build();
-        }
-        log.info("DELETE /notifications - Deleting notifications referenceNumbers={} userId={}",
-            referenceNumbers, userId);
-        notificationService.deleteByReferenceNumbers(referenceNumbers, new AuditContext(traceId, userId));
-        return ResponseEntity.noContent().build();
     }
 }
