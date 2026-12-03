@@ -24,6 +24,9 @@ import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocum
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
+import java.util.stream.IntStream;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
+import uk.gov.defra.trade.imports.animals.audit.Action;
 import uk.gov.defra.trade.imports.animals.audit.Audit;
 import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.audit.Result;
@@ -71,6 +74,9 @@ class NotificationIT extends IntegrationBase {
     private AccompanyingDocumentRepository accompanyingDocumentRepository;
 
     @Autowired
+    private UploadSessionRepository uploadSessionRepository;
+
+    @Autowired
     private OutboxEventRepository outboxEventRepository;
 
     @Autowired
@@ -81,6 +87,7 @@ class NotificationIT extends IntegrationBase {
         notificationRepository.deleteAll();
         auditRepository.deleteAll();
         accompanyingDocumentRepository.deleteAll();
+        uploadSessionRepository.deleteAll();
         outboxEventRepository.deleteAll();
     }
 
@@ -849,6 +856,125 @@ class NotificationIT extends IntegrationBase {
             .bodyValue(List.of(NONEXISTENT_REF))
             .exchange()
             .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void deleteAll_shouldRemoveEveryNotificationAndAnswerWithTheCount() {
+        createDraftReference();
+        createDraftReference(createNotificationDto("IE", "Live sheep"));
+
+        clearAllNotifications("trace-clear-001", "user-clear-001")
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.notificationsDeleted").isEqualTo(2);
+
+        assertThat(findAllNotifications()).isEmpty();
+    }
+
+    @Test
+    void deleteAll_shouldRemoveTheAccompanyingDocumentsAndUploadSessions() {
+        String referenceNumber = createDraftReference(createNotificationDto("FR", "Live pigs"));
+        saveClaimedCleanDocument(referenceNumber, "clear-all-001",
+            DocumentType.VETERINARY_HEALTH_CERTIFICATE, "VHC-CLEAR-1",
+            LocalDate.parse("2026-09-05"));
+        assertThat(accompanyingDocumentRepository.count()).isEqualTo(1);
+
+        clearAllNotifications("trace-clear-002", "user-clear-002")
+            .expectStatus().isOk();
+
+        assertThat(accompanyingDocumentRepository.count()).isZero();
+        assertThat(uploadSessionRepository.count()).isZero();
+    }
+
+    @Test
+    void deleteAll_shouldRemoveEveryNotification_whenThereIsMoreThanOnePageOfThem() {
+        int moreThanOnePage = 51;
+        notificationRepository.saveAll(IntStream.rangeClosed(1, moreThanOnePage)
+            .mapToObj(NotificationIT::storedDraft)
+            .toList());
+
+        clearAllNotifications("trace-clear-003", "user-clear-003")
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.notificationsDeleted").isEqualTo(moreThanOnePage);
+
+        assertThat(notificationRepository.count()).isZero();
+    }
+
+    @Test
+    void deleteAll_shouldWriteOneAuditRecordNamingTheCountAndCaller() {
+        createDraftReference();
+
+        clearAllNotifications("trace-clear-audit", "user-clear-audit")
+            .expectStatus().isOk();
+
+        List<Audit> audits = auditRepository.findAll();
+        assertThat(audits).hasSize(1);
+        Audit audit = audits.getFirst();
+        assertThat(audit.getAction()).isEqualTo(Action.DELETE_ALL_NOTIFICATIONS);
+        assertThat(audit.getResult()).isEqualTo(Result.SUCCESS);
+        assertThat(audit.getNumberOfNotifications()).isEqualTo(1);
+        assertThat(audit.getNotificationReferenceNumbers()).isNull();
+        assertThat(audit.getTraceId()).isEqualTo("trace-clear-audit");
+        assertThat(audit.getUserId()).isEqualTo("user-clear-audit");
+        assertThat(audit.getTimestamp()).isNotNull();
+    }
+
+    @Test
+    void deleteAll_shouldAnswerWithZero_whenThereIsNothingToDelete() {
+        clearAllNotifications("trace-clear-empty", "user-clear-empty")
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.notificationsDeleted").isEqualTo(0);
+    }
+
+    @Test
+    void deleteAll_shouldReturn401AndKeepEverything_whenAdminSecretHeaderIsMissing() {
+        String referenceNumber = createDraftReference();
+
+        webClient("NoAuth")
+            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT + "/all")
+            .header(traceIdHeader, "trace-clear-401")
+            .header("User-Id", "user-clear-401")
+            .exchange()
+            .expectStatus().isUnauthorized();
+
+        assertThat(NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)).isPresent();
+        assertThat(auditRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void deleteAll_shouldReturn401AndKeepEverything_whenAdminSecretHeaderIsIncorrect() {
+        String referenceNumber = createDraftReference();
+
+        webClient("NoAuth")
+            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT + "/all")
+            .header(ADMIN_SECRET_HEADER, "wrong-secret")
+            .header(traceIdHeader, "trace-clear-401b")
+            .header("User-Id", "user-clear-401b")
+            .exchange()
+            .expectStatus().isUnauthorized();
+
+        assertThat(NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)).isPresent();
+        assertThat(auditRepository.findAll()).isEmpty();
+    }
+
+    private WebTestClient.ResponseSpec clearAllNotifications(String traceId, String userId) {
+        return webClient("NoAuth")
+            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT + "/all")
+            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
+            .header(traceIdHeader, traceId)
+            .header("User-Id", userId)
+            .exchange();
+    }
+
+    private static NotificationAggregate storedDraft(int sequence) {
+        return NotificationAggregate.builder()
+            .referenceNumber("GBN-AG-26-%06d".formatted(sequence))
+            .organisationId(DEFAULT_TRADER_ORG_ID)
+            .status(NotificationStatus.DRAFT)
+            .created(Instant.parse("2026-07-14T10:30:15Z"))
+            .build();
     }
 
     @Test
