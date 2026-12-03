@@ -431,6 +431,38 @@ public class NotificationService {
         createNotificationAuditRecord(referenceNumbers, auditContext, Result.SUCCESS);
     }
 
+    /**
+     * Hard-deletes every notification, whatever its status, along with every accompanying document
+     * and upload session, and records one audit entry carrying the number of notifications deleted
+     * and no reference numbers.
+     *
+     * @param auditContext who asked, for the audit record
+     * @return the number of notifications deleted
+     */
+    @Transactional
+    @Timed("service.deleteAllNotifications.time")
+    public int deleteAll(AuditContext auditContext) {
+        int numberOfNotifications = Math.toIntExact(notificationRepository.count());
+        log.info("Deleting all {} notifications", numberOfNotifications);
+        notificationRepository.deleteAll();
+        documentService.deleteAll();
+        createDeleteAllAuditRecord(numberOfNotifications, auditContext);
+        return numberOfNotifications;
+    }
+
+    private void createDeleteAllAuditRecord(int numberOfNotifications, AuditContext auditContext) {
+        Audit auditRecord = Audit.builder()
+            .action(Action.DELETE_ALL_NOTIFICATIONS)
+            .result(Result.SUCCESS)
+            .numberOfNotifications(numberOfNotifications)
+            .traceId(auditContext.traceId())
+            .userId(auditContext.userId())
+            .timestamp(clock.instant())
+            .build();
+
+        auditRepository.save(auditRecord);
+    }
+
     private void deleteNotificationsAndDocuments(List<String> referenceNumbers) {
         notificationRepository.deleteAllByReferenceNumberIn(referenceNumbers);
         documentService.deleteForNotificationReferenceNumbers(referenceNumbers);

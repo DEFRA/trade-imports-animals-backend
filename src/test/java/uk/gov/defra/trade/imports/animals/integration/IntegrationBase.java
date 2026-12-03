@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,9 +25,15 @@ import org.springframework.web.client.RestClient;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.notification.Commodity;
+import uk.gov.defra.trade.imports.animals.notification.NotificationPageResponse;
+import uk.gov.defra.trade.imports.animals.notification.NotificationView;
+import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.notification.Notification;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationDto;
@@ -63,6 +70,9 @@ public abstract class IntegrationBase {
 
     @Autowired
     protected MongoTemplate mongoTemplate;
+
+    @Autowired
+    protected AccompanyingDocumentRepository accompanyingDocumentRepository;
 
     @Value(RequestTracingFilter.TRACE_ID_HEADER_PROPERTY)
     protected String traceIdHeader;
@@ -118,6 +128,112 @@ public abstract class IntegrationBase {
             .defaultHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER, organisationId)
             .responseTimeout(FIRST_REQUEST_WARM_UP_ALLOWANCE)
             .build();
+    }
+
+    protected void submit(String referenceNumber) {
+        submitRequest(referenceNumber).exchange().expectStatus().isOk();
+    }
+
+    protected WebTestClient.RequestBodySpec submitRequest(String referenceNumber) {
+        return submitRequest(webClient("NoAuth"), referenceNumber, currentConcurrencyToken(referenceNumber));
+    }
+
+    protected WebTestClient.RequestBodySpec submitRequest(
+        WebTestClient client, String referenceNumber, Long concurrencyToken) {
+        return client
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/submit?concurrencyToken={token}", referenceNumber, concurrencyToken);
+    }
+
+    protected Long currentConcurrencyToken(String referenceNumber) {
+        return NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getConcurrencyToken();
+    }
+
+    protected String createDraftReference() {
+        return createDraftReference(createNotificationDto("GB", "Live cattle"));
+    }
+
+    protected String createDraftReference(NotificationDto dto) {
+        return createAndRead(dto).getReferenceNumber();
+    }
+
+    protected NotificationAggregate createAndRead(NotificationDto dto) {
+        return createNotificationWith(webClient("NoAuth"), dto);
+    }
+
+    protected NotificationAggregate createNotificationWith(WebTestClient client, NotificationDto dto) {
+        return client
+            .post().uri(NOTIFICATION_ENDPOINT)
+            .bodyValue(SaveNotificationDto.of(dto))
+            .exchange().expectStatus().isOk()
+            .expectBody(NotificationAggregate.class).returnResult().getResponseBody();
+    }
+
+    protected NotificationDto createNotificationDto(String countryCode, String commodity) {
+        return createNotificationDto(countryCode, commodity, null);
+    }
+
+    protected NotificationDto createNotificationDto(
+        String countryCode, String commodity, Transport transport) {
+        return NotificationDto.builder()
+            .origin(Origin.builder().countryCode(countryCode).build())
+            .commodities(List.of(Commodity.builder().name(commodity).build()))
+            .transport(transport)
+            .build();
+    }
+
+    protected NotificationPageResponse findAllNotificationsPage() {
+        return findAllNotificationsPage(1);
+    }
+
+    protected NotificationPageResponse findAllNotificationsPage(int page) {
+        return findAllNotificationsPage(page, null);
+    }
+
+    protected NotificationPageResponse findAllNotificationsPage(int page, String sort) {
+        return findAllNotificationsPage(page, sort, null);
+    }
+
+    protected NotificationPageResponse findAllNotificationsPage(
+        int page, String sort, String referenceNumber) {
+        return findAllNotificationsPage(page, sort, referenceNumber, null);
+    }
+
+    protected NotificationPageResponse findAllNotificationsPage(
+        int page, String sort, String referenceNumber, String category) {
+        String uri = NOTIFICATION_ENDPOINT + "?page=" + page;
+        if (sort != null) {
+            uri += "&sort=" + sort;
+        }
+        if (referenceNumber != null) {
+            uri += "&referenceNumber=" + referenceNumber;
+        }
+        if (category != null) {
+            uri += "&category=" + category;
+        }
+        return webClient("NoAuth")
+            .get()
+            .uri(uri)
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody(NotificationPageResponse.class)
+            .returnResult().getResponseBody();
+    }
+
+    protected List<NotificationView> findAllNotifications() {
+        return findAllNotificationsPage().content();
+    }
+
+    protected static AccompanyingDocument.AccompanyingDocumentBuilder documentFor(
+        String referenceNumber, String handle, DocumentType documentType,
+        String documentReference, LocalDate dateOfIssue) {
+        return AccompanyingDocument.builder()
+            .notificationReferenceNumber(referenceNumber)
+            .uploadId("upload-" + handle)
+            .correlationId("correlation-" + handle)
+            .documentType(documentType)
+            .documentReference(documentReference)
+            .dateOfIssue(dateOfIssue);
     }
 
     protected NotificationAggregate createNewNotification(String traceId) {

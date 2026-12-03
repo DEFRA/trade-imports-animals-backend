@@ -66,6 +66,7 @@ import org.springframework.data.domain.Sort.Direction;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
+import uk.gov.defra.trade.imports.animals.audit.Action;
 import uk.gov.defra.trade.imports.animals.audit.Audit;
 import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.audit.Result;
@@ -1115,6 +1116,70 @@ class NotificationServiceTest {
                 .deleteAllByReferenceNumberIn(List.of(referenceNumber));
             inOrder.verify(accompanyingDocumentRepository).deleteAllByNotificationReferenceNumberIn(List.of(referenceNumber));
             inOrder.verify(uploadSessionRepository).deleteAllByNotificationReferenceNumberIn(List.of(referenceNumber));
+        }
+    }
+
+    @Nested
+    class DeleteAll {
+
+        @Test
+        void deleteAll_shouldEmptyTheNotificationsAndTheirDocumentsAndSessions() {
+            when(notificationRepository.count()).thenReturn(7L);
+
+            notificationService.deleteAll(new AuditContext(TEST_TRACE_ID, TEST_USER_ID));
+
+            verify(notificationRepository).deleteAll();
+            verify(accompanyingDocumentRepository).deleteAll();
+            verify(uploadSessionRepository).deleteAll();
+        }
+
+        @Test
+        void deleteAll_shouldReturnTheNumberOfNotificationsDeleted() {
+            when(notificationRepository.count()).thenReturn(7L);
+
+            assertThat(notificationService.deleteAll(new AuditContext(TEST_TRACE_ID, TEST_USER_ID)))
+                .isEqualTo(7);
+        }
+
+        @Test
+        void deleteAll_shouldAuditTheCountWithNoReferenceNumbers() {
+            when(notificationRepository.count()).thenReturn(7L);
+
+            notificationService.deleteAll(new AuditContext(TEST_TRACE_ID, TEST_USER_ID));
+
+            ArgumentCaptor<Audit> auditCaptor = ArgumentCaptor.forClass(Audit.class);
+            verify(auditRepository).save(auditCaptor.capture());
+            Audit saved = auditCaptor.getValue();
+            assertThat(saved.getAction()).isEqualTo(Action.DELETE_ALL_NOTIFICATIONS);
+            assertThat(saved.getResult()).isEqualTo(Result.SUCCESS);
+            assertThat(saved.getNumberOfNotifications()).isEqualTo(7);
+            assertThat(saved.getNotificationReferenceNumbers()).isNull();
+            assertThat(saved.getTraceId()).isEqualTo(TEST_TRACE_ID);
+            assertThat(saved.getUserId()).isEqualTo(TEST_USER_ID);
+        }
+
+        @Test
+        void deleteAll_shouldDeleteTheNotificationsBeforeTheirDocuments() {
+            when(notificationRepository.count()).thenReturn(1L);
+
+            notificationService.deleteAll(new AuditContext(TEST_TRACE_ID, TEST_USER_ID));
+
+            InOrder inOrder = inOrder(notificationRepository, accompanyingDocumentRepository, uploadSessionRepository);
+            inOrder.verify(notificationRepository).deleteAll();
+            inOrder.verify(accompanyingDocumentRepository).deleteAll();
+            inOrder.verify(uploadSessionRepository).deleteAll();
+        }
+
+        @Test
+        void deleteAll_shouldReturnZeroAndStillAudit_whenThereAreNoNotifications() {
+            when(notificationRepository.count()).thenReturn(0L);
+
+            assertThat(notificationService.deleteAll(new AuditContext(TEST_TRACE_ID, TEST_USER_ID)))
+                .isZero();
+
+            ArgumentCaptor<Audit> auditCaptor = ArgumentCaptor.forClass(Audit.class);
+            verify(auditRepository).save(auditCaptor.capture());
+            assertThat(auditCaptor.getValue().getNumberOfNotifications()).isZero();
         }
     }
 
