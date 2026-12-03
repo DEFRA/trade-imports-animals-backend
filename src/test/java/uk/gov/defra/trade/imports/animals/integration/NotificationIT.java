@@ -2384,6 +2384,15 @@ class NotificationIT extends IntegrationBase {
     }
 
     @Test
+    void copy_shouldKeepALiveAnimalsSourceAsLiveAnimals() {
+        NotificationAggregate source = createInCategory(NotificationCategory.LIVE_ANIMALS);
+
+        NotificationAggregate copy = copyAndRead(source);
+
+        assertThat(storedCategory(copy.getReferenceNumber())).isEqualTo("LIVE_ANIMALS");
+    }
+
+    @Test
     void findFulfilments_shouldReturnTheCategoryAndCountARecordWithNoneAsLiveAnimals() {
         String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
         String uncategorisedReference = createDraftReference();
