@@ -799,6 +799,14 @@ class GbnAgMapperTest {
     }
 
     @Test
+    void shouldPublishNoGrossWeightOrTemperatureForAGerminalNotification() {
+        String publishedEvent = new ObjectMapper()
+            .valueToTree(mapper.toGbnAgEventData(germinalNotification(), 1, List.of())).toString();
+
+        assertThat(publishedEvent).doesNotContain("24.5", "3.1", "chilled");
+    }
+
+    @Test
     void shouldPublishATradeLineQuantityAboveTheLargestInteger() {
         NotificationAggregate notificationAggregate = NotificationAggregate.builder()
             .referenceNumber("GBN-AG-26-BIGCNT")
@@ -845,6 +853,8 @@ class GbnAgMapperTest {
             "specifiedLineTradeDelivery");
         publishedLine.get("individualTradeProductInstance").forEach(instance ->
             assertThat(fieldNamesOf(instance)).containsExactlyInAnyOrder("name", "identifier", "permanentLocation"));
+        assertThat(new ObjectMapper().valueToTree(mapper.toGbnAgEventData(notificationAggregate, 1, List.of())).toString())
+            .doesNotContain("Donor-7731", "2026-03-27", "2026-04-02", "MARK-5521");
     }
 
     @Test

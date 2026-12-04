@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.inOrder;
@@ -2733,6 +2735,120 @@ class NotificationServiceTest {
 
             assertThat(messages).containsExactly(
                 "NotificationAggregate saved with reference number: GBN-AG-26-LOG001 and category: live-animals");
+        }
+    }
+
+    @Nested
+    class GerminalProductsLifecycleEvents {
+
+        private record RecordedEvent(
+            String referenceNumber, OutboxEventType eventType, NotificationStatus status,
+            NotificationCategory category, List<Commodity> commodities, Actor actor) {
+        }
+
+        private final List<RecordedEvent> recordedEvents = new ArrayList<>();
+        private final Actor trader = Actor.builder().organisationId(ORG_ID).build();
+
+        @BeforeEach
+        void recordEachOutboxEventAsItIsAppended() {
+            doAnswer(invocation -> {
+                NotificationAggregate notification = invocation.getArgument(0);
+                recordedEvents.add(new RecordedEvent(
+                    notification.getReferenceNumber(),
+                    invocation.getArgument(1),
+                    notification.getStatus(),
+                    notification.getCategory(),
+                    notification.getNotification().getCommodities(),
+                    invocation.getArgument(3)));
+                return null;
+            }).when(outboxService).appendEvent(any(), any(), any(), any());
+            lenient().when(notificationRepository.save(any(NotificationAggregate.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        private NotificationAggregate createGerminal(String referenceNumber) {
+            when(referenceNumberGenerator.generate()).thenReturn(referenceNumber);
+            NotificationDto germinalDto = NotificationDto.builder()
+                .category(NotificationCategory.GERMINAL_PRODUCTS)
+                .commodities(NotificationTestData.germinalCommodities())
+                .build();
+            return notificationService.saveNotification(germinalDto, "trace", trader, ORG_ID);
+        }
+
+        private NotificationAggregate storedGerminal(String referenceNumber, NotificationStatus status) {
+            NotificationAggregate stored = aggregateIn(referenceNumber, status)
+                .category(NotificationCategory.GERMINAL_PRODUCTS)
+                .notification(Notification.builder().commodities(NotificationTestData.germinalCommodities()).build())
+                .fulfilments(List.of(fulfilment("germinal")))
+                .build();
+            givenStored(stored);
+            return stored;
+        }
+
+        @Test
+        void createNotification_shouldRecordOneCreationEventShowingDraft_forAGerminalNotification() {
+            createGerminal("GBN-AG-26-GEV001");
+
+            assertThat(recordedEvents)
+                .extracting(RecordedEvent::referenceNumber, RecordedEvent::eventType,
+                    RecordedEvent::status, RecordedEvent::category)
+                .containsExactly(tuple("GBN-AG-26-GEV001",
+                    OutboxEventType.NOTIFICATION_CREATED, DRAFT, NotificationCategory.GERMINAL_PRODUCTS));
+        }
+
+        @Test
+        void submitNotification_shouldRecordASubmissionEventShowingSubmittedWithTheConsignmentAndTheSubmitter_forAGerminalNotification() {
+            storedGerminal("GBN-AG-26-GEV002", DRAFT);
+
+            notificationService.submitNotification("GBN-AG-26-GEV002", SUBMIT_TOKEN, "trace", trader, ORG_ID);
+
+            assertThat(recordedEvents).singleElement().satisfies(event -> {
+                assertThat(event.eventType()).isEqualTo(OutboxEventType.NOTIFICATION_SUBMITTED);
+                assertThat(event.status()).isEqualTo(SUBMITTED);
+                assertThat(event.commodities()).isEqualTo(NotificationTestData.germinalCommodities());
+                assertThat(event.actor()).isEqualTo(trader);
+            });
+        }
+
+        @Test
+        void amendThenCancelAmend_shouldRecordAnAmendmentStartedEventShowingAmendThenACancelledEventShowingSubmitted_forAGerminalNotification() {
+            storedGerminal("GBN-AG-26-GEV003", SUBMITTED);
+
+            notificationService.amendNotification("GBN-AG-26-GEV003", "trace", trader, ORG_ID);
+            notificationService.cancelAmendNotification("GBN-AG-26-GEV003", "trace", trader, ORG_ID);
+
+            assertThat(recordedEvents)
+                .extracting(RecordedEvent::eventType, RecordedEvent::status)
+                .containsExactly(
+                    tuple(OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED, AMEND),
+                    tuple(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED, SUBMITTED));
+        }
+
+        @Test
+        void softDeleteNotification_shouldRecordADeletionEventForADraftAndASubmissionDeletedEventForASubmittedOne_eachShowingDeleted_forGerminalNotifications() {
+            storedGerminal("GBN-AG-26-GEV004", DRAFT);
+            storedGerminal("GBN-AG-26-GEV005", SUBMITTED);
+
+            notificationService.softDeleteNotification("GBN-AG-26-GEV004", "trace", trader, ORG_ID);
+            notificationService.softDeleteNotification("GBN-AG-26-GEV005", "trace", trader, ORG_ID);
+
+            assertThat(recordedEvents)
+                .extracting(RecordedEvent::referenceNumber, RecordedEvent::eventType, RecordedEvent::status)
+                .containsExactly(
+                    tuple("GBN-AG-26-GEV004", OutboxEventType.NOTIFICATION_DELETED, DELETED),
+                    tuple("GBN-AG-26-GEV005", OutboxEventType.NOTIFICATION_SUBMISSION_DELETED, DELETED));
+        }
+
+        @Test
+        void createThenSoftDelete_shouldRecordOnlyACreationAndADeletionEvent_forAGerminalDraftNeverSubmitted() {
+            NotificationAggregate draft = createGerminal("GBN-AG-26-GEV006");
+            givenStored(draft);
+
+            notificationService.softDeleteNotification("GBN-AG-26-GEV006", "trace", trader, ORG_ID);
+
+            assertThat(recordedEvents)
+                .extracting(RecordedEvent::eventType)
+                .containsExactly(OutboxEventType.NOTIFICATION_CREATED, OutboxEventType.NOTIFICATION_DELETED);
         }
     }
 
