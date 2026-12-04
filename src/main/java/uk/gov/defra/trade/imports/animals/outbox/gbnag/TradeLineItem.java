@@ -15,12 +15,12 @@ public record TradeLineItem(
 ) {
 
     static List<TradeLineItem> linesFrom(Commodity entry) {
-        List<Species> species = entry.getSpecies();
-        if (species == null || species.isEmpty()) {
+        List<Species> chosenSpecies = entry.getSpecies();
+        if (chosenSpecies == null || chosenSpecies.isEmpty()) {
             return List.of(fromComplementTotals(entry));
         }
-        return species.stream()
-            .map(s -> fromSpecies(entry, s))
+        return chosenSpecies.stream()
+            .map(species -> fromSpecies(entry, species))
             .toList();
     }
 
@@ -30,9 +30,16 @@ public record TradeLineItem(
             descriptionOf(entry.getDescription()),
             species.getText(),
             tradeLineCommonName(entry, species),
-            LineTradeDelivery.headCount(species.getNoOfAnimals()),
+            LineTradeDelivery.ofQuantity(deliveredCountOf(species)),
             LogisticsPackage.packageCount(species.getNoOfPackages()),
             TradeProductInstance.instancesFrom(species));
+    }
+
+    private static Long deliveredCountOf(Species species) {
+        if (species.getNoOfAnimals() != null) {
+            return species.getNoOfAnimals();
+        }
+        return species.getQuantity() == null ? null : species.getQuantity().longValue();
     }
 
     private static TradeLineItem fromComplementTotals(Commodity entry) {
@@ -40,19 +47,19 @@ public record TradeLineItem(
             classificationOf(entry),
             descriptionOf(entry.getDescription()),
             null,
-            textOrNull(entry.getName()),
-            LineTradeDelivery.headCount(entry.getTotalNoOfAnimals()),
+            textUnlessBlank(entry.getName()),
+            LineTradeDelivery.ofQuantity(entry.getTotalNoOfAnimals()),
             LogisticsPackage.packageCount(entry.getTotalNoOfPackages()),
             null);
     }
 
     @SuppressWarnings("java:S1168")
     private static List<ApplicableClassification> classificationOf(Commodity entry) {
-        String cn = entry.getCommodityCode();
-        if (cn == null || cn.isBlank()) {
+        String commodityCode = entry.getCommodityCode();
+        if (commodityCode == null || commodityCode.isBlank()) {
             return null;
         }
-        return List.of(ApplicableClassification.cn(cn));
+        return List.of(ApplicableClassification.cn(commodityCode));
     }
 
     private static String tradeLineCommonName(Commodity entry, Species species) {
@@ -60,10 +67,10 @@ public record TradeLineItem(
         if (fromSpecies != null) {
             return fromSpecies;
         }
-        return textOrNull(entry.getName());
+        return textUnlessBlank(entry.getName());
     }
 
-    private static String textOrNull(String value) {
+    private static String textUnlessBlank(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }

@@ -9,10 +9,8 @@ import lombok.experimental.SuperBuilder;
 import org.bson.Document;
 
 /**
- * Inbound request shape: the {@code notification} member of {@link SaveNotificationDto}. It is
- * never a response body — every endpoint returns {@link NotificationAggregate} or one of the view
- * projections — so the aggregate's server-stamped {@code created}/{@code updated} instants are
- * deliberately absent here; a client cannot set them and the server would discard them.
+ * Inbound request shape: the {@code notification} member of {@link SaveNotificationDto}. Create
+ * reads its category; replace ignores it.
  */
 @Data
 @SuperBuilder(toBuilder = true)
@@ -24,6 +22,8 @@ public class NotificationDto extends NotificationBase {
     private String referenceNumber;
 
     private NotificationStatus status;
+
+    private NotificationCategory category;
 
     private Long concurrencyToken;
 

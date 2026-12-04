@@ -27,7 +27,7 @@ class NotificationContentMapperTest {
             .name("Cow")
             .commodityCode("0102")
             .description("Live cattle")
-            .totalNoOfAnimals(10)
+            .totalNoOfAnimals(10L)
             .build();
         Notification source = Notification.builder()
             .commodities(List.of(complement))
@@ -40,7 +40,7 @@ class NotificationContentMapperTest {
                 assertThat(c.getName()).isEqualTo("Cow");
                 assertThat(c.getCommodityCode()).isEqualTo("0102");
                 assertThat(c.getDescription()).isEqualTo("Live cattle");
-                assertThat(c.getTotalNoOfAnimals()).isEqualTo(10);
+                assertThat(c.getTotalNoOfAnimals()).isEqualTo(10L);
             });
     }
 

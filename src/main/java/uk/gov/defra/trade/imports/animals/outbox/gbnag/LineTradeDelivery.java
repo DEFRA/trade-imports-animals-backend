@@ -4,13 +4,13 @@ import java.util.List;
 
 public record LineTradeDelivery(ProductUnitQuantity productUnitQuantity) {
 
-    public record ProductUnitQuantity(Integer content, String unitCode) {}
+    public record ProductUnitQuantity(Long content, String unitCode) {}
 
     @SuppressWarnings("java:S1168")
-    static List<LineTradeDelivery> headCount(Integer totalNoOfAnimals) {
-        if (totalNoOfAnimals == null) {
+    static List<LineTradeDelivery> ofQuantity(Long quantity) {
+        if (quantity == null) {
             return null;
         }
-        return List.of(new LineTradeDelivery(new ProductUnitQuantity(totalNoOfAnimals, null)));
+        return List.of(new LineTradeDelivery(new ProductUnitQuantity(quantity, null)));
     }
 }

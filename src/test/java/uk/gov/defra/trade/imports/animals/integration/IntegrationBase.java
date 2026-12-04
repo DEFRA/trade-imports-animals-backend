@@ -196,12 +196,20 @@ public abstract class IntegrationBase {
 
     protected NotificationPageResponse findAllNotificationsPage(
         int page, String sort, String referenceNumber) {
+        return findAllNotificationsPage(page, sort, referenceNumber, null);
+    }
+
+    protected NotificationPageResponse findAllNotificationsPage(
+        int page, String sort, String referenceNumber, String category) {
         String uri = NOTIFICATION_ENDPOINT + "?page=" + page;
         if (sort != null) {
             uri += "&sort=" + sort;
         }
         if (referenceNumber != null) {
             uri += "&referenceNumber=" + referenceNumber;
+        }
+        if (category != null) {
+            uri += "&category=" + category;
         }
         return webClient("NoAuth")
             .get()
