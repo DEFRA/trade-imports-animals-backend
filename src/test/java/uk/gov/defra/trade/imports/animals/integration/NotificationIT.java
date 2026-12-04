@@ -6,27 +6,19 @@ import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import org.bson.Document;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.reactive.server.WebTestClient;
-import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
-import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
-import uk.gov.defra.trade.imports.animals.audit.Audit;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
 import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
-import uk.gov.defra.trade.imports.animals.audit.Result;
 import uk.gov.defra.trade.imports.animals.notification.AdditionalDetails;
 import uk.gov.defra.trade.imports.animals.notification.Commodity;
 import uk.gov.defra.trade.imports.animals.notification.Address;
@@ -43,7 +35,6 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.notification.NotificationView;
 import uk.gov.defra.trade.imports.animals.notification.Origin;
 import uk.gov.defra.trade.imports.animals.notification.ReferenceNumberGenerator;
-import uk.gov.defra.trade.imports.animals.notification.ReferenceNumberPageResponse;
 import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
@@ -55,8 +46,6 @@ import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
 
 class NotificationIT extends IntegrationBase {
 
-    private static final String ADMIN_SECRET_HEADER = "Trade-Imports-Animals-Admin-Secret";
-    private static final String VALID_ADMIN_SECRET = "test-admin-secret";
     private static final String REF_FORMAT_REGEX = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN;
     private static final String NONEXISTENT_REF = "GBN-AG-00-000000";
     private static final String OTHER_ORG_ID = "9999999";
@@ -67,20 +56,20 @@ class NotificationIT extends IntegrationBase {
     @Autowired
     private AuditRepository auditRepository;
 
+
     @Autowired
-    private AccompanyingDocumentRepository accompanyingDocumentRepository;
+    private UploadSessionRepository uploadSessionRepository;
 
     @Autowired
     private OutboxEventRepository outboxEventRepository;
 
-    @Autowired
-    private MongoTemplate mongoTemplate;
 
     @BeforeEach
     void setUp() {
         notificationRepository.deleteAll();
         auditRepository.deleteAll();
         accompanyingDocumentRepository.deleteAll();
+        uploadSessionRepository.deleteAll();
         outboxEventRepository.deleteAll();
     }
 
@@ -383,7 +372,8 @@ class NotificationIT extends IntegrationBase {
         webClient("NoAuth")
             .post()
             .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDtoWithTransportButNoArrivalDate("DE")))
+            .bodyValue(SaveNotificationDto.of(createNotificationDto("DE", "Live animals",
+                Transport.builder().portOfEntry("GBFXT").build())))
             .exchange()
             .expectStatus().isOk();
 
@@ -427,7 +417,8 @@ class NotificationIT extends IntegrationBase {
         webClient("NoAuth")
             .post()
             .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDtoWithTransportButNoArrivalDate("DE")))
+            .bodyValue(SaveNotificationDto.of(createNotificationDto("DE", "Live animals",
+                Transport.builder().portOfEntry("GBFXT").build())))
             .exchange()
             .expectStatus().isOk();
 
@@ -704,151 +695,6 @@ class NotificationIT extends IntegrationBase {
         NotificationAggregate persisted = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
             .orElseThrow();
         assertThat(persisted.getNotification().getTransport().getTransitedCountries()).isNullOrEmpty();
-    }
-
-    @Test
-    void delete_shouldDeleteNotifications_whenAllReferenceNumbersExist() {
-        // Given — create two notifications
-        String ref1 = createDraftReference();
-
-        String ref2 = createDraftReference(createNotificationDto("IE", "Live sheep"));
-
-        // When — delete both by reference number
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
-            .header(traceIdHeader, "trace-001")
-            .header("User-Id", "user-001")
-            .bodyValue(List.of(ref1, ref2))
-            .exchange()
-            .expectStatus().isNoContent();
-
-        // Then — both are gone
-        assertThat(findAllNotifications()).isEmpty();
-    }
-
-    @Test
-    void delete_shouldCreateSuccessAuditRecord_whenNotificationsDeleted() {
-        // Given
-        String ref = createDraftReference();
-
-        // When
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
-            .header(traceIdHeader, "trace-audit-success")
-            .header("User-Id", "user-audit")
-            .bodyValue(List.of(ref))
-            .exchange()
-            .expectStatus().isNoContent();
-
-        // Then — a SUCCESS audit record is persisted
-        List<Audit> audits = auditRepository.findAll();
-        assertThat(audits).hasSize(1);
-        Audit audit = audits.getFirst();
-        assertThat(audit.getResult()).isEqualTo(Result.SUCCESS);
-        assertThat(audit.getNotificationReferenceNumbers()).containsExactly(ref);
-        assertThat(audit.getNumberOfNotifications()).isEqualTo(1);
-        assertThat(audit.getTraceId()).isEqualTo("trace-audit-success");
-        assertThat(audit.getUserId()).isEqualTo("user-audit");
-        assertThat(audit.getTimestamp()).isNotNull();
-    }
-
-    @Test
-    void delete_shouldReturn404_whenReferenceNumberDoesNotExist() {
-        // When — attempt to delete a non-existent reference number
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
-            .header(traceIdHeader, "trace-002")
-            .header("User-Id", "user-002")
-            .bodyValue(List.of(NONEXISTENT_REF))
-            .exchange()
-            .expectStatus().isNotFound()
-            .expectBody()
-            .jsonPath("$.status").isEqualTo(404)
-            .jsonPath("$.detail").value(
-                Matchers.containsString(NONEXISTENT_REF));
-    }
-
-    @Test
-    void delete_shouldCreateFailureAuditRecord_whenReferenceNumberDoesNotExist() {
-        // When — attempt to delete a non-existent reference number
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
-            .header(traceIdHeader, "trace-audit-failure")
-            .header("User-Id", "user-audit-failure")
-            .bodyValue(List.of(NONEXISTENT_REF))
-            .exchange()
-            .expectStatus().isNotFound();
-
-        // Then — a FAILURE audit record is persisted
-        List<Audit> audits = auditRepository.findAll();
-        assertThat(audits).hasSize(1);
-        Audit audit = audits.getFirst();
-        assertThat(audit.getResult()).isEqualTo(Result.FAILURE);
-        assertThat(audit.getNotificationReferenceNumbers()).containsExactly(NONEXISTENT_REF);
-        assertThat(audit.getTraceId()).isEqualTo("trace-audit-failure");
-        assertThat(audit.getUserId()).isEqualTo("user-audit-failure");
-    }
-
-    @Test
-    void delete_shouldReturn404AndNotDeleteAnything_whenOneReferenceNumberIsMissing() {
-        // Given — create one notification
-        String existingRef = createDraftReference(createNotificationDto("FR", "Live pigs"));
-
-        // When — attempt to delete the existing one plus a missing one
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
-            .header(traceIdHeader, "trace-003")
-            .header("User-Id", "user-003")
-            .bodyValue(List.of(existingRef, NONEXISTENT_REF))
-            .exchange()
-            .expectStatus().isNotFound()
-            .expectBody()
-            .jsonPath("$.detail").value(Matchers.containsString(NONEXISTENT_REF));
-
-        // Then — the existing notification was NOT deleted (all-or-nothing)
-        List<NotificationView> remaining = findAllNotifications();
-        assertThat(remaining).hasSize(1);
-        assertThat(remaining.getFirst().getReferenceNumber()).isEqualTo(existingRef);
-    }
-
-    @Test
-    void delete_shouldReturn400_whenListIsEmpty() {
-        // When
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
-            .bodyValue(List.of())
-            .exchange()
-            .expectStatus().isBadRequest();
-
-        // Then — DB state should be unchanged (empty as per @BeforeEach)
-        assertThat(findAllNotifications()).isEmpty();
-    }
-
-    @Test
-    void delete_shouldReturn401_whenAdminSecretHeaderIsMissing() {
-        // When — no Trade-Imports-Animals-Admin-Secret header
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(List.of(NONEXISTENT_REF))
-            .exchange()
-            .expectStatus().isUnauthorized();
-    }
-
-    @Test
-    void delete_shouldReturn401_whenAdminSecretHeaderIsIncorrect() {
-        // When — wrong secret value
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, "wrong-secret")
-            .bodyValue(List.of(NONEXISTENT_REF))
-            .exchange()
-            .expectStatus().isUnauthorized();
     }
 
     @Test
@@ -1224,14 +1070,18 @@ class NotificationIT extends IntegrationBase {
     @Test
     void submit_shouldReferenceOnlyTheScannedCleanDocumentsTheJourneyClaimed() {
         String referenceNumber = createDraftReference();
-        saveClaimedCleanDocument(referenceNumber, "refdoc-clean",
-            DocumentType.JOURNEY_LOG, "JL-778", LocalDate.parse("2026-09-01"));
-        saveUnclaimedCleanDocument(referenceNumber, "refdoc-unclaimed",
-            DocumentType.JOURNEY_LOG, "JL-ABANDONED", LocalDate.parse("2026-09-04"));
-        saveClaimedPendingDocument(referenceNumber, "refdoc-pending",
-            DocumentType.COMMERCIAL_INVOICE, "INV-9912", LocalDate.parse("2026-09-02"));
-        saveClaimedRejectedDocument(referenceNumber, "refdoc-rejected",
-            DocumentType.VETERINARY_HEALTH_CERTIFICATE, "VHC-REJ-1", LocalDate.parse("2026-09-03"));
+        accompanyingDocumentRepository.save(documentFor(referenceNumber, "refdoc-clean",
+            DocumentType.JOURNEY_LOG, "JL-778", LocalDate.parse("2026-09-01"))
+            .scanStatus(ScanStatus.COMPLETE).claimed(true).build());
+        accompanyingDocumentRepository.save(documentFor(referenceNumber, "refdoc-unclaimed",
+            DocumentType.JOURNEY_LOG, "JL-ABANDONED", LocalDate.parse("2026-09-04"))
+            .scanStatus(ScanStatus.COMPLETE).claimed(false).build());
+        accompanyingDocumentRepository.save(documentFor(referenceNumber, "refdoc-pending",
+            DocumentType.COMMERCIAL_INVOICE, "INV-9912", LocalDate.parse("2026-09-02"))
+            .scanStatus(ScanStatus.PENDING).claimed(true).build());
+        accompanyingDocumentRepository.save(documentFor(referenceNumber, "refdoc-rejected",
+            DocumentType.VETERINARY_HEALTH_CERTIFICATE, "VHC-REJ-1", LocalDate.parse("2026-09-03"))
+            .scanStatus(ScanStatus.REJECTED).claimed(true).build());
 
         submit(referenceNumber);
 
@@ -1257,8 +1107,9 @@ class NotificationIT extends IntegrationBase {
     @Test
     void submit_shouldBeSubmittedWithTheSubmittedDateAndExactlyTheSubmittedNotificationFields_whenAClaimedCleanItahcIsUploaded() {
         String referenceNumber = createDraftReference();
-        saveClaimedCleanDocument(referenceNumber, "itahc-clean",
-            DocumentType.ITAHC, "ITAHC-1", LocalDate.parse("2026-09-01"));
+        accompanyingDocumentRepository.save(documentFor(referenceNumber, "itahc-clean",
+            DocumentType.ITAHC, "ITAHC-1", LocalDate.parse("2026-09-01"))
+            .scanStatus(ScanStatus.COMPLETE).claimed(true).build());
 
         NotificationAggregate submitted = submitAndRead(referenceNumber);
 
@@ -1319,18 +1170,6 @@ class NotificationIT extends IntegrationBase {
             .get("notification", Document.class);
     }
 
-    private String createDraftReference() {
-        return createDraftReference(createNotificationDto("GB", "Live cattle"));
-    }
-
-    private String createDraftReference(NotificationDto dto) {
-        return createAndRead(dto).getReferenceNumber();
-    }
-
-    private NotificationAggregate createAndRead(NotificationDto dto) {
-        return createNotificationWith(webClient("NoAuth"), dto);
-    }
-
     private NotificationAggregate copyAndRead(NotificationAggregate source) {
         return webClient("NoAuth")
             .post()
@@ -1364,67 +1203,6 @@ class NotificationIT extends IntegrationBase {
             .expectBody(NotificationAggregate.class).returnResult().getResponseBody();
     }
 
-    private void submit(String referenceNumber) {
-        submitRequest(referenceNumber).exchange().expectStatus().isOk();
-    }
-
-    private WebTestClient.RequestBodySpec submitRequest(String referenceNumber) {
-        return submitRequest(webClient("NoAuth"), referenceNumber, currentConcurrencyToken(referenceNumber));
-    }
-
-    private WebTestClient.RequestBodySpec submitRequest(
-        WebTestClient client, String referenceNumber, Long concurrencyToken) {
-        return client
-            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/submit?concurrencyToken={token}", referenceNumber, concurrencyToken);
-    }
-
-    private void saveClaimedCleanDocument(String referenceNumber, String handle,
-        DocumentType documentType, String documentReference, LocalDate dateOfIssue) {
-        accompanyingDocumentRepository.save(
-            documentFor(referenceNumber, handle, documentType, documentReference, dateOfIssue)
-                .scanStatus(ScanStatus.COMPLETE)
-                .claimed(true)
-                .build());
-    }
-
-    private void saveUnclaimedCleanDocument(String referenceNumber, String handle,
-        DocumentType documentType, String documentReference, LocalDate dateOfIssue) {
-        accompanyingDocumentRepository.save(
-            documentFor(referenceNumber, handle, documentType, documentReference, dateOfIssue)
-                .scanStatus(ScanStatus.COMPLETE)
-                .claimed(false)
-                .build());
-    }
-
-    private void saveClaimedPendingDocument(String referenceNumber, String handle,
-        DocumentType documentType, String documentReference, LocalDate dateOfIssue) {
-        accompanyingDocumentRepository.save(
-            documentFor(referenceNumber, handle, documentType, documentReference, dateOfIssue)
-                .scanStatus(ScanStatus.PENDING)
-                .claimed(true)
-                .build());
-    }
-
-    private void saveClaimedRejectedDocument(String referenceNumber, String handle,
-        DocumentType documentType, String documentReference, LocalDate dateOfIssue) {
-        accompanyingDocumentRepository.save(
-            documentFor(referenceNumber, handle, documentType, documentReference, dateOfIssue)
-                .scanStatus(ScanStatus.REJECTED)
-                .claimed(true)
-                .build());
-    }
-
-    private static AccompanyingDocument.AccompanyingDocumentBuilder documentFor(
-        String referenceNumber, String handle, DocumentType documentType,
-        String documentReference, LocalDate dateOfIssue) {
-        return AccompanyingDocument.builder()
-            .notificationReferenceNumber(referenceNumber)
-            .uploadId("upload-" + handle)
-            .correlationId("correlation-" + handle)
-            .documentType(documentType)
-            .documentReference(documentReference)
-            .dateOfIssue(dateOfIssue);
-    }
 
     @Test
     void submit_shouldWriteActorAndStatusChanges_whenActorBodyProvided() {
@@ -1720,141 +1498,6 @@ class NotificationIT extends IntegrationBase {
         assertThat(gbnAgVersionId(submitEvents.get(1))).isEqualTo(2);
     }
 
-    @Test
-    void findAllReferenceNumbers_shouldReturnEmptyPage_whenNoNotificationsExist() {
-        // When
-        ReferenceNumberPageResponse page = findAllReferenceNumbersPage();
-
-        // Then
-        assertThat(page.content()).isEmpty();
-        assertThat(page.totalElements()).isZero();
-        assertThat(page.totalPages()).isZero();
-        assertThat(page.page()).isZero();
-    }
-
-    @Test
-    void findAllReferenceNumbers_shouldPageOnlyReferenceNumbersAcrossPages() {
-        // Given — create three notifications; page-size is 2 in integration profile
-        String ref1 = createDraftReference();
-
-        String ref2 = createDraftReference(createNotificationDto("IE", "Live sheep"));
-
-        String ref3 = createDraftReference(createNotificationDto("FR", "Live pigs"));
-
-        // When — fetch page 0 + page 1 + page 2
-        ReferenceNumberPageResponse page0 = findAllReferenceNumbersPage(0);
-        ReferenceNumberPageResponse page1 = findAllReferenceNumbersPage(1);
-        ReferenceNumberPageResponse page2 = findAllReferenceNumbersPage(2);
-
-        // Then
-        assertThat(page0.totalElements()).isEqualTo(3);
-        assertThat(page0.totalPages()).isEqualTo(3);
-        assertThat(page0.content()).hasSize(1);
-        assertThat(page1.content()).hasSize(1);
-        assertThat(page2.content()).hasSize(1);
-        assertThat(page0.content().size() + page1.content().size()
-            + page2.content().size()).isEqualTo(3);
-        
-        // All three refs returned across the three pages, no duplicates
-        List<String> allReferenceNumbers = Stream.of(page0, page1, page2)
-            .map(ReferenceNumberPageResponse::content)
-            .flatMap(Collection::stream)
-            .toList();
-        assertThat(allReferenceNumbers).containsExactlyInAnyOrder(ref1, ref2, ref3);
-    }
-
-    @Test
-    void findAllReferenceNumbers_shouldReturnEmptyContentForOutOfRangePage() {
-        // Given — one notification (page-size 2 ⇒ totalPages 1)
-        webClient("NoAuth")
-            .post().uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(createNotificationDto("GB", "Live cattle")))
-            .exchange().expectStatus().isOk();
-
-        // When — request a page beyond the last
-        ReferenceNumberPageResponse page = findAllReferenceNumbersPage(5);
-
-        // Then — empty content, but totals still reflect the real data
-        assertThat(page.content()).isEmpty();
-        assertThat(page.totalElements()).isEqualTo(1);
-        assertThat(page.totalPages()).isEqualTo(1);
-    }
-
-    @Test
-    void delete_shouldCascadeDeleteAccompanyingDocuments_whenNotificationDeleted() {
-        // Given — create a notification
-        String referenceNumber = createDraftReference(createNotificationDto("FR", "Live pigs"));
-
-        saveClaimedCleanDocument(referenceNumber, "cascade-test-001",
-            DocumentType.VETERINARY_HEALTH_CERTIFICATE, "VHC-CASCADE-1",
-            LocalDate.parse("2026-09-05"));
-        assertThat(accompanyingDocumentRepository.findAllByNotificationReferenceNumber(referenceNumber))
-            .hasSize(1);
-
-        // When — delete the notification
-        webClient("NoAuth")
-            .method(HttpMethod.DELETE).uri(NOTIFICATION_ENDPOINT)
-            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
-            .header(traceIdHeader, "trace-cascade-001")
-            .header("User-Id", "user-cascade-001")
-            .bodyValue(List.of(referenceNumber))
-            .exchange()
-            .expectStatus().isNoContent();
-
-        // Then — notification and its documents are both gone
-        assertThat(NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)).isEmpty();
-        assertThat(accompanyingDocumentRepository.findAllByNotificationReferenceNumber(referenceNumber))
-            .isEmpty();
-    }
-
-    private ReferenceNumberPageResponse findAllReferenceNumbersPage() {
-        return findAllReferenceNumbersPage(0);
-    }
-
-    private ReferenceNumberPageResponse findAllReferenceNumbersPage(int page) {
-        return webClient("NoAuth")
-            .get()
-            .uri(NOTIFICATION_ENDPOINT + "/reference-numbers?page=" + page)
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody(ReferenceNumberPageResponse.class)
-            .returnResult().getResponseBody();
-    }
-
-    private NotificationPageResponse findAllNotificationsPage() {
-        return findAllNotificationsPage(1);
-    }
-
-    private NotificationPageResponse findAllNotificationsPage(int page) {
-        return findAllNotificationsPage(page, null);
-    }
-
-    private NotificationPageResponse findAllNotificationsPage(int page, String sort) {
-        return findAllNotificationsPage(page, sort, null);
-    }
-
-    private NotificationPageResponse findAllNotificationsPage(
-        int page, String sort, String referenceNumber) {
-        String uri = NOTIFICATION_ENDPOINT + "?page=" + page;
-        if (sort != null) {
-            uri += "&sort=" + sort;
-        }
-        if (referenceNumber != null) {
-            uri += "&referenceNumber=" + referenceNumber;
-        }
-        return webClient("NoAuth")
-            .get()
-            .uri(uri)
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody(NotificationPageResponse.class)
-            .returnResult().getResponseBody();
-    }
-
-    private List<NotificationView> findAllNotifications() {
-        return findAllNotificationsPage().content();
-    }
-
     private void assertNotificationMappedFields(NotificationAggregate notificationAggregate) {
         assertNotificationMappedFields(notificationAggregate, "REF-001");
     }
@@ -1939,57 +1582,6 @@ class NotificationIT extends IntegrationBase {
         assertThat(actual.getDestination()).isEqualTo(expected.getDestination());
         assertThat(actual.getCphNumber()).isEqualTo(expected.getCphNumber());
         assertThat(actual.getTransport()).isEqualTo(expected.getTransport());
-    }
-
-    @Test
-    void getOutboxEvents_shouldReturnEventsInChronologicalOrder() {
-        // Given — create and submit a notification (version 1)
-        String referenceNumber = createDraftReference();
-
-        submit(referenceNumber);
-
-        // Reset status to DRAFT so we can submit again
-        NotificationAggregate notificationAggregate = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber).orElseThrow();
-        notificationAggregate.setStatus(NotificationStatus.DRAFT);
-        notificationRepository.save(notificationAggregate);
-
-        // Submit again (version 2)
-        submit(referenceNumber);
-
-        // When
-        List<OutboxEvent> events = webClient("NoAuth")
-            .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/outbox-events", referenceNumber)
-            .exchange().expectStatus().isOk()
-            .expectBodyList(OutboxEvent.class).returnResult()
-            .getResponseBody();
-
-        // Then — CREATED(v1) + SUBMITTED(v2) + SUBMITTED(v3) returned in ascending order
-        assertThat(events).hasSize(3);
-        assertThat(events.get(0).getAggregateVersion()).isEqualTo(1L);
-        assertThat(events.get(1).getAggregateVersion()).isEqualTo(2L);
-        assertThat(events.get(2).getAggregateVersion()).isEqualTo(3L);
-        assertThat(events.get(0).getEventType())
-            .isEqualTo("uk.gov.defra.imports.notification.NotificationCreated");
-        assertThat(events.get(1).getEventType())
-            .isEqualTo("uk.gov.defra.imports.notification.NotificationSubmitted");
-    }
-
-    @Test
-    void getOutboxEvents_shouldReturnNotificationCreatedEvent_forUnsubmittedDraft() {
-        // Given — create a notification but do not submit it
-        String referenceNumber = createDraftReference();
-
-        // When
-        List<OutboxEvent> events = webClient("NoAuth")
-            .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/outbox-events", referenceNumber)
-            .exchange().expectStatus().isOk()
-            .expectBodyList(OutboxEvent.class).returnResult()
-            .getResponseBody();
-
-        // Then — NOTIFICATION_CREATED is the only event for an unsubmitted draft
-        assertThat(events).hasSize(1);
-        assertThat(events.getFirst().getEventType())
-            .isEqualTo("uk.gov.defra.imports.notification.NotificationCreated");
     }
 
     @Test
@@ -2603,26 +2195,12 @@ class NotificationIT extends IntegrationBase {
             .expectStatus().isForbidden();
     }
 
-    private Long currentConcurrencyToken(String referenceNumber) {
-        return NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber).orElseThrow().getConcurrencyToken();
-    }
-
     private String createAndSubmitNotificationWithFullContent() {
         String referenceNumber = createDraftReference(sourceNotificationWithAllOperators());
 
         submit(referenceNumber);
 
         return referenceNumber;
-    }
-
-    private NotificationDto createNotificationDto(String countryCode, String commodity) {
-        Origin origin = Origin.builder().build();
-        origin.setCountryCode(countryCode);
-
-        return NotificationDto.builder()
-            .origin(origin)
-            .commodities(List.of(Commodity.builder().name(commodity).build()))
-            .build();
     }
 
     /** The consignor as the frontend stores it: a literal copy of the picked address. */
@@ -2655,14 +2233,6 @@ class NotificationIT extends IntegrationBase {
         return createNotificationWith(webClient("NoAuth", organisationId), dto).getReferenceNumber();
     }
 
-    private NotificationAggregate createNotificationWith(WebTestClient client, NotificationDto dto) {
-        return client
-            .post().uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(dto))
-            .exchange().expectStatus().isOk()
-            .expectBody(NotificationAggregate.class).returnResult().getResponseBody();
-    }
-
     private OutboxEvent submittedOutboxEvent() {
         return outboxEventRepository.findAll().stream()
             .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
@@ -2678,19 +2248,8 @@ class NotificationIT extends IntegrationBase {
     }
 
     private NotificationDto notificationDtoWithArrivalDate(String countryCode, LocalDate arrivalDate) {
-        return NotificationDto.builder()
-            .origin(Origin.builder().countryCode(countryCode).build())
-            .commodities(List.of(Commodity.builder().name("Live animals").build()))
-            .transport(Transport.builder().arrivalDate(arrivalDate).build())
-            .build();
-    }
-
-    private NotificationDto notificationDtoWithTransportButNoArrivalDate(String countryCode) {
-        return NotificationDto.builder()
-            .origin(Origin.builder().countryCode(countryCode).build())
-            .commodities(List.of(Commodity.builder().name("Live animals").build()))
-            .transport(Transport.builder().portOfEntry("GBFXT").build())
-            .build();
+        return createNotificationDto(countryCode, "Live animals",
+            Transport.builder().arrivalDate(arrivalDate).build());
     }
 
     private List<Document> sampleFulfilments() {
