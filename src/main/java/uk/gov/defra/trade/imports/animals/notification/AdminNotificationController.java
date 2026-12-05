@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxReplayService;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
@@ -53,7 +55,8 @@ public class AdminNotificationController {
     @Timed("controller.getAllReferenceNumbers.time")
     public ReferenceNumberPageResponse findAllReferenceNumbers(
         @RequestParam(defaultValue = "0") @Min(0) int page) {
-        log.debug("GET /notifications/reference-numbers?page={}", page);
+        LogFields.withContext(log.atDebug(), null, NamedValuesText.of("page", page))
+            .log("Reference numbers page requested");
         return notificationService.findAllReferenceNumbers(page);
     }
 
@@ -65,7 +68,7 @@ public class AdminNotificationController {
     @Timed("controller.getOutboxEvents.time")
     public List<OutboxEvent> getOutboxEvents(
         @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber) {
-        log.debug("GET /notifications/{}/outbox-events - Fetching outbox events", referenceNumber);
+        LogFields.withContext(log.atDebug(), referenceNumber, null).log("Outbox events requested");
         return outboxService.findByReferenceNumber(referenceNumber);
     }
 
@@ -83,7 +86,9 @@ public class AdminNotificationController {
         @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber,
         @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = false, defaultValue = "") String traceId,
         @RequestHeader(value = NotificationController.HEADER_USER_ID) String userId) {
-        log.info("POST /notifications/{}/replay - userId={}", referenceNumber, userId);
+        LogFields.withContext(log.atInfo(), referenceNumber, null)
+            .addKeyValue(LogFields.USER_ID, userId)
+            .log("Outbox replay requested");
         int count = outboxReplayService.replay(referenceNumber, new AuditContext(traceId, userId));
         return ResponseEntity.ok(new ReplayResponse(count));
     }
@@ -101,8 +106,10 @@ public class AdminNotificationController {
         if (referenceNumbers == null || referenceNumbers.isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
-        log.info("DELETE /notifications - Deleting notifications referenceNumbers={} userId={}",
-            referenceNumbers, userId);
+        LogFields.withContext(
+                log.atInfo(), null, NamedValuesText.of("referenceNumbers", referenceNumbers))
+            .addKeyValue(LogFields.USER_ID, userId)
+            .log("Delete of notifications requested");
         notificationService.deleteByReferenceNumbers(referenceNumbers, new AuditContext(traceId, userId));
         return ResponseEntity.noContent().build();
     }
@@ -117,7 +124,7 @@ public class AdminNotificationController {
     public ResponseEntity<DeleteAllResponse> deleteAll(
         @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = true) String traceId,
         @RequestHeader(value = NotificationController.HEADER_USER_ID, required = true) String userId) {
-        log.info("DELETE /notifications/all - userId={}", userId);
+        log.atInfo().addKeyValue(LogFields.USER_ID, userId).log("Delete of all notifications requested");
         int notificationsDeleted = notificationService.deleteAll(new AuditContext(traceId, userId));
         return ResponseEntity.ok(new DeleteAllResponse(notificationsDeleted));
     }

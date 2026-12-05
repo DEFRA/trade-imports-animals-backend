@@ -11,6 +11,8 @@ import java.util.Map;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /**
  * Represents the {@code form} section of a cdp-uploader scan result callback, holding the scanned
@@ -58,10 +60,9 @@ public class CdpScanResultForm {
         if (isFileEntry(value)) {
           form.addFileEntry(fieldName, context.readTreeAsValue(value, CdpScanResultFile.class));
         } else if (value.isObject()) {
-          log.warn(
-              "Scan result form field {} is an object with no fileId, so no file entry was"
-                  + " recorded for it",
-              fieldName);
+          LogFields.withContext(
+                  log.atWarn(), null, NamedValuesText.of("fieldName", fieldName))
+              .log("Scan result form field is an object with no fileId, so no file entry was recorded");
         }
       }
       return form;

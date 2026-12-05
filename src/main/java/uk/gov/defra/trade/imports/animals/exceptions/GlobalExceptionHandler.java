@@ -1,7 +1,5 @@
 package uk.gov.defra.trade.imports.animals.exceptions;
 
-import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.MDC_TRACE_ID;
-
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -10,7 +8,6 @@ import java.util.Map;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
-import org.slf4j.MDC;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -25,6 +22,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import lombok.extern.slf4j.Slf4j;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 
 /**
  * Global exception handler producing RFC 7807 ProblemDetail responses with trace IDs.
@@ -33,9 +33,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class GlobalExceptionHandler {
 
-    private static final String PROPERTY_TRACE_ID = "traceId";
     private static final String PROPERTY_ERRORS = "errors";
     private static final String TITLE_VALIDATION_ERROR = "Validation Error";
+    private static final String TITLE_INTERNAL_ERROR = "Internal Server Error";
     private static final String DETAIL_VALIDATION_ERROR = "Validation failed for one or more fields";
     private static final URI TYPE_VALIDATION_ERROR =
         URI.create("https://api.cdp.defra.cloud/problems/validation-error");
@@ -49,37 +49,23 @@ public class GlobalExceptionHandler {
         URI.create("https://api.cdp.defra.cloud/problems/not-found");
     private static final URI TYPE_CONFLICT =
         URI.create("https://api.cdp.defra.cloud/problems/conflict");
-    private static final String MDC_ORGANISATION_ID = "organisationId";
+    private static final URI TYPE_STALE_CONCURRENCY_TOKEN =
+        URI.create("https://api.cdp.defra.cloud/problems/stale-concurrency-token");
+    private static final URI TYPE_INTERNAL_ERROR =
+        URI.create("https://api.cdp.defra.cloud/problems/internal-error");
 
     /**
      * Handle validation errors (400 Bad Request).
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleValidationException(MethodArgumentNotValidException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.warn("Validation error (trace: {})", traceId, ex);
-
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-            HttpStatus.BAD_REQUEST,
-            DETAIL_VALIDATION_ERROR
-        );
-
-        problemDetail.setType(TYPE_VALIDATION_ERROR);
-        problemDetail.setTitle(TITLE_VALIDATION_ERROR);
-
-        if (traceId != null) {
-            problemDetail.setProperty(PROPERTY_TRACE_ID, traceId);
-        }
+        log.warn("Validation error", ex);
 
         Map<String, List<String>> errors = new LinkedHashMap<>();
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
             errors.computeIfAbsent(error.getField(), k -> new ArrayList<>()).add(error.getDefaultMessage());
         }
-        problemDetail.setProperty(PROPERTY_ERRORS, errors);
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+        return validationProblem(errors);
     }
 
     /**
@@ -88,26 +74,15 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ProblemDetail> handleUnreadableRequestBody(HttpMessageNotReadableException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.warn("Unreadable request body (trace: {})", traceId, ex);
+        log.warn("Unreadable request body", ex);
 
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+        return problemResponse(
             HttpStatus.BAD_REQUEST,
+            TYPE_MALFORMED_REQUEST,
+            "Malformed Request",
             "Request body could not be read. Check the JSON is well-formed, that each date-only "
                 + "field is a date, for example 2026-12-12, and that each timestamp is an "
-                + "RFC 3339 instant, for example 2026-12-12T00:00:00Z"
-        );
-
-        problemDetail.setType(TYPE_MALFORMED_REQUEST);
-        problemDetail.setTitle("Malformed Request");
-
-        if (traceId != null) {
-            problemDetail.setProperty(PROPERTY_TRACE_ID, traceId);
-        }
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+                + "RFC 3339 instant, for example 2026-12-12T00:00:00Z");
     }
 
     /**
@@ -116,20 +91,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ProblemDetail> handleConstraintViolationException(
         ConstraintViolationException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.warn("Constraint violation (trace: {})", traceId, ex);
-
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-            HttpStatus.BAD_REQUEST,
-            DETAIL_VALIDATION_ERROR
-        );
-
-        problemDetail.setType(TYPE_VALIDATION_ERROR);
-        problemDetail.setTitle(TITLE_VALIDATION_ERROR);
-
-        if (traceId != null) {
-            problemDetail.setProperty(PROPERTY_TRACE_ID, traceId);
-        }
+        log.warn("Constraint violation", ex);
 
         Map<String, List<String>> errors = new LinkedHashMap<>();
         for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
@@ -139,46 +101,33 @@ public class GlobalExceptionHandler {
                 : propertyPath;
             errors.computeIfAbsent(field, k -> new ArrayList<>()).add(violation.getMessage());
         }
-        problemDetail.setProperty(PROPERTY_ERRORS, errors);
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+        return validationProblem(errors);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ProblemDetail> handleMissingRequestParameter(
         MissingServletRequestParameterException ex) {
-        log.warn("Missing request parameter (trace: {})", MDC.get(MDC_TRACE_ID), ex);
-        return requestParameterProblem(ex.getParameterName(), "Required request parameter is missing");
+        log.warn("Missing request parameter", ex);
+        return validationProblem(
+            Map.of(ex.getParameterName(), List.of("Required request parameter is missing")));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ProblemDetail> handleRequestParameterTypeMismatch(
         MethodArgumentTypeMismatchException ex) {
-        log.warn("Request parameter type mismatch (trace: {})", MDC.get(MDC_TRACE_ID), ex);
-        return requestParameterProblem(ex.getName(), "Request parameter has an invalid value");
+        log.warn("Request parameter type mismatch", ex);
+        return validationProblem(
+            Map.of(ex.getName(), List.of("Request parameter has an invalid value")));
     }
 
-    private ResponseEntity<ProblemDetail> requestParameterProblem(String parameterName, String message) {
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+    private ResponseEntity<ProblemDetail> validationProblem(Map<String, List<String>> errors) {
+        ProblemDetail problemDetail = ProblemDetailsFactory.problemDetail(
             HttpStatus.BAD_REQUEST,
-            DETAIL_VALIDATION_ERROR
-        );
-
-        problemDetail.setType(TYPE_VALIDATION_ERROR);
-        problemDetail.setTitle(TITLE_VALIDATION_ERROR);
-
-        String traceId = MDC.get(MDC_TRACE_ID);
-        if (traceId != null) {
-            problemDetail.setProperty(PROPERTY_TRACE_ID, traceId);
-        }
-
-        problemDetail.setProperty(PROPERTY_ERRORS, Map.of(parameterName, List.of(message)));
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+            TYPE_VALIDATION_ERROR,
+            TITLE_VALIDATION_ERROR,
+            DETAIL_VALIDATION_ERROR);
+        problemDetail.setProperty(PROPERTY_ERRORS, errors);
+        return problemEntity(HttpStatus.BAD_REQUEST, problemDetail);
     }
 
     /**
@@ -186,15 +135,14 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ProblemDetail> handleBadRequestException(BadRequestException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.warn("Bad request (trace: {})", traceId, ex);
+        log.warn("Bad request", ex);
         return problemResponse(
             HttpStatus.BAD_REQUEST, TYPE_BAD_REQUEST, "Bad Request", ex.getMessage());
     }
 
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<ProblemDetail> handleForbiddenException(ForbiddenException ex) {
-        log.warn("Forbidden: {} (trace: {})", ex.getMessage(), MDC.get(MDC_TRACE_ID));
+        log.warn("Forbidden", ex);
         return problemResponse(HttpStatus.FORBIDDEN, TYPE_FORBIDDEN, "Forbidden", ex.getMessage());
     }
 
@@ -203,7 +151,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ProblemDetail> handleNotFoundException(NotFoundException ex) {
-        logClientRefusal("Resource not found", ex.getMessage());
+        log.warn("Resource not found", ex);
         return problemResponse(
             HttpStatus.NOT_FOUND, TYPE_NOT_FOUND, "Resource Not Found", ex.getMessage());
     }
@@ -213,28 +161,21 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ProblemDetail> handleConflictException(ConflictException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.warn("Resource conflict (trace: {})", traceId, ex);
+        log.warn("Resource conflict", ex);
         return problemResponse(
             HttpStatus.CONFLICT, TYPE_CONFLICT, "Resource Conflict", ex.getMessage());
     }
 
-    private static void logClientRefusal(String outcome, String detail) {
-        log.warn(
-            "{}: {} (trace: {}, organisationId: {})",
-            outcome,
-            detail,
-            MDC.get(MDC_TRACE_ID),
-            MDC.get(MDC_ORGANISATION_ID));
-    }
-
     private ResponseEntity<ProblemDetail> problemResponse(
         HttpStatus status, URI type, String title, String detail) {
-        ProblemDetail problemDetail =
-            ProblemDetailsFactory.problemDetail(status, type, title, detail);
+        return problemEntity(
+            status, ProblemDetailsFactory.problemDetail(status, type, title, detail));
+    }
+
+    private ResponseEntity<ProblemDetail> problemEntity(HttpStatus status, ProblemDetail problem) {
         return ResponseEntity.status(status)
             .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+            .body(problem);
     }
 
     /**
@@ -243,24 +184,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ProblemDetail> handleOptimisticLockingFailure(
         OptimisticLockingFailureException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.warn("Stale-concurrencyToken conflict (trace: {})", traceId, ex);
+        log.warn("Stale-concurrencyToken conflict", ex);
 
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+        ProblemDetail problemDetail = ProblemDetailsFactory.problemDetail(
             HttpStatus.CONFLICT,
-            "The record was modified by another request; refresh and try again."
-        );
-        problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/stale-concurrency-token"));
-        problemDetail.setTitle("Stale Concurrency Token");
+            TYPE_STALE_CONCURRENCY_TOKEN,
+            "Stale Concurrency Token",
+            "The record was modified by another request; refresh and try again.");
         problemDetail.setProperty("code", "STALE_CONCURRENCY_TOKEN");
-
-        if (traceId != null) {
-            problemDetail.setProperty(PROPERTY_TRACE_ID, traceId);
-        }
-
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+        return problemEntity(HttpStatus.CONFLICT, problemDetail);
     }
 
     /**
@@ -268,25 +200,19 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(OutboxWriteException.class)
     public ResponseEntity<ProblemDetail> handleOutboxWriteException(OutboxWriteException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.error("Outbox write failed (trace: {}): aggregateId={} attemptedVersion={} correlationId={} cause={}",
-            traceId, ex.getAggregateId(), ex.getAggregateVersion(), ex.getCorrelationId(),
-            ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage(), ex);
+        LogFields.withContext(
+                log.atError(),
+                OutboxAggregateIds.referenceNumberOf(ex.getAggregateId()),
+                NamedValuesText.of(
+                    "version", ex.getAggregateVersion(), "correlationId", ex.getCorrelationId()))
+            .setCause(ex)
+            .log("Outbox write failed");
 
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+        return problemResponse(
             HttpStatus.INTERNAL_SERVER_ERROR,
-            "An error occurred during submission. Please try again."
-        );
-        problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/internal-error"));
-        problemDetail.setTitle("Internal Server Error");
-
-        if (traceId != null) {
-            problemDetail.setProperty(PROPERTY_TRACE_ID, traceId);
-        }
-
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+            TYPE_INTERNAL_ERROR,
+            TITLE_INTERNAL_ERROR,
+            "An error occurred during submission. Please try again.");
     }
 
     /**
@@ -294,23 +220,12 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ProblemDetail> handleException(RuntimeException ex) {
-        String traceId = MDC.get(MDC_TRACE_ID);
-        log.error("Unexpected error (trace: {}): {}", traceId, ex.getMessage(), ex);
+        log.error("Unexpected error", ex);
 
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+        return problemResponse(
             HttpStatus.INTERNAL_SERVER_ERROR,
-            "An unexpected error occurred. Please try again later."
-        );
-
-        problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/internal-error"));
-        problemDetail.setTitle("Internal Server Error");
-
-        if (traceId != null) {
-            problemDetail.setProperty(PROPERTY_TRACE_ID, traceId);
-        }
-
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problemDetail);
+            TYPE_INTERNAL_ERROR,
+            TITLE_INTERNAL_ERROR,
+            "An unexpected error occurred. Please try again later.");
     }
 }

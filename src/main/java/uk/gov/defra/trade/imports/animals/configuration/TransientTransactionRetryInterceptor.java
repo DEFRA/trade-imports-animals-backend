@@ -11,6 +11,8 @@ import org.springframework.retry.RetryListener;
 import org.springframework.retry.interceptor.RetryOperationsInterceptor;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /** Retries a transaction MongoDB has labelled {@code TransientTransactionError}. */
 @Slf4j
@@ -58,8 +60,14 @@ public class TransientTransactionRetryInterceptor extends RetryOperationsInterce
             RetryCallback<T, E> callback, Throwable failure) {
 
             if (context.getRetryCount() < maxAttempts && isTransientTransactionFailure(failure)) {
-                log.warn("Retrying transient Mongo transaction: method={} attempt={}/{} cause={}",
-                    callback.getLabel(), context.getRetryCount(), maxAttempts, summarise(failure));
+                LogFields.withContext(
+                        log.atWarn(),
+                        null,
+                        NamedValuesText.of(
+                            "method", callback.getLabel(),
+                            "attempt", context.getRetryCount() + "/" + maxAttempts,
+                            "cause", summarise(failure)))
+                    .log("Retrying transient Mongo transaction");
             }
         }
 
@@ -68,8 +76,13 @@ public class TransientTransactionRetryInterceptor extends RetryOperationsInterce
             RetryCallback<T, E> callback, Throwable failure) {
 
             if (failure != null && isTransientTransactionFailure(failure)) {
-                log.error("Transient Mongo transaction still failing after {} attempts: method={}",
-                    context.getRetryCount(), callback.getLabel(), failure);
+                LogFields.withContext(
+                        log.atError(),
+                        null,
+                        NamedValuesText.of(
+                            "attempts", context.getRetryCount(), "method", callback.getLabel()))
+                    .setCause(failure)
+                    .log("Transient Mongo transaction still failing");
             }
         }
 

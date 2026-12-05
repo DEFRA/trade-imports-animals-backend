@@ -2,6 +2,7 @@ package uk.gov.defra.trade.imports.animals.cdp.uploader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
@@ -185,7 +186,10 @@ class CdpScanResultFormTest {
 
       assertThat(events).singleElement().satisfies(event -> {
         assertThat(event.getLevel()).isEqualTo(Level.WARN);
-        assertThat(event.getFormattedMessage()).contains("declaration");
+        assertThat(event.getFormattedMessage())
+            .isEqualTo(
+                "Scan result form field is an object with no fileId, so no file entry was recorded");
+        assertThat(keyValues(event)).containsEntry("tenant.message", "fieldName declaration");
       });
     }
 
@@ -219,13 +223,9 @@ class CdpScanResultFormTest {
     }
 
     private List<ILoggingEvent> logEventsWhileDeserializing(String json) {
-      return loggedBy(CdpScanResultForm.Deserializer.class, () -> {
-        try {
-          objectMapper.readValue(json, CdpScanResultForm.class);
-        } catch (JsonProcessingException e) {
-          throw new IllegalStateException(e);
-        }
-      });
+      return loggedBy(
+          CdpScanResultForm.Deserializer.class,
+          () -> objectMapper.readValue(json, CdpScanResultForm.class));
     }
   }
 

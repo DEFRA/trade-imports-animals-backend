@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.S3_GET_OBJECT;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.durationSampleCount;
@@ -172,7 +173,8 @@ class S3DocumentServiceTest {
     assertThat(failureTotal(meterRegistry, S3_GET_OBJECT)).isZero();
     assertThat(durationSampleCount(meterRegistry, S3_GET_OBJECT)).isEqualTo(1);
     ILoggingEvent line =
-        assertOneLine(lines, Level.INFO, "Client stopped reading document some-key from S3");
+        assertOneLine(lines, Level.INFO, "Client stopped reading document from S3");
+    assertThat(keyValues(line)).containsEntry("tenant.message", "s3Key some-key");
     assertThat(line.getThrowableProxy().getMessage()).isEqualTo("Broken pipe");
   }
 

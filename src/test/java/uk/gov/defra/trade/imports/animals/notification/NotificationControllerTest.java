@@ -10,6 +10,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -24,6 +27,8 @@ import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.dest
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.species;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.transporters;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -538,6 +543,38 @@ class NotificationControllerTest {
                 .andExpect(jsonPath("$.id").value("507f1f77bcf86cd799439099"))
                 .andExpect(jsonPath("$.referenceNumber").value(REF_2))
                 .andExpect(jsonPath("$.status").value("DRAFT"));
+        }
+
+        @Test
+        void copy_shouldLogTheReferenceAndTheExpectedConcurrencyTokenUnderAFixedMessage() {
+            NotificationAggregate newNotification = new NotificationAggregate();
+            newNotification.setReferenceNumber(REF_2);
+            when(notificationService.copyNotification(eq(REF_1), eq(0L), any(), any(), anyString()))
+                .thenReturn(newNotification);
+
+            List<ILoggingEvent> lines = loggedBy(NotificationController.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/copy", REF_1)
+                        .queryParam("concurrencyToken", "0")
+                        .header(ORGANISATION_ID_HEADER, ORG_ID))
+                    .andExpect(status().isOk()));
+
+            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Notification copy requested");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", REF_1)
+                .containsEntry("tenant.message", "expectedConcurrencyToken 0");
+        }
+
+        @Test
+        void copy_shouldLogOneWarningUnderAFixedMessage_whenTheOrganisationHeaderIsMissing() {
+            List<ILoggingEvent> lines = loggedBy(TraderOrganisationHeaderFilter.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/copy", REF_1)
+                        .queryParam("concurrencyToken", "0"))
+                    .andExpect(status().isBadRequest()));
+
+            ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused request");
+            assertThat(keyValues(line))
+                .containsEntry("event.reason", "organisation-header-missing")
+                .hasSize(1);
         }
 
         @Test
@@ -1223,6 +1260,40 @@ class NotificationControllerTest {
                 eq(REF_1), anyString(),
                 argThat(a -> a != null && ORG_ID.equals(a.getOrganisationId())),
                 eq(ORG_ID));
+        }
+
+        @Test
+        void softDelete_shouldLogTheActorIdAsUserId_whenTheActorCarriesOne() {
+            ILoggingEvent line = softDeleteLineWithActor("{\"id\": \"contact-guid-001\"}");
+
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", REF_1)
+                .containsEntry("user.id", "contact-guid-001");
+        }
+
+        @Test
+        void softDelete_shouldLogNoUserId_whenTheActorCarriesNoId() {
+            ILoggingEvent line = softDeleteLineWithActor("{\"displayName\": \"Jane Farmer\"}");
+
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", REF_1)
+                .doesNotContainKey("user.id");
+        }
+
+        private ILoggingEvent softDeleteLineWithActor(String actorBody) {
+            NotificationAggregate deleted = new NotificationAggregate();
+            deleted.setReferenceNumber(REF_1);
+            when(notificationService.softDeleteNotification(eq(REF_1), any(), any(), anyString()))
+                .thenReturn(deleted);
+
+            List<ILoggingEvent> lines = loggedBy(NotificationController.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/soft-delete", REF_1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(ORGANISATION_ID_HEADER, ORG_ID)
+                        .content(actorBody))
+                    .andExpect(status().isOk()));
+
+            return assertOneLine(lines, Level.INFO, "Notification soft delete requested");
         }
     }
 

@@ -33,7 +33,10 @@ import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.animals.exceptions.ForbiddenException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.outbox.Actor;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
 
@@ -116,7 +119,7 @@ public class NotificationService {
             throw new BadRequestException("concurrencyToken is required to replace a notification");
         }
         notificationAggregate.setConcurrencyToken(dto.getConcurrencyToken());
-        log.info("Updating notification {}", referenceNumber);
+        LogFields.withContext(log.atInfo(), referenceNumber, null).log("Updating notification");
         setNotificationDetails(dto, notificationAggregate);
         return saveWithStatusAndOutboxEvent(notificationAggregate, referenceNumber, correlationId,
             notificationAggregate.getStatus(), OutboxEventType.NOTIFICATION_EDITED, actor);
@@ -147,8 +150,13 @@ public class NotificationService {
         List<Document> fulfilmentsToCopy = copyingPreAmendSnapshot
             ? source.getPreAmendFulfilments()
             : source.getFulfilments();
-        log.info("Copying notification {} in status {} from its {} answers", referenceNumber,
-            source.getStatus(), copyingPreAmendSnapshot ? "pre-amendment" : "own");
+        LogFields.withContext(
+                log.atInfo(),
+                referenceNumber,
+                NamedValuesText.of(
+                    "status", source.getStatus(),
+                    "answers", copyingPreAmendSnapshot ? "pre-amendment" : "own"))
+            .log("Copying notification");
         NotificationDto copyDto = NotificationDto.builder()
             .fulfilments(fulfilmentsToCopy == null ? null : deepCopyFulfilments(fulfilmentsToCopy))
             .build();
@@ -180,23 +188,37 @@ public class NotificationService {
 
         String trimmedReferenceNumber = StringUtils.trimToNull(referenceNumber);
         if (trimmedReferenceNumber != null) {
-            log.debug("Fetching notification by reference {} for dashboard", trimmedReferenceNumber);
+            LogFields.withContext(log.atDebug(), trimmedReferenceNumber, null)
+                .log("Fetching notification by reference for dashboard");
             Page<NotificationView> matched = notificationRepository
                 .findViewByReferenceNumberAndStatusInAndOrganisationId(
                     trimmedReferenceNumber, dashboardStatuses, organisationId)
                 .<Page<NotificationView>>map(notification ->
                     new PageImpl<>(List.of(notification), pageable, 1))
                 .orElseGet(() -> Page.empty(pageable));
-            log.debug("Found {} notifications for reference {}", matched.getNumberOfElements(),
-                trimmedReferenceNumber);
+            LogFields.withContext(
+                    log.atDebug(),
+                    trimmedReferenceNumber,
+                    NamedValuesText.of("notificationCount", matched.getNumberOfElements()))
+                .log("Found notifications for reference");
             return NotificationPageResponse.from(matched);
         }
 
-        log.debug("Fetching notifications page {} (size {}) with sort {}", page, listPageSize, sort);
+        LogFields.withContext(
+                log.atDebug(),
+                null,
+                NamedValuesText.of("page", page, "pageSize", listPageSize, "sort", sort))
+            .log("Fetching notifications page");
         Page<NotificationView> result = notificationRepository.findAllViewByStatusInAndOrganisationId(
             dashboardStatuses, organisationId, pageable);
-        log.debug("Found {} notifications on page {} of {}",
-            result.getNumberOfElements(), result.getNumber() + 1, result.getTotalPages());
+        LogFields.withContext(
+                log.atDebug(),
+                null,
+                NamedValuesText.of(
+                    "notificationCount", result.getNumberOfElements(),
+                    "page", result.getNumber() + 1,
+                    "totalPages", result.getTotalPages()))
+            .log("Found notifications on page");
         return NotificationPageResponse.from(result);
     }
 
@@ -301,7 +323,7 @@ public class NotificationService {
         OutboxEventType eventType,
         Actor actor) {
         return executeWithOutboxLock(
-            OutboxService.buildAggregateId(referenceNumber), correlationId, eventType.name(), () -> {
+            OutboxAggregateIds.aggregateIdOf(referenceNumber), correlationId, eventType.name(), () -> {
                 if (OutboxEventType.SUBMISSION_EVENTS.contains(eventType)) {
                     applySubmission(notification);
                 }
@@ -311,8 +333,11 @@ public class NotificationService {
                 NotificationAggregate saved = notificationRepository.save(notification);
                 outboxService.appendEvent(saved, eventType, correlationId, actor);
                 if (previousStatus != null && previousStatus != targetStatus) {
-                    log.info("Notification {} status changed from {} to {}",
-                        saved.getReferenceNumber(), previousStatus, targetStatus);
+                    LogFields.withContext(
+                            log.atInfo(),
+                            saved.getReferenceNumber(),
+                            NamedValuesText.of("fromStatus", previousStatus, "toStatus", targetStatus))
+                        .log("Notification status changed");
                 }
                 return saved;
             });
@@ -335,8 +360,14 @@ public class NotificationService {
         String lockName = "outbox-write:" + aggregateId;
         for (int attempt = 0; attempt <= MAX_LOCK_RETRIES; attempt++) {
             if (attempt > 0) {
-                log.warn("Outbox lock {} busy during {}, correlationId={}; retry {}/{}",
-                    lockName, operationLabel, correlationId, attempt, MAX_LOCK_RETRIES);
+                LogFields.withContext(
+                        log.atWarn(),
+                        OutboxAggregateIds.referenceNumberOf(aggregateId),
+                        NamedValuesText.of(
+                            "operation", operationLabel,
+                            "correlationId", correlationId,
+                            "retry", attempt + "/" + MAX_LOCK_RETRIES))
+                    .log("Outbox lock busy");
                 try {
                     Thread.sleep(lockAtLeastFor.toMillis());
                 } catch (InterruptedException ie) {
@@ -374,7 +405,8 @@ public class NotificationService {
         NotificationAggregate notificationAggregate =
             requireTraderNotification(referenceNumber, organisationId);
         if (notificationAggregate.getStatus() == NotificationStatus.DELETED) {
-            log.info("Notification {} is already DELETED, nothing changed", referenceNumber);
+            LogFields.withContext(log.atInfo(), referenceNumber, null)
+                .log("Notification is already DELETED, nothing changed");
             return notificationAggregate;
         }
         if (notificationAggregate.getStatus() != NotificationStatus.DRAFT
@@ -397,11 +429,21 @@ public class NotificationService {
 
     @Timed("service.getAllReferenceNumbers.time")
     public ReferenceNumberPageResponse findAllReferenceNumbers(int page) {
-        log.debug("Fetching notification reference numbers page {} (size {})", page, adminPageSize);
+        LogFields.withContext(
+                log.atDebug(),
+                null,
+                NamedValuesText.of("page", page, "pageSize", adminPageSize))
+            .log("Fetching notification reference numbers page");
         Page<NotificationReferenceOnly> result = notificationRepository.findAllReferencesBy(
             PageRequest.of(page, adminPageSize, Sort.by(Direction.DESC, "created")));
-        log.debug("Found {} reference numbers on page {} of {}",
-            result.getNumberOfElements(), result.getNumber() + 1, result.getTotalPages());
+        LogFields.withContext(
+                log.atDebug(),
+                null,
+                NamedValuesText.of(
+                    "referenceCount", result.getNumberOfElements(),
+                    "page", result.getNumber() + 1,
+                    "totalPages", result.getTotalPages()))
+            .log("Found reference numbers on page");
         return ReferenceNumberPageResponse.from(result);
     }
 
@@ -424,7 +466,11 @@ public class NotificationService {
             throw new NotFoundException(
                 "Cannot find notifications with reference numbers: " + String.join(", ", missing));
         }
-        log.info("Deleting {} notifications: {}", found.size(), referenceNumbers);
+        LogFields.withContext(
+                log.atInfo(),
+                null,
+                NamedValuesText.of("notificationCount", found.size(), "referenceNumbers", referenceNumbers))
+            .log("Deleting notifications");
         deleteNotificationsAndDocuments(referenceNumbers);
         createNotificationAuditRecord(referenceNumbers, auditContext, Result.SUCCESS);
     }
@@ -441,7 +487,9 @@ public class NotificationService {
     @Timed("service.deleteAllNotifications.time")
     public int deleteAll(AuditContext auditContext) {
         int numberOfNotifications = Math.toIntExact(notificationRepository.count());
-        log.info("Deleting all {} notifications", numberOfNotifications);
+        LogFields.withContext(
+                log.atInfo(), null, NamedValuesText.of("notificationCount", numberOfNotifications))
+            .log("Deleting all notifications");
         notificationRepository.deleteAll();
         documentService.deleteAll();
         createDeleteAllAuditRecord(numberOfNotifications, auditContext);
@@ -504,11 +552,16 @@ public class NotificationService {
                     NotificationStatus.DRAFT,
                     OutboxEventType.NOTIFICATION_CREATED,
                     actor);
-                log.info("NotificationAggregate saved with reference number: {}", saved.getReferenceNumber());
+                LogFields.withContext(log.atInfo(), saved.getReferenceNumber(), null)
+                    .log("NotificationAggregate saved");
                 return saved;
             } catch (DuplicateKeyException collision) {
-                log.warn("Reference number {} collided on persistence attempt {}/{}",
-                    notificationAggregate.getReferenceNumber(), attempt, maxAttempts, collision);
+                LogFields.withContext(
+                        log.atWarn(),
+                        notificationAggregate.getReferenceNumber(),
+                        NamedValuesText.of("attempt", attempt + "/" + maxAttempts))
+                    .setCause(collision)
+                    .log("Reference number collided on persistence");
                 lastCollision = collision;
             }
         }
@@ -546,8 +599,8 @@ public class NotificationService {
     private boolean answersDifferFromSubmitted(NotificationAggregate notificationAggregate) {
         Notification submittedNotification = notificationAggregate.getPreAmendNotification();
         if (submittedNotification == null) {
-            log.warn("Amendment {} has no submitted snapshot, answers reported as not differing",
-                notificationAggregate.getReferenceNumber());
+            LogFields.withContext(log.atWarn(), notificationAggregate.getReferenceNumber(), null)
+                .log("Amendment has no submitted snapshot, answers reported as not differing");
             return false;
         }
         return !notificationContentMapper.deepClone(submittedNotification)

@@ -16,7 +16,7 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxPublishService;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 
 /**
  * End-to-end integration test for the outbox SNS relay against Floci.
@@ -228,8 +228,8 @@ class OutboxPollerIT extends OutboxIntegrationBase {
             assertThat(List.of(aggregateIdOf(inFlight.get(0)),
                 aggregateIdOf(inFlight.get(1))))
                 .containsExactlyInAnyOrder(
-                    OutboxService.buildAggregateId(firstReference),
-                    OutboxService.buildAggregateId(secondReference));
+                    OutboxAggregateIds.aggregateIdOf(firstReference),
+                    OutboxAggregateIds.aggregateIdOf(secondReference));
         } finally {
             inFlight.forEach(this::deleteMessage);
         }

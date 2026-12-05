@@ -18,6 +18,8 @@ import uk.gov.defra.trade.imports.animals.configuration.CdpConfig;
 import uk.gov.defra.trade.imports.animals.metrics.Dependency;
 import uk.gov.defra.trade.imports.animals.metrics.ExternalCall;
 import uk.gov.defra.trade.imports.animals.metrics.ExternalCallRecorder;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Service
 @Slf4j
@@ -80,7 +82,9 @@ public class S3DocumentService {
     try {
       outputStream.write(buffer, 0, length);
     } catch (IOException clientFailure) {
-      log.info("Client stopped reading document {} from S3", s3Key, clientFailure);
+      LogFields.withContext(log.atInfo(), null, NamedValuesText.of("s3Key", s3Key))
+          .setCause(clientFailure)
+          .log("Client stopped reading document from S3");
       throw new ClientStoppedReadingException(s3Key, clientFailure);
     }
   }

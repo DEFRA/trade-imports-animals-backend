@@ -8,6 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.*;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -36,6 +40,8 @@ import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 class OutboxPublishServiceTest {
 
     private static final String TOPIC_ARN = "arn:aws:sns:eu-west-2:000000000000:test-topic.fifo";
+    private static final String BARE_REFERENCE = "GBN-AG-26-ABC123";
+    private static final String AGGREGATE_ID = OutboxAggregateIds.aggregateIdOf(BARE_REFERENCE);
 
     @Mock
     private OutboxEventRepository outboxEventRepository;
@@ -239,6 +245,60 @@ class OutboxPublishServiceTest {
             assertThat(published).isZero();
             assertThat(event.getPublishedAt()).isNull();
             verify(snsClient, never()).publish(any(PublishRequest.class));
+        }
+
+        @Test
+        void shouldLogTheSkipUnderAFixedMessageWithTheBareReferenceAndTheEventIdAndVersion() {
+            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
+            event.setData(null);
+            when(outboxEventRepository
+                .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
+                .thenReturn(List.of(event));
+
+            List<ILoggingEvent> lines = loggedBy(
+                OutboxPublishService.class, () -> outboxPublishService.publishUnpublishedEvents());
+
+            ILoggingEvent line =
+                assertOneLine(lines, Level.ERROR, "Skipping outbox event with null payload");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", BARE_REFERENCE)
+                .containsEntry("tenant.message", "eventId event-1, version 1");
+        }
+
+        @Test
+        void shouldLogThePublishUnderAFixedMessageWithTheBareReferenceAndTheEventIdAndVersion() {
+            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
+            when(outboxEventRepository
+                .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
+                .thenReturn(List.of(event));
+            when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            List<ILoggingEvent> lines = loggedBy(
+                OutboxPublishService.class, () -> outboxPublishService.publishUnpublishedEvents());
+
+            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Published outbox event");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", BARE_REFERENCE)
+                .containsEntry("tenant.message", "eventId event-1, version 1");
+        }
+
+        @Test
+        void shouldLogTheSnsFailureWithTheCauseTheBareReferenceAndTheEventIdAndVersion() {
+            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
+            when(outboxEventRepository
+                .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
+                .thenReturn(List.of(event));
+            when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(SnsException.builder().message("SNS unavailable").build());
+
+            List<ILoggingEvent> lines = loggedBy(
+                OutboxPublishService.class, () -> outboxPublishService.publishUnpublishedEvents());
+
+            ILoggingEvent line = assertOneLine(lines, Level.ERROR, "Failed to publish outbox event");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", BARE_REFERENCE)
+                .containsEntry("tenant.message", "eventId event-1, version 1");
+            assertThat(line.getThrowableProxy().getMessage()).contains("SNS unavailable");
         }
 
         @Test

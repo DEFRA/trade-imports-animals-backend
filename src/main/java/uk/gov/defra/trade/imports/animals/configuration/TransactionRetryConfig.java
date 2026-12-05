@@ -12,6 +12,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Role;
 import org.springframework.core.Ordered;
 import org.springframework.transaction.interceptor.TransactionAttributeSource;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /** Wraps every {@code @Transactional} method in a bounded retry of transient MongoDB failures. */
 @Configuration(proxyBeanMethods = false)
@@ -37,7 +39,9 @@ public class TransactionRetryConfig {
         DefaultPointcutAdvisor advisor = new DefaultPointcutAdvisor(pointcut,
             new TransientTransactionRetryInterceptor(maxAttempts, initialBackoffMs, maxBackoffMs));
         advisor.setOrder(Ordered.LOWEST_PRECEDENCE - 100);
-        log.info("Transient Mongo transaction retry enabled: maxAttempts={}", maxAttempts);
+        LogFields.withContext(
+                log.atInfo(), null, NamedValuesText.of("maxAttempts", maxAttempts))
+            .log("Transient Mongo transaction retry enabled");
         return advisor;
     }
 }

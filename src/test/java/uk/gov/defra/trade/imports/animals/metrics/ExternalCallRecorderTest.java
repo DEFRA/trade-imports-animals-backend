@@ -58,7 +58,7 @@ class ExternalCallRecorderTest {
             ExternalCallRecorder.class, () -> recorder.recordSuccess(SNS_PUBLISH, Duration.ofMillis(2)));
 
     ILoggingEvent line =
-        assertOneLine(lines, Level.INFO, "External call sns/publish success in 2 ms");
+        assertOneLine(lines, Level.INFO, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.category", "external-call")
         .containsEntry("event.action", "sns/publish")
@@ -76,7 +76,7 @@ class ExternalCallRecorderTest {
             () -> recorder.recordFailure(S3_GET_OBJECT, Duration.ofMillis(4), cause));
 
     ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "External call s3/get-object failure in 4 ms");
+        assertOneLine(lines, Level.WARN, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.action", "s3/get-object")
         .containsEntry("event.outcome", "failure")

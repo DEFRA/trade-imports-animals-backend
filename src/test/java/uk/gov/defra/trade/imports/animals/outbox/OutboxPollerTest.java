@@ -6,6 +6,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
@@ -68,8 +69,8 @@ class OutboxPollerTest {
 
             verify(outboxPublishService).publishUnpublishedEvents();
             assertThat(events)
-                .anyMatch(event -> event.getFormattedMessage()
-                    .equals("Outbox poller published 2 event(s)"));
+                .anyMatch(event -> event.getFormattedMessage().equals("Outbox poller published events")
+                    && "publishedCount 2".equals(keyValues(event).get("tenant.message")));
         }
 
         @Test

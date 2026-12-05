@@ -9,6 +9,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Component
 @Slf4j
@@ -35,7 +37,9 @@ public class OutboxPoller {
             (Runnable) () -> {
                 int published = outboxPublishService.publishUnpublishedEvents();
                 if (published > 0) {
-                    log.debug("Outbox poller published {} event(s)", published);
+                    LogFields.withContext(
+                            log.atDebug(), null, NamedValuesText.of("publishedCount", published))
+                        .log("Outbox poller published events");
                 }
             },
             lockConfig);

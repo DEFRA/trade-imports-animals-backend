@@ -40,7 +40,7 @@ import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
 
@@ -768,7 +768,7 @@ class NotificationIT extends IntegrationBase {
 
         OutboxEvent amendEvent = events.get(2);
         assertThat(amendEvent.getAggregateId())
-            .isEqualTo(OutboxService.buildAggregateId(referenceNumber));
+            .isEqualTo(OutboxAggregateIds.aggregateIdOf(referenceNumber));
         assertThat(amendEvent.getEventType())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationAmendmentRequested");
         assertThat(amendEvent.getAggregateVersion()).isEqualTo(3L);
@@ -1046,7 +1046,7 @@ class NotificationIT extends IntegrationBase {
             .findFirst().orElseThrow();
 
         assertThat(event.getAggregateId())
-            .isEqualTo(OutboxService.buildAggregateId(referenceNumber));
+            .isEqualTo(OutboxAggregateIds.aggregateIdOf(referenceNumber));
         assertThat(event.getAggregateType()).isEqualTo("Notification");
         assertThat(event.getSubType()).isEqualTo("GBN-AG");
         assertThat(event.getEventType())
@@ -1797,10 +1797,10 @@ class NotificationIT extends IntegrationBase {
         // One NOTIFICATION_CREATED per notification (source + copy = 2 total)
         assertThat(createdEvents).hasSize(2);
         assertThat(createdEvents).anyMatch(
-            e -> e.getAggregateId().equals(OutboxService.buildAggregateId(copy.getReferenceNumber())));
+            e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(copy.getReferenceNumber())));
         // Source aggregate has exactly one event (its own NOTIFICATION_CREATED, not a second one from the copy)
         long sourceEventCount = allEvents.stream()
-            .filter(e -> e.getAggregateId().equals(OutboxService.buildAggregateId(source.getReferenceNumber())))
+            .filter(e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(source.getReferenceNumber())))
             .count();
         assertThat(sourceEventCount).isEqualTo(1);
     }
@@ -1838,7 +1838,7 @@ class NotificationIT extends IntegrationBase {
         assertThat(stored.getNotification().getConsignor()).isNull();
 
         boolean createdEventWritten = outboxEventRepository.findAll().stream()
-            .anyMatch(e -> e.getAggregateId().equals(OutboxService.buildAggregateId(copy.getReferenceNumber()))
+            .anyMatch(e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(copy.getReferenceNumber()))
                 && e.getEventType().endsWith("NotificationCreated"));
         assertThat(createdEventWritten).isTrue();
     }

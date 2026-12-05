@@ -2,6 +2,7 @@ package uk.gov.defra.trade.imports.animals.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.MongoClusterEvents.connected;
 import static uk.gov.defra.trade.imports.animals.testsupport.MongoClusterEvents.failing;
@@ -121,11 +122,11 @@ class MongoAvailabilityTest {
             });
 
     ILoggingEvent line =
-        assertOneLine(
-            lines,
-            Level.WARN,
-            "MongoDB is unavailable, no server accepts writes: connected servers [], failed"
-                + " servers [mongo-1:27017, mongo-2:27017]");
+        assertOneLine(lines, Level.WARN, "MongoDB is unavailable, no server accepts writes");
+    assertThat(keyValues(line))
+        .containsEntry(
+            "tenant.message",
+            "failedServers mongo-1:27017,mongo-2:27017");
     assertThat(line.getThrowableProxy().getMessage()).isEqualTo("refused");
   }
 
@@ -142,11 +143,11 @@ class MongoAvailabilityTest {
             });
 
     ILoggingEvent line =
-        assertOneLine(
-            lines,
-            Level.WARN,
-            "MongoDB is unavailable, no server accepts writes: connected servers"
-                + " [mongo-2:27017], failed servers [mongo-1:27017]");
+        assertOneLine(lines, Level.WARN, "MongoDB is unavailable, no server accepts writes");
+    assertThat(keyValues(line))
+        .containsEntry(
+            "tenant.message",
+            "connectedServers mongo-2:27017, failedServers mongo-1:27017");
     assertThat(line.getThrowableProxy().getMessage()).isEqualTo("refused");
   }
 
@@ -160,8 +161,9 @@ class MongoAvailabilityTest {
               report(availability, primary(FIRST), primary(SECOND));
             });
 
-    assertOneLine(
-        lines, Level.INFO, "MongoDB is available, servers [mongo-1:27017, mongo-2:27017]");
+    ILoggingEvent line = assertOneLine(lines, Level.INFO, "MongoDB is available");
+    assertThat(keyValues(line))
+        .containsEntry("tenant.message", "servers mongo-1:27017,mongo-2:27017");
   }
 
   @Test
@@ -177,11 +179,10 @@ class MongoAvailabilityTest {
             });
 
     assertThat(availability.state()).isEqualTo(Availability.UNKNOWN);
-    assertOneLine(
-        lines,
-        Level.WARN,
-        "MongoDB availability is unknown until every server is checked, servers"
-            + " [mongo-1:27017, mongo-2:27017]");
+    ILoggingEvent line =
+        assertOneLine(lines, Level.WARN, "MongoDB availability is unknown until every server is checked");
+    assertThat(keyValues(line))
+        .containsEntry("tenant.message", "servers mongo-1:27017,mongo-2:27017");
   }
 
   @Test

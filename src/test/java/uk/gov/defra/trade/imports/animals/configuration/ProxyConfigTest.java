@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -36,7 +37,8 @@ class ProxyConfigTest {
 
         assertThat(System.getProperty("http.proxyHost")).isNull();
         assertThat(events).isNotEmpty().allSatisfy(event -> {
-            assertThat(event.getFormattedMessage())
+            assertThat(event.getFormattedMessage()).doesNotContain("proxy-user");
+            assertThat(keyValues(event).get("tenant.message").toString())
                 .contains("***@")
                 .doesNotContain("proxy-user")
                 .doesNotContain("password");

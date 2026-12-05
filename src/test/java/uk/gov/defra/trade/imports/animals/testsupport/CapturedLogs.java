@@ -16,7 +16,12 @@ public final class CapturedLogs {
 
   private CapturedLogs() {}
 
-  public static List<ILoggingEvent> loggedBy(Class<?> loggerOwner, Runnable action) {
+  @FunctionalInterface
+  public interface ThrowingRunnable {
+    void run() throws Exception;
+  }
+
+  public static List<ILoggingEvent> loggedBy(Class<?> loggerOwner, ThrowingRunnable action) {
     Logger logger = (Logger) LoggerFactory.getLogger(loggerOwner);
     ListAppender<ILoggingEvent> appender =
         new ListAppender<>() {
@@ -30,13 +35,18 @@ public final class CapturedLogs {
     logger.addAppender(appender);
     try {
       action.run();
+    } catch (RuntimeException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
     } finally {
       logger.detachAppender(appender);
     }
     return appender.list;
   }
 
-  public static List<ILoggingEvent> loggedBy(Class<?> loggerOwner, Level level, Runnable action) {
+  public static List<ILoggingEvent> loggedBy(
+      Class<?> loggerOwner, Level level, ThrowingRunnable action) {
     Logger logger = (Logger) LoggerFactory.getLogger(loggerOwner);
     Level configuredLevel = logger.getLevel();
     logger.setLevel(level);
