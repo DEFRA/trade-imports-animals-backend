@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
@@ -23,11 +24,8 @@ class AwsConfigTest {
 
         List<ILoggingEvent> events = loggedBy(AwsConfig.class, () -> awsConfig.s3Client().close());
 
-        assertThat(events).singleElement().satisfies(event -> {
-            assertThat(event.getLevel()).isEqualTo(Level.INFO);
-            assertThat(event.getFormattedMessage()).isEqualTo("Using S3 endpoint override");
-            assertThat(keyValues(event).get("tenant.message")).isEqualTo("endpoint " + ENDPOINT);
-        });
+        ILoggingEvent event = assertOneLine(events, Level.INFO, "Using S3 endpoint override");
+        assertThat(keyValues(event).get("tenant.message")).isEqualTo("endpoint " + ENDPOINT);
     }
 
     @Test
@@ -36,11 +34,8 @@ class AwsConfigTest {
 
         List<ILoggingEvent> events = loggedBy(AwsConfig.class, () -> awsConfig.snsClient().close());
 
-        assertThat(events).singleElement().satisfies(event -> {
-            assertThat(event.getLevel()).isEqualTo(Level.INFO);
-            assertThat(event.getFormattedMessage()).isEqualTo("Using SNS endpoint override");
-            assertThat(keyValues(event).get("tenant.message")).isEqualTo("endpoint " + ENDPOINT);
-        });
+        ILoggingEvent event = assertOneLine(events, Level.INFO, "Using SNS endpoint override");
+        assertThat(keyValues(event).get("tenant.message")).isEqualTo("endpoint " + ENDPOINT);
     }
 
     @Test
