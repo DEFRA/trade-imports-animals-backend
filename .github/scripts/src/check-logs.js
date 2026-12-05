@@ -33,10 +33,10 @@ const messageOf = (text) => {
 }
 
 const problemsOfLine = (processLine, text) => {
-  const droppedPathsThatAreNotProblems = [
+  const droppedPathsThatAreNotProblems = new Set([
     'event.dataset',
     'temp_log/logger'
-  ]
+  ])
   const outcomesThatNeedNoCheck = ['health-check', 'audit']
   const { outcome, errors = [], report } = processLine(text)
   const repeatedKeys = repeatedTopLevelKeysOf(text).map(
@@ -44,7 +44,7 @@ const problemsOfLine = (processLine, text) => {
   )
   if (outcome === 'indexed') {
     const dropped = (report?.dropped ?? [])
-      .filter((path) => !droppedPathsThatAreNotProblems.includes(path))
+      .filter((path) => !droppedPathsThatAreNotProblems.has(path))
       .map((path) => `dropped ${path}`)
     return [...dropped, ...repeatedKeys]
   }
