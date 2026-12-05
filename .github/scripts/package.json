@@ -10,9 +10,7 @@
     "precheck": "npm ci --ignore-scripts",
     "check": "node src/run-check.js",
     "pretest": "npm ci --ignore-scripts",
-    "test": "node --test",
-    "pretest:coverage": "npm ci --ignore-scripts",
-    "test:coverage": "node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info"
+    "test": "node --test"
   },
   "dependencies": {
     "@defra/cdp-log-pipeline": "0.1.0"
