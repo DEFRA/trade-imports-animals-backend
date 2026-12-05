@@ -25,6 +25,9 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 @Slf4j
 public class DocumentService {
 
+  private static final String UPLOAD_ID = "uploadId";
+  private static final String CORRELATION_ID = "correlationId";
+
   private final AccompanyingDocumentRepository accompanyingDocumentRepository;
   private final UploadSessionRepository uploadSessionRepository;
   private final NotificationRepository notificationRepository;
@@ -77,7 +80,7 @@ public class DocumentService {
     LogFields.withContext(
             log.atInfo(),
             session.getNotificationReferenceNumber(),
-            NamedValuesText.of("uploadId", uploadId, "correlationId", session.getCorrelationId()))
+            NamedValuesText.of(UPLOAD_ID, uploadId, CORRELATION_ID, session.getCorrelationId()))
         .log("Claimed upload");
     return claimed;
   }
@@ -100,8 +103,8 @@ public class DocumentService {
             log.atInfo(),
             document.getNotificationReferenceNumber(),
             NamedValuesText.of(
-                "uploadId", document.getUploadId(),
-                "correlationId", document.getCorrelationId(),
+                UPLOAD_ID, document.getUploadId(),
+                CORRELATION_ID, document.getCorrelationId(),
                 "scanStatus", document.getScanStatus(),
                 "document", documentExisted ? "already existed" : "created by this callback"))
         .log("Scan result recorded");
@@ -115,7 +118,7 @@ public class DocumentService {
     LogFields.withContext(
             log.atInfo(),
             document.getNotificationReferenceNumber(),
-            NamedValuesText.of("uploadId", uploadId, "correlationId", document.getCorrelationId()))
+            NamedValuesText.of(UPLOAD_ID, uploadId, CORRELATION_ID, document.getCorrelationId()))
         .log("Deleted AccompanyingDocument and its session");
   }
 
@@ -220,7 +223,7 @@ public class DocumentService {
               log.atInfo(),
               session.getNotificationReferenceNumber(),
               NamedValuesText.of(
-                  "uploadId", session.getUploadId(), "correlationId", session.getCorrelationId()))
+                  UPLOAD_ID, session.getUploadId(), CORRELATION_ID, session.getCorrelationId()))
           .log("Registered upload session");
       return saved;
     } catch (DuplicateKeyException _) {
@@ -228,7 +231,7 @@ public class DocumentService {
               log.atWarn(),
               session.getNotificationReferenceNumber(),
               NamedValuesText.of(
-                  "uploadId", session.getUploadId(), "correlationId", session.getCorrelationId()))
+                  UPLOAD_ID, session.getUploadId(), CORRELATION_ID, session.getCorrelationId()))
           .log("Duplicate uploadId or correlationId");
       throw new ConflictException(
           "An upload session already exists for uploadId " + session.getUploadId()

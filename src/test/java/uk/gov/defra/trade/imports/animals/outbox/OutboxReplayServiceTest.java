@@ -128,7 +128,7 @@ class OutboxReplayServiceTest {
             OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
             doThrow(new JsonProcessingException("bad payload") {})
-                .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+                .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
 
             // When
             int result = outboxReplayService.replay(REF, AUDIT_CTX);
@@ -156,7 +156,7 @@ class OutboxReplayServiceTest {
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
             // lenient: strict stubbing would complain that v1 is called without a matching stub
             lenient().doThrow(new JsonProcessingException("bad payload") {})
-                .when(outboxPublishService).publishToSns(eq(v2), eq(TOPIC_ARN));
+                .when(outboxPublishService).publishToSns(v2, TOPIC_ARN);
 
             // When
             outboxReplayService.replay(REF, AUDIT_CTX);
@@ -194,7 +194,7 @@ class OutboxReplayServiceTest {
             OutboxEvent v1 = eventOf("evt-1", 1L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
             doThrow(new JsonProcessingException("bad payload") {})
-                .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+                .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
 
             List<ILoggingEvent> lines =
                 loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
@@ -216,7 +216,7 @@ class OutboxReplayServiceTest {
             OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
             doThrow(SnsException.builder().message("SNS unavailable").build())
-                .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+                .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
 
             assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
                 .isInstanceOf(SnsException.class);

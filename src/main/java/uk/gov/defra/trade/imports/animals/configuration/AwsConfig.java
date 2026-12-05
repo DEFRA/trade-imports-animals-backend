@@ -2,7 +2,7 @@ package uk.gov.defra.trade.imports.animals.configuration;
 
 import java.net.URI;
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -63,7 +63,7 @@ public class AwsConfig {
             GetWebIdentityTokenResponse response = stsClient.getWebIdentityToken(request);
 
             LogFields.withContext(
-                    log.atInfo(), null, NamedValuesText.of("issuedAt", LocalDateTime.now()))
+                    log.atInfo(), null, NamedValuesText.of("issuedAt", Instant.now()))
                 .log("STS WebIdentityToken issued");
 
             return response.webIdentityToken();

@@ -7,7 +7,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.logged
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import co.elastic.logging.logback.EcsEncoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
