@@ -11,6 +11,8 @@ public final class LogFields {
   public static final String EVENT_REASON = "event.reason";
   public static final String USER_ID = "user.id";
   public static final String TENANT_MESSAGE = "tenant.message";
+  public static final String UPLOAD_ID = "uploadId";
+  public static final String CORRELATION_ID = "correlationId";
 
   private LogFields() {}
 

@@ -14,6 +14,7 @@ import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 public class NotificationExpiryStampingLog {
 
     private static final String ENVIRONMENT = "environment";
+
     private final NotificationTtlConfig ttlConfig;
 
     public NotificationExpiryStampingLog(NotificationTtlConfig ttlConfig) {
