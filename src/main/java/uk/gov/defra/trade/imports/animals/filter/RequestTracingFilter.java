@@ -21,8 +21,8 @@ public class RequestTracingFilter implements Filter {
     public static final String MDC_TRACE_ID = "trace.id";
 
     private static final String MDC_HTTP_METHOD = "http.request.method";
-    private static final String MDC_HTTP_STATUS = "http.response.status_code";
-    private static final String MDC_URL_FULL = "url.full";
+    public static final String MDC_URL_PATH = "url.path";
+    private static final String KEY_RESPONSE_STATUS = "http.response.status_code";
 
     private final String traceIdHeaderName;
 
@@ -41,18 +41,17 @@ public class RequestTracingFilter implements Filter {
 
         try {
             putTraceIdInMdc(httpRequest);
-            final String method = httpRequest.getMethod();
-            final String url = httpRequest.getRequestURL().toString();
-            MDC.put(MDC_HTTP_METHOD, method);
-            MDC.put(MDC_URL_FULL, url);
+            MDC.put(MDC_HTTP_METHOD, httpRequest.getMethod());
+            MDC.put(MDC_URL_PATH, httpRequest.getRequestURI());
 
-            log.debug("{} {}", method, url);
+            log.debug("Request received");
 
             chain.doFilter(request, response);
 
             if (response instanceof HttpServletResponse httpResponse) {
-                MDC.put(MDC_HTTP_STATUS, String.valueOf(httpResponse.getStatus()));
-                log.debug("Response status {} for {}", httpResponse.getStatus(), url);
+                log.atDebug()
+                    .addKeyValue(KEY_RESPONSE_STATUS, httpResponse.getStatus())
+                    .log("Response sent");
             }
 
         } finally {

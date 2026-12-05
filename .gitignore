@@ -177,3 +177,7 @@ coverage.xml
 
 # AI reference files
 Claude.md
+
+# Log check script
+.github/scripts/node_modules/
+!.github/scripts/test/fixtures/**/*.log

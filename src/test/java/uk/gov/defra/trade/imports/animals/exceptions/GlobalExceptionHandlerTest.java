@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.MDC_TRACE_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -628,7 +629,55 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleForbiddenException_shouldLogTheReferenceAndOrganisationOnceWithoutAStackTrace() {
+    void handleOutboxWriteException_shouldLogTheBareReferenceAndTheVersionAndCorrelationIdUnderAFixedMessage() {
+        OutboxWriteException exception = new OutboxWriteException(
+            "Duplicate aggregateVersion on outbox insert",
+            "Imports.Notification.GBN-AG.GBN-AG-26-ABC123",
+            4L,
+            "correlation-abc",
+            new IllegalStateException("duplicate key"));
+
+        List<ILoggingEvent> events = loggedAtErrorDuring(
+            () -> exceptionHandler.handleOutboxWriteException(exception));
+
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage()).isEqualTo("Outbox write failed");
+            assertThat(keyValues(event))
+                .containsEntry("event.reference", "GBN-AG-26-ABC123")
+                .containsEntry("tenant.message", "version 4, correlationId correlation-abc");
+            assertThat(event.getThrowableProxy().getMessage())
+                .isEqualTo("Duplicate aggregateVersion on outbox insert");
+        });
+    }
+
+    @Test
+    void handleException_shouldLogUnderAFixedMessageWithTheThrowableAndNoRepeatedMessage() {
+        RuntimeException exception = new RuntimeException("boom");
+
+        List<ILoggingEvent> events = loggedAtErrorDuring(
+            () -> exceptionHandler.handleException(exception));
+
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage()).isEqualTo("Unexpected error");
+            assertThat(event.getThrowableProxy().getMessage()).isEqualTo("boom");
+        });
+    }
+
+    private static List<ILoggingEvent> loggedAtErrorDuring(Runnable action) {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        HANDLER_LOGGER.addAppender(appender);
+        HANDLER_LOGGER.setLevel(Level.ERROR);
+        try {
+            action.run();
+            return appender.list;
+        } finally {
+            HANDLER_LOGGER.detachAppender(appender);
+        }
+    }
+
+    @Test
+    void handleForbiddenException_shouldLogOnceUnderAFixedMessageWithTheThrowable() {
         String traceId = "test-trace-forbidden-1";
         MDC.put(MDC_TRACE_ID, traceId);
         String detail =
@@ -642,10 +691,8 @@ class GlobalExceptionHandlerTest {
             exceptionHandler.handleForbiddenException(new ForbiddenException(detail));
 
             assertThat(appender.list).singleElement().satisfies(event -> {
-                assertThat(event.getFormattedMessage())
-                    .isEqualTo("Forbidden: " + detail + " (trace: " + traceId + ")");
-                assertThat(event.getFormattedMessage()).containsOnlyOnce("organisationId");
-                assertThat(event.getThrowableProxy()).isNull();
+                assertThat(event.getFormattedMessage()).isEqualTo("Forbidden");
+                assertThat(event.getThrowableProxy().getMessage()).isEqualTo(detail);
             });
         } finally {
             HANDLER_LOGGER.detachAppender(appender);

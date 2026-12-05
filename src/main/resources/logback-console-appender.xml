@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<included>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <filter class="uk.gov.defra.trade.imports.animals.filter.HealthCheckFilter"/>
+
+        <encoder class="uk.gov.defra.trade.imports.animals.logging.EcsEventEncoder">
+            <serviceVersion>${service.version}</serviceVersion>
+            <serviceName>${service.name}</serviceName>
+        </encoder>
+    </appender>
+</included>

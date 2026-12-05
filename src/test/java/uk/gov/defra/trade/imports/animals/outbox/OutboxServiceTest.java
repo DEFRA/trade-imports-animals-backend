@@ -6,7 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
@@ -81,7 +84,7 @@ class OutboxServiceTest {
 
     private void stubNoPriorEvents(String referenceNumber) {
         when(outboxEventRepository.findTopByAggregateIdOrderByAggregateVersionDesc(
-            OutboxService.buildAggregateId(referenceNumber)))
+            OutboxAggregateIds.aggregateIdOf(referenceNumber)))
             .thenReturn(Optional.empty());
     }
 
@@ -128,6 +131,22 @@ class OutboxServiceTest {
             assertThat(saved.getStatusChanges()).hasSize(1);
             assertThat(saved.getStatusChanges().getFirst().getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
             assertThat(saved.getStatusChanges().getFirst().getActor()).isNull();
+        }
+
+        @Test
+        void appendEvent_shouldLogTheBareReferenceWithTheVersionAndCorrelationIdUnderAFixedMessage() {
+            NotificationAggregate notificationAggregate =
+                aggregateFor("GBN-AG-26-ABC123", NotificationStatus.SUBMITTED);
+            stubNoPriorEvents("GBN-AG-26-ABC123");
+            stubSaveEchoesItsArgument();
+
+            List<ILoggingEvent> lines = loggedBy(OutboxService.class, () -> outboxService.appendEvent(
+                notificationAggregate, OutboxEventType.NOTIFICATION_SUBMITTED, "trace-001", null));
+
+            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Outbox event written");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", "GBN-AG-26-ABC123")
+                .containsEntry("tenant.message", "version 1, correlationId trace-001");
         }
 
         @Test
@@ -529,16 +548,6 @@ class OutboxServiceTest {
             List<OutboxEvent> result = outboxService.findByReferenceNumber("GBN-AG-26-ABSENT");
 
             assertThat(result).isEmpty();
-        }
-    }
-
-    @Nested
-    class BuildAggregateId {
-
-        @Test
-        void buildAggregateId_shouldPrefixReferenceNumber() {
-            assertThat(OutboxService.buildAggregateId("GBN-AG-26-ABC123"))
-                .isEqualTo("Imports.Notification.GBN-AG.GBN-AG-26-ABC123");
         }
     }
 }

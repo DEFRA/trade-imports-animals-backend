@@ -103,7 +103,7 @@ public class ExternalCallRecorder {
     failureOf(call).record(1);
     String action = actionOf(call);
     eventLine(Level.WARN, action, "failure", cause)
-        .log("External call {} failure with no start time recorded", action);
+        .log("External call failure with no start time recorded");
     lastCallOutcomes.recordFailure(call.dependency());
   }
 
@@ -126,7 +126,7 @@ public class ExternalCallRecorder {
     String action = actionOf(call);
     eventLine(level, action, outcome, cause)
         .addKeyValue("event.duration", elapsed.toNanos())
-        .log("External call {} {} in {} ms", action, outcome, elapsed.toMillis());
+        .log("External call completed");
   }
 
   private static LoggingEventBuilder eventLine(

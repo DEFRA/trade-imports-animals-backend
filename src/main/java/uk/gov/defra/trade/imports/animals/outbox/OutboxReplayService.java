@@ -13,6 +13,8 @@ import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.audit.Result;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.AuditContext;
 
 @Service
@@ -38,18 +40,19 @@ public class OutboxReplayService {
             try {
                 outboxPublishService.publishToSns(event, topicArn);
             } catch (JsonProcessingException e) {
-                log.error(
-                    "Outbox event payload is not serializable; manual investigation required: "
-                        + "eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion(), e);
+                OutboxEventLog.about(log.atError(), event)
+                    .setCause(e)
+                    .log("Outbox event payload is not serializable; manual investigation required");
                 failed = true;
                 break;
             }
         }
 
         writeAuditRecord(referenceNumber, events.size(), auditContext, failed ? Result.FAILURE : Result.SUCCESS);
-        log.info("Replayed {} event(s) for referenceNumber={} by userId={}",
-            events.size(), referenceNumber, auditContext.userId());
+        LogFields.withContext(
+                log.atInfo(), referenceNumber, NamedValuesText.of("eventCount", events.size()))
+            .addKeyValue(LogFields.USER_ID, auditContext.userId())
+            .log("Outbox events replayed");
         return events.size();
     }
 

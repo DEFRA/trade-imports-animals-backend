@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Configuration;
 import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.net.URI;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /**
  * Routes every outbound HTTP and HTTPS request through the proxy named by {@code HTTP_PROXY}
@@ -35,7 +37,11 @@ public class ProxyConfig {
             int proxyPort = proxyUri.getPort();
 
             if (proxyHost == null || proxyPort == -1) {
-                log.warn("Invalid HTTP_PROXY format: {}. Expected http://host:port", redactCredentials(httpProxy));
+                LogFields.withContext(
+                        log.atWarn(),
+                        null,
+                        NamedValuesText.of("proxy", redactCredentials(httpProxy), "expected", "http://host:port"))
+                    .log("Invalid HTTP_PROXY format");
                 return;
             }
 
@@ -48,10 +54,17 @@ public class ProxyConfig {
                 new InetSocketAddress(proxyHost, proxyPort)
             ));
 
-            log.info("HTTP proxy configured: {}:{}", proxyHost, proxyPort);
+            LogFields.withContext(
+                    log.atInfo(), null, NamedValuesText.of("host", proxyHost, "port", proxyPort))
+                .log("HTTP proxy configured");
 
         } catch (IllegalArgumentException e) {
-            log.error("Failed to parse HTTP_PROXY {}: {}", redactCredentials(httpProxy), e.getClass().getSimpleName());
+            LogFields.withContext(
+                    log.atError(),
+                    null,
+                    NamedValuesText.of(
+                        "proxy", redactCredentials(httpProxy), "errorClass", e.getClass().getSimpleName()))
+                .log("Failed to parse HTTP_PROXY");
         }
     }
 

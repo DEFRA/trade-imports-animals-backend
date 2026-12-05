@@ -95,7 +95,7 @@ class MongoCallRecorderTest {
     assertThat(totalDurationMillis(meterRegistry, mongodb("insert"))).isEqualTo(3);
     assertThat(failureTotal(meterRegistry, mongodb("insert"))).isEqualTo(1);
     ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "External call mongodb/insert failure in 3 ms");
+        assertOneLine(lines, Level.WARN, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.action", "mongodb/insert")
         .containsEntry("error.type", "com.mongodb.MongoSocketReadException")
@@ -134,7 +134,7 @@ class MongoCallRecorderTest {
     assertThat(failureTotal(meterRegistry, mongodb(commandName))).isEqualTo(1);
     ILoggingEvent line =
         assertOneLine(
-            lines, Level.WARN, "External call mongodb/" + commandName + " failure in 4 ms");
+            lines, Level.WARN, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.outcome", "failure")
         .containsEntry("error.type", MongoReplyWriteException.class.getName())

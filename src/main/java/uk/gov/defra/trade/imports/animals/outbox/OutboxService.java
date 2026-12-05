@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.outbox.gbnag.GbnAgEventDataMapper;
@@ -33,7 +35,6 @@ public class OutboxService {
     static final String AGGREGATE_TYPE = "Notification";
     static final String SUB_TYPE = "GBN-AG";
     static final String SCHEMA_VERSION = "1";
-    static final String AGGREGATE_ID_PREFIX = "Imports.Notification.GBN-AG.";
 
     private static final Set<String> SUBMISSION_EVENT_WIRE_VALUES = OutboxEventType.SUBMISSION_EVENTS
         .stream().map(OutboxEventType::value).collect(Collectors.toUnmodifiableSet());
@@ -50,7 +51,7 @@ public class OutboxService {
 
     @Timed("service.appendEvent.time")
     public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String correlationId, Actor actor) {
-        String aggregateId = buildAggregateId(notificationAggregate.getReferenceNumber());
+        String aggregateId = OutboxAggregateIds.aggregateIdOf(notificationAggregate.getReferenceNumber());
 
         Optional<OutboxEvent> latestEvent = outboxEventRepository
             .findTopByAggregateIdOrderByAggregateVersionDesc(aggregateId);
@@ -114,8 +115,11 @@ public class OutboxService {
                 aggregateId, nextVersion, correlationId, e);
         }
 
-        log.info("Outbox event written: aggregateId={} version={} correlationId={}",
-            aggregateId, nextVersion, correlationId);
+        LogFields.withContext(
+                log.atInfo(),
+                notificationAggregate.getReferenceNumber(),
+                NamedValuesText.of("version", nextVersion, "correlationId", correlationId))
+            .log("Outbox event written");
     }
 
     private Integer computeVersionId(String aggregateId, OutboxEventType eventType) {
@@ -130,11 +134,7 @@ public class OutboxService {
 
     @Timed("service.findByReferenceNumber.time")
     public List<OutboxEvent> findByReferenceNumber(String referenceNumber) {
-        String aggregateId = buildAggregateId(referenceNumber);
+        String aggregateId = OutboxAggregateIds.aggregateIdOf(referenceNumber);
         return outboxEventRepository.findAllByAggregateIdOrderByAggregateVersionAsc(aggregateId);
-    }
-
-    public static String buildAggregateId(String referenceNumber) {
-        return AGGREGATE_ID_PREFIX + referenceNumber;
     }
 }

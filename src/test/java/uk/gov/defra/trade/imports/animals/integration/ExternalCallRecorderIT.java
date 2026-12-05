@@ -71,7 +71,7 @@ class ExternalCallRecorderIT extends IntegrationBase {
 
     JsonNode insert = consoleLineWithAction("mongodb/insert", console);
 
-    assertThat(insert.path("trace.id").asText()).isEqualTo("trace-from-the-caller");
+    assertThat(insert.path("trace").path("id").asText()).isEqualTo("trace-from-the-caller");
     assertThat(insert.path("event").path("category").asText()).isEqualTo("external-call");
     assertThat(insert.path("event").path("outcome").asText()).isEqualTo("success");
     assertThat(insert.path("event").path("duration").isIntegralNumber()).isTrue();

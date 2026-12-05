@@ -22,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import software.amazon.cloudwatchlogs.emf.logger.MetricsLogger;
 import software.amazon.cloudwatchlogs.emf.model.DimensionSet;
 import software.amazon.cloudwatchlogs.emf.model.Unit;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /**
  * Publishes timers, distribution summaries, counters and gauges to CloudWatch as Embedded Metric
@@ -115,7 +117,10 @@ public class EmfMeterRegistry extends StepMeterRegistry {
       try {
         publishReadings(meter, readingsOf(meter));
       } catch (RuntimeException e) {
-        log.warn("Could not publish meter {}", meter.getId(), e);
+        LogFields.withContext(
+                log.atWarn(), null, NamedValuesText.of("meter", meter.getId()))
+            .setCause(e)
+            .log("Could not publish meter");
       }
     }
   }

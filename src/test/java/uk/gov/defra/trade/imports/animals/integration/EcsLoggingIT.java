@@ -49,14 +49,17 @@ class EcsLoggingIT extends IntegrationBase {
         assertThat(logJson.has("log.level")).isTrue();
         assertThat(logJson.has("message")).isTrue();
 
-        assertThat(logJson.has("trace.id")).isTrue();
-        assertThat(logJson.get("trace.id").asText()).isEqualTo("test-trace-123");
+        assertThat(logJson.path("trace").path("id").asText()).isEqualTo("test-trace-123");
+        assertThat(logJson.path("http").path("request").path("method").asText()).isEqualTo("GET");
+        assertThat(logJson.path("url").path("path").asText()).isEqualTo(DOCUMENT_UPLOADS_PATH);
+        assertThat(logJson.path("tenant").path("id").asText()).isEqualTo(DEFAULT_TRADER_ORG_ID);
+        assertThat(logJson.path("event").path("reference").asText()).isEqualTo(LOGGING_TEST_REF);
+        assertThat(logJson.path("log").path("logger").asText()).isNotBlank();
 
-        assertThat(logJson.has("http.request.method")).isTrue();
-        assertThat(logJson.get("http.request.method").asText()).isEqualTo("GET");
-
-        assertThat(logJson.has("url.full")).isTrue();
-        assertThat(logJson.get("url.full").asText()).contains(DOCUMENT_UPLOADS_PATH);
+        assertThat(logJson.has("trace.id")).isFalse();
+        assertThat(logJson.has("http.request.method")).isFalse();
+        assertThat(logJson.has("url.full")).isFalse();
+        assertThat(logJson.has("organisationId")).isFalse();
 
         assertThat(logJson.has("service.name")).isTrue();
         assertThat(logJson.has("service.version")).isTrue();
@@ -82,13 +85,13 @@ class EcsLoggingIT extends IntegrationBase {
                     .andExpect(status().isOk());
         }
 
-        assertThat(requestLogLine(console).has("trace.id")).isFalse();
+        assertThat(requestLogLine(console).has("trace")).isFalse();
     }
 
     private static JsonNode requestLogLine(CapturedConsole console) {
         return console.jsonLines().stream()
-            .filter(line -> line.has("url.full"))
+            .filter(line -> line.path("url").has("path"))
             .findFirst()
-            .orElseThrow(() -> new AssertionError("No console line has url.full"));
+            .orElseThrow(() -> new AssertionError("No console line has url.path"));
     }
 }
