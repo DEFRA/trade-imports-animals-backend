@@ -34,6 +34,14 @@ jobs:
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
 
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Test the log check, with coverage
+        run: npm --prefix .github/scripts run test:coverage
+
       - name: Build and test
         if: github.actor == 'dependabot[bot]'
         run: mvn -B -e clean verify
@@ -45,12 +53,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
         run: |
-          mvn -B -e clean verify sonar:sonar -Dsonar.token="${SONAR_TOKEN}" -Dsonar.host.url="${SONAR_HOST_URL}" -Dsonar.organization=defra -Dsonar.projectKey=DEFRA_trade-imports-animals-backend -Dsonar.exclusions=**/src/test/** -Dsonar.coverage.exclusions=**/configuration/*Config.java,**/configuration/tls/*.java,**/exceptions/*.java,**/filter/*Filter.java
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+          mvn -B -e clean verify sonar:sonar -Dsonar.token="${SONAR_TOKEN}" -Dsonar.host.url="${SONAR_HOST_URL}" -Dsonar.organization=defra -Dsonar.projectKey=DEFRA_trade-imports-animals-backend -Dsonar.tests=src/test/java,.github/scripts/test -Dsonar.javascript.lcov.reportPaths=.github/scripts/lcov.info -Dsonar.exclusions=**/src/test/** -Dsonar.coverage.exclusions=**/configuration/*Config.java,**/configuration/tls/*.java,**/exceptions/*.java,**/filter/*Filter.java
 
       - name: Check every log line is kept whole by CDP
         run: npm --prefix .github/scripts run check

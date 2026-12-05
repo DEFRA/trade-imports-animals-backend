@@ -180,4 +180,5 @@ Claude.md
 
 # Log check script
 .github/scripts/node_modules/
+.github/scripts/lcov.info
 !.github/scripts/test/fixtures/**/*.log
