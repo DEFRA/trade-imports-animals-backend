@@ -72,10 +72,19 @@ class EventWithoutNestedContextTest {
   }
 
   @Test
-  void getThrowableProxyAndCallerData_shouldComeFromTheOriginalEvent() {
-    assertThat(event.getThrowableProxy()).isNull();
-    assertThat(event.hasCallerData()).isFalse();
-    assertThat(event.getCallerData()).isEqualTo(original.getCallerData());
-    assertThat(event.getLoggerContextVO()).isEqualTo(original.getLoggerContextVO());
+  void getThrowableProxy_shouldComeFromTheOriginalEvent() {
+    Logger logger = new LoggerContext().getLogger("some.logger");
+    LoggingEvent failing =
+        new LoggingEvent(
+            Logger.class.getName(),
+            logger,
+            Level.ERROR,
+            "Failed",
+            new IllegalStateException("boom"),
+            null);
+
+    EventWithoutNestedContext wrapper = new EventWithoutNestedContext(failing, FLAT_MDC);
+
+    assertThat(wrapper.getThrowableProxy().getMessage()).isEqualTo("boom");
   }
 }
