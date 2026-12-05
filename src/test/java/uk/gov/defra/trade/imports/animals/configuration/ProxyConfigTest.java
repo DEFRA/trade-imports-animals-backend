@@ -1,10 +1,13 @@
 package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import java.net.ProxySelector;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +47,35 @@ class ProxyConfigTest {
                 .doesNotContain("password");
             assertThat(event.getThrowableProxy()).isNull();
         });
+    }
+
+    @Test
+    void configureProxy_urlWithoutPort_logsWarningAndLeavesConnectionsDirect() {
+        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example");
+
+        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
+
+        assertThat(System.getProperty("http.proxyHost")).isNull();
+        ILoggingEvent event = assertOneLine(events, Level.WARN, "Invalid HTTP_PROXY format");
+        assertThat(keyValues(event).get("tenant.message"))
+            .isEqualTo("proxy http://proxy.example, expected http://host:port");
+    }
+
+    @Test
+    void configureProxy_validUrl_setsProxyPropertiesAndLogsHostAndPort() {
+        ProxySelector originalSelector = ProxySelector.getDefault();
+        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example:3128");
+
+        try {
+            List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
+
+            assertThat(System.getProperty("http.proxyHost")).isEqualTo("proxy.example");
+            assertThat(System.getProperty("https.proxyPort")).isEqualTo("3128");
+            ILoggingEvent event = assertOneLine(events, Level.INFO, "HTTP proxy configured");
+            assertThat(keyValues(event).get("tenant.message")).isEqualTo("host proxy.example, port 3128");
+        } finally {
+            ProxySelector.setDefault(originalSelector);
+        }
     }
 
     @Test
