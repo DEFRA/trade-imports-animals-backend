@@ -9,9 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 import java.util.TimeZone;
-import java.util.TreeSet;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,7 +34,6 @@ import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.notification.Transporter;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
-import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
 
 class GbnAgMapperTest {
 
@@ -742,71 +739,6 @@ class GbnAgMapperTest {
     }
 
     @Test
-    void shouldPublishEachGerminalSpeciesQuantityAsItsTradeLineQuantity() {
-        GbnAgEventData eventData = mapper.toGbnAgEventData(germinalNotification(), 1, List.of());
-
-        assertThat(germinalTradeLines(eventData)).satisfiesExactly(
-            semen -> {
-                assertThat(semen.scientificName()).isEqualTo("Bos taurus");
-                assertThat(semen.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(40L);
-                assertThat(semen.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(2);
-            },
-            embryos -> {
-                assertThat(embryos.scientificName()).isEqualTo("Bubalus bubalis");
-                assertThat(embryos.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(7L);
-                assertThat(embryos.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(1);
-            });
-    }
-
-    @Test
-    void shouldSendOnlyTheTradeLineAndDeliveryKeysTheProfileDefinesForAGerminalNotification() {
-        ObjectMapper objectMapper = new ObjectMapper();
-
-        List<TradeLineItem> lines = germinalTradeLines(mapper.toGbnAgEventData(germinalNotification(), 1, List.of()));
-
-        assertThat(lines).isNotEmpty().allSatisfy(line -> {
-            JsonNode tradeLine = objectMapper.valueToTree(line);
-            assertThat(tradeLine.fieldNames()).toIterable().isSubsetOf(
-                "applicableClassification",
-                "description",
-                "scientificName",
-                "commonName",
-                "specifiedLineTradeDelivery",
-                "physicalReferencedLogisticsPackage",
-                "individualTradeProductInstance");
-            JsonNode delivery = tradeLine.get("specifiedLineTradeDelivery").get(0);
-            assertThat(delivery.fieldNames()).toIterable().containsExactly("productUnitQuantity");
-            assertThat(delivery.get("productUnitQuantity").fieldNames()).toIterable()
-                .isSubsetOf("content", "unitCode");
-        });
-    }
-
-    @Test
-    void shouldPublishAGerminalTradeLineWithOnlyTheProfilesTradeLineKeys() {
-        ObjectMapper objectMapper = new ObjectMapper();
-
-        List<TradeLineItem> lines = germinalTradeLines(mapper.toGbnAgEventData(germinalNotification(), 1, List.of()));
-
-        assertThat(lines).isNotEmpty().allSatisfy(line -> assertThat(objectMapper.valueToTree(line).fieldNames()).toIterable()
-            .containsExactlyInAnyOrder(
-                "applicableClassification",
-                "description",
-                "scientificName",
-                "commonName",
-                "specifiedLineTradeDelivery",
-                "physicalReferencedLogisticsPackage",
-                "individualTradeProductInstance"));
-    }
-
-    @Test
-    void shouldPublishNoGrossWeightOrTemperatureForAGerminalNotification() {
-        String publishedEvent = new ObjectMapper()
-            .valueToTree(mapper.toGbnAgEventData(germinalNotification(), 1, List.of())).toString();
-
-        assertThat(publishedEvent).doesNotContain("24.5", "3.1", "chilled");
-    }
-
-    @Test
     void shouldPublishATradeLineQuantityAboveTheLargestInteger() {
         NotificationAggregate notificationAggregate = NotificationAggregate.builder()
             .referenceNumber("GBN-AG-26-BIGCNT")
@@ -821,66 +753,6 @@ class GbnAgMapperTest {
 
         assertThat(firstLineOf(notificationAggregate).specifiedLineTradeDelivery().getFirst()
             .productUnitQuantity().content()).isEqualTo(3_000_000_000L);
-    }
-
-    @Test
-    void shouldPublishNoGerminalIdentificationAnswerInTheEvent() {
-        NotificationAggregate notificationAggregate = NotificationAggregate.builder()
-            .referenceNumber("GBN-AG-26-GERMID")
-            .notification(Notification.builder()
-                .commodities(List.of(Commodity.builder()
-                    .commodityCode("05111000")
-                    .species(List.of(Species.builder()
-                        .value("1148346").text("Bos taurus").quantity(40)
-                        .donorNameOrId("Donor-7731")
-                        .collectionDate(LocalDate.parse("2026-03-27"))
-                        .productionDate(LocalDate.parse("2026-04-02"))
-                        .identificationMark("MARK-5521")
-                        .build()))
-                    .build()))
-                .build())
-            .build();
-
-        JsonNode publishedLine = new ObjectMapper().valueToTree(firstLineOf(notificationAggregate));
-
-        assertThat(fieldNamesOf(publishedLine)).containsExactlyInAnyOrder(
-            "applicableClassification",
-            "commonName",
-            "description",
-            "individualTradeProductInstance",
-            "physicalReferencedLogisticsPackage",
-            "scientificName",
-            "specifiedLineTradeDelivery");
-        publishedLine.get("individualTradeProductInstance").forEach(instance ->
-            assertThat(fieldNamesOf(instance)).containsExactlyInAnyOrder("name", "identifier", "permanentLocation"));
-        assertThat(new ObjectMapper().valueToTree(mapper.toGbnAgEventData(notificationAggregate, 1, List.of())).toString())
-            .doesNotContain("Donor-7731", "2026-03-27", "2026-04-02", "MARK-5521");
-    }
-
-    @Test
-    void shouldPublishNoUnweanedFlagDestinationOrPermanentAddressForAGerminalNotification() {
-        GbnAgEventData eventData = mapper.toGbnAgEventData(germinalNotification(), 1, List.of());
-
-        assertThat(eventData.specifiedConsignment().isOrHasUnweanedAnimals()).isNull();
-        assertThat(eventData.specifiedConsignment().finalDestinationLocation()).isNull();
-        assertThat(germinalTradeLines(eventData))
-            .flatExtracting(TradeLineItem::individualTradeProductInstance)
-            .allSatisfy(instance -> assertThat(instance.permanentLocation()).isNull());
-    }
-
-    private static NotificationAggregate germinalNotification() {
-        return NotificationAggregate.builder()
-            .referenceNumber("GBN-AG-26-GRM001")
-            .notification(Notification.builder()
-                .commodities(NotificationTestData.germinalCommodities())
-                .build())
-            .build();
-    }
-
-    private static List<TradeLineItem> germinalTradeLines(GbnAgEventData eventData) {
-        return eventData.specifiedConsignment().includedConsignmentItem().stream()
-            .flatMap(item -> item.includedTradeLineItem().stream())
-            .toList();
     }
 
     @Test
@@ -1289,12 +1161,6 @@ class GbnAgMapperTest {
 
         TradeLineItem line = firstLineOf(notificationAggregate);
         assertThat(line.applicableClassification()).isNull();
-    }
-
-    private static Set<String> fieldNamesOf(JsonNode node) {
-        Set<String> fieldNames = new TreeSet<>();
-        node.fieldNames().forEachRemaining(fieldNames::add);
-        return fieldNames;
     }
 
     private static NotificationAggregate fullyPopulatedNotification() {

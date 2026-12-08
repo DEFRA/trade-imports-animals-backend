@@ -118,7 +118,7 @@ public class NotificationService {
         notificationAggregate.setConcurrencyToken(dto.getConcurrencyToken());
         log.info("Updating notification {}", referenceNumber);
         setNotificationDetails(dto, notificationAggregate);
-        return saveWithStatusAndOutboxEvent(notificationAggregate, referenceNumber, correlationId,
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(notificationAggregate, referenceNumber, correlationId,
             notificationAggregate.getStatus(), OutboxEventType.NOTIFICATION_EDITED, actor);
     }
 
@@ -223,7 +223,7 @@ public class NotificationService {
             ? OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED
             : OutboxEventType.NOTIFICATION_SUBMITTED;
 
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -253,7 +253,7 @@ public class NotificationService {
         }
         notificationAggregate.setPreAmendFulfilments(deepCopyFulfilments(currentFulfilments));
 
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -286,7 +286,7 @@ public class NotificationService {
         notificationAggregate.setPreAmendFulfilments(null);
         notificationAggregate.setPreAmendNotification(null);
         notificationAggregate.setAnswersDifferFromSubmitted(false);
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -295,7 +295,7 @@ public class NotificationService {
             actor);
     }
 
-    private NotificationAggregate saveWithStatusAndOutboxEvent(
+    private NotificationAggregate saveWithStatusAndOutboxEventWhereCategoryWritesOne(
         NotificationAggregate notification,
         String referenceNumber,
         String correlationId,
@@ -311,13 +311,28 @@ public class NotificationService {
                 notification.setStatus(targetStatus);
                 notification.setUpdated(clock.instant());
                 NotificationAggregate saved = notificationRepository.save(notification);
-                outboxService.appendEvent(saved, eventType, correlationId, actor);
+                appendOutboxEventWhereCategoryWritesOne(saved, eventType, correlationId, actor);
                 if (previousStatus != null && previousStatus != targetStatus) {
                     log.info("Notification {} status changed from {} to {}",
                         saved.getReferenceNumber(), previousStatus, targetStatus);
                 }
                 return saved;
             });
+    }
+
+    private void appendOutboxEventWhereCategoryWritesOne(
+        NotificationAggregate saved,
+        OutboxEventType eventType,
+        String correlationId,
+        Actor actor) {
+        if (NotificationCategory.writesOutboxEvents(saved.getCategory())) {
+            outboxService.appendEvent(saved, eventType, correlationId, actor);
+            return;
+        }
+        log.info("Notification {} of category {} writes no outbox event, {} not written",
+            saved.getReferenceNumber(),
+            NotificationCategory.countedAsSetId(saved.getCategory()),
+            eventType.name());
     }
 
     private void applySubmission(NotificationAggregate notification) {
@@ -388,7 +403,7 @@ public class NotificationService {
         OutboxEventType eventType = notificationAggregate.getStatus() == NotificationStatus.DRAFT
             ? OutboxEventType.NOTIFICATION_DELETED
             : OutboxEventType.NOTIFICATION_SUBMISSION_DELETED;
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -500,7 +515,7 @@ public class NotificationService {
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             notificationAggregate.setReferenceNumber(referenceNumberGenerator.generate());
             try {
-                NotificationAggregate saved = saveWithStatusAndOutboxEvent(
+                NotificationAggregate saved = saveWithStatusAndOutboxEventWhereCategoryWritesOne(
                     notificationAggregate,
                     notificationAggregate.getReferenceNumber(),
                     correlationId,

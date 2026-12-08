@@ -46,6 +46,11 @@ public enum NotificationCategory {
         return countedAs(stored).setId();
     }
 
+    /** Returns whether a notification stored with this value writes outbox events; a record with none counts as live animals. */
+    public static boolean writesOutboxEvents(NotificationCategory stored) {
+        return countedAs(stored) == LIVE_ANIMALS;
+    }
+
     /** Returns the stored values a list of this category matches; live animals also matches none. */
     public List<NotificationCategory> storedValuesMatched() {
         return this == LIVE_ANIMALS

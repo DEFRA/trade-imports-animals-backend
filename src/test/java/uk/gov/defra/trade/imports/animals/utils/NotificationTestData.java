@@ -37,11 +37,6 @@ public final class NotificationTestData {
                 .build());
     }
 
-    public static List<Commodity> germinalCommodityOfAnimals(long noOfAnimals) {
-        return List.of(
-            bosTaurusGerminalCommodity(bosTaurusGerminalSpecies().noOfAnimals(noOfAnimals).build()));
-    }
-
     private static Species.SpeciesBuilder bosTaurusGerminalSpecies() {
         return Species.builder()
             .value("1148346")

@@ -39,6 +39,13 @@ class NotificationCategoryTest {
     }
 
     @Test
+    void writesOutboxEvents_shouldBeTrueForLiveAnimalsAndAMissingCategoryAndFalseForGerminalProducts() {
+        assertThat(NotificationCategory.writesOutboxEvents(NotificationCategory.LIVE_ANIMALS)).isTrue();
+        assertThat(NotificationCategory.writesOutboxEvents(null)).isTrue();
+        assertThat(NotificationCategory.writesOutboxEvents(NotificationCategory.GERMINAL_PRODUCTS)).isFalse();
+    }
+
+    @Test
     void storedValuesMatched_shouldMatchNoCategoryOnlyForLiveAnimals() {
         assertThat(NotificationCategory.LIVE_ANIMALS.storedValuesMatched())
             .isEqualTo(Arrays.asList(NotificationCategory.LIVE_ANIMALS, null));

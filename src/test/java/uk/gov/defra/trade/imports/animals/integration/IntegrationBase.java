@@ -28,6 +28,9 @@ import org.testcontainers.utility.DockerImageName;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
+import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 import uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.notification.Commodity;
@@ -73,6 +76,26 @@ public abstract class IntegrationBase {
 
     @Autowired
     protected AccompanyingDocumentRepository accompanyingDocumentRepository;
+
+    @Autowired
+    protected NotificationRepository notificationRepository;
+
+    @Autowired
+    protected AuditRepository auditRepository;
+
+    @Autowired
+    protected UploadSessionRepository uploadSessionRepository;
+
+    @Autowired
+    protected OutboxEventRepository outboxEventRepository;
+
+    protected void clearStoredNotificationData() {
+        notificationRepository.deleteAll();
+        auditRepository.deleteAll();
+        accompanyingDocumentRepository.deleteAll();
+        uploadSessionRepository.deleteAll();
+        outboxEventRepository.deleteAll();
+    }
 
     @Value(RequestTracingFilter.TRACE_ID_HEADER_PROPERTY)
     protected String traceIdHeader;

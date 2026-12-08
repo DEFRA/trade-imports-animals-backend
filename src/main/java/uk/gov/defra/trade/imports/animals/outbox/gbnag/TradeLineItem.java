@@ -30,16 +30,9 @@ public record TradeLineItem(
             descriptionOf(entry.getDescription()),
             species.getText(),
             tradeLineCommonName(entry, species),
-            LineTradeDelivery.ofQuantity(deliveredCountOf(species)),
+            LineTradeDelivery.ofQuantity(species.getNoOfAnimals()),
             LogisticsPackage.packageCount(species.getNoOfPackages()),
             TradeProductInstance.instancesFrom(species));
-    }
-
-    private static Long deliveredCountOf(Species species) {
-        if (species.getNoOfAnimals() != null) {
-            return species.getNoOfAnimals();
-        }
-        return species.getQuantity() == null ? null : species.getQuantity().longValue();
     }
 
     private static TradeLineItem fromComplementTotals(Commodity entry) {
