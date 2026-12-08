@@ -200,9 +200,8 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(OutboxWriteException.class)
     public ResponseEntity<ProblemDetail> handleOutboxWriteException(OutboxWriteException ex) {
-        LogFields.withContext(
-                log.atError(),
-                OutboxAggregateIds.referenceNumberOf(ex.getAggregateId()),
+        LogFields.withTenantMessage(
+                LogFields.withReference(log.atError(), OutboxAggregateIds.referenceNumberOf(ex.getAggregateId())),
                 NamedValuesText.of(
                     "version", ex.getAggregateVersion(), "correlationId", ex.getCorrelationId()))
             .setCause(ex)

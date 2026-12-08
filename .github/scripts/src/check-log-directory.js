@@ -35,6 +35,6 @@ export const checkLogDirectory = (directory) => {
   }
   return {
     exitCode: 0,
-    messages: [`${checked} log lines kept whole by CDP's log pipeline`]
+    messages: [`Log lines checked: ${checked}, all kept whole by CDP's log pipeline`]
   }
 }

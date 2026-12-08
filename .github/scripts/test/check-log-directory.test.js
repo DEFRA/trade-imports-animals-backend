@@ -3,24 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { checkLogDirectory } from '../src/check-log-directory.js'
+import { lineWith } from './support/ecs-line.js'
 
-const KEPT_LINE = JSON.stringify({
-  '@timestamp': '2026-12-04T10:00:00.000Z',
-  'log.level': 'INFO',
-  message: 'Request received',
-  'ecs.version': '1.2.0',
-  'service.name': 'trade-imports-animals-backend',
-  'event.dataset': 'trade-imports-animals-backend',
-  url: { path: '/notifications' }
-})
+const KEPT_LINE = lineWith({})
 
-const FLAT_KEY_LINE = JSON.stringify({
-  ...JSON.parse(KEPT_LINE),
-  'http.request.method': 'GET'
-})
+const FLAT_KEY_LINE = lineWith({ 'http.request.method': 'GET' })
 
 const directoryHolding = (t, files) => {
   const directory = mkdtempSync(join(tmpdir(), 'ecs-logs-'))
@@ -39,16 +28,14 @@ describe('checkLogDirectory', () => {
 
     assert.deepEqual(result, {
       exitCode: 0,
-      messages: ["1 log lines kept whole by CDP's log pipeline"]
+      messages: ["Log lines checked: 1, all kept whole by CDP's log pipeline"]
     })
   })
 
-  test('Should fail and name the flat key in the flat-key fixture', () => {
-    const fixtures = fileURLToPath(
-      new URL('./fixtures/flat-key', import.meta.url)
+  test('Should fail and name the flat key in the line that holds it', (t) => {
+    const result = checkLogDirectory(
+      directoryHolding(t, { 'flat-key.log': `${FLAT_KEY_LINE}\n` })
     )
-
-    const result = checkLogDirectory(fixtures)
 
     assert.deepEqual(result, {
       exitCode: 1,
@@ -64,7 +51,7 @@ describe('checkLogDirectory', () => {
 
     assert.deepEqual(checkLogDirectory(directory), {
       exitCode: 0,
-      messages: ["1 log lines kept whole by CDP's log pipeline"]
+      messages: ["Log lines checked: 1, all kept whole by CDP's log pipeline"]
     })
   })
 

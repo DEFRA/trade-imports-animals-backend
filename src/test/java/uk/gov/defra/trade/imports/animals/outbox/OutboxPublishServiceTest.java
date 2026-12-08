@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.*;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertLoggedOnce;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -255,14 +255,13 @@ class OutboxPublishServiceTest {
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
 
-            List<ILoggingEvent> lines = loggedBy(
-                OutboxPublishService.class, () -> outboxPublishService.publishUnpublishedEvents());
-
-            ILoggingEvent line =
-                assertOneLine(lines, Level.ERROR, "Skipping outbox event with null payload");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", BARE_REFERENCE)
-                .containsEntry("tenant.message", "eventId event-1, version 1");
+            assertLoggedOnce(
+                OutboxPublishService.class,
+                () -> outboxPublishService.publishUnpublishedEvents(),
+                Level.ERROR,
+                "Skipping outbox event with null payload",
+                BARE_REFERENCE,
+                "eventId event-1, version 1");
         }
 
         @Test
@@ -273,13 +272,13 @@ class OutboxPublishServiceTest {
                 .thenReturn(List.of(event));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            List<ILoggingEvent> lines = loggedBy(
-                OutboxPublishService.class, () -> outboxPublishService.publishUnpublishedEvents());
-
-            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Published outbox event");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", BARE_REFERENCE)
-                .containsEntry("tenant.message", "eventId event-1, version 1");
+            assertLoggedOnce(
+                OutboxPublishService.class,
+                () -> outboxPublishService.publishUnpublishedEvents(),
+                Level.INFO,
+                "Published outbox event",
+                BARE_REFERENCE,
+                "eventId event-1, version 1");
         }
 
         @Test
@@ -291,13 +290,13 @@ class OutboxPublishServiceTest {
             when(snsClient.publish(any(PublishRequest.class)))
                 .thenThrow(SnsException.builder().message("SNS unavailable").build());
 
-            List<ILoggingEvent> lines = loggedBy(
-                OutboxPublishService.class, () -> outboxPublishService.publishUnpublishedEvents());
-
-            ILoggingEvent line = assertOneLine(lines, Level.ERROR, "Failed to publish outbox event");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", BARE_REFERENCE)
-                .containsEntry("tenant.message", "eventId event-1, version 1");
+            ILoggingEvent line = assertLoggedOnce(
+                OutboxPublishService.class,
+                () -> outboxPublishService.publishUnpublishedEvents(),
+                Level.ERROR,
+                "Failed to publish outbox event",
+                BARE_REFERENCE,
+                "eventId event-1, version 1");
             assertThat(line.getThrowableProxy().getMessage()).contains("SNS unavailable");
         }
 

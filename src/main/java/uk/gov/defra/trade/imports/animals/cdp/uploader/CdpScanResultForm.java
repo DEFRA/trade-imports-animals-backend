@@ -60,8 +60,8 @@ public class CdpScanResultForm {
         if (isFileEntry(value)) {
           form.addFileEntry(fieldName, context.readTreeAsValue(value, CdpScanResultFile.class));
         } else if (value.isObject()) {
-          LogFields.withContext(
-                  log.atWarn(), null, NamedValuesText.of("fieldName", fieldName))
+          LogFields.withTenantMessage(
+                  log.atWarn(), NamedValuesText.of("fieldName", fieldName))
               .log("Scan result form field is an object with no fileId, so no file entry was recorded");
         }
       }

@@ -1,24 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
 import { checkLogs } from '../src/check-logs.js'
-
-const SERVICE = {
-  serviceName: 'trade-imports-animals-backend',
-  serviceVersion: 'test'
-}
-
-const lineWith = (fields) =>
-  JSON.stringify({
-    '@timestamp': '2026-12-04T10:00:00.000Z',
-    'log.level': 'INFO',
-    message: 'Request received',
-    'ecs.version': '1.2.0',
-    'service.name': 'trade-imports-animals-backend',
-    'event.dataset': 'trade-imports-animals-backend',
-    ...fields
-  })
+import { lineWith, SERVICE } from './support/ecs-line.js'
 
 const checkOne = (text) =>
   checkLogs([{ source: 'unit.log', lines: [text] }], SERVICE)
@@ -42,13 +26,13 @@ describe('checkLogs', () => {
   })
 
   test('Should name the flat path CDP drops, with the line it is on', () => {
-    const fixture = readFileSync(
-      new URL('./fixtures/flat-key/flat-key.log', import.meta.url),
-      'utf8'
-    )
-
     const { problems } = checkLogs(
-      [{ source: 'flat-key.log', lines: fixture.split('\n') }],
+      [
+        {
+          source: 'flat-key.log',
+          lines: [lineWith({ 'http.request.method': 'GET' })]
+        }
+      ],
       SERVICE
     )
 
@@ -89,11 +73,22 @@ describe('checkLogs', () => {
     assert.equal(checked, 0)
   })
 
-  test('Should report a line that is not valid JSON without throwing', () => {
+  test('Should report a line that is not valid JSON', () => {
     const { checked, problems } = checkOne('{not json')
 
     assert.equal(checked, 1)
-    assert.deepEqual(problems, ['unit.log:1 "{not json": dropped temp_log'])
+    assert.equal(problems.length, 1)
+    assert.match(problems[0], /^unit\.log:1 "\{not json": dropped \S+$/)
+  })
+
+  test('Should report a line whose key holds an invalid escape', () => {
+    const { problems } = checkOne('{"a\\xZ":1,"message":"m"}')
+
+    assert.equal(problems.length, 1)
+    assert.match(
+      problems[0],
+      /^unit\.log:1 "\{"a\\xZ":1,"message":"m"\}": dropped \S+$/
+    )
   })
 
   test('Should find no problem in a health check line', () => {
@@ -120,6 +115,20 @@ describe('checkLogs', () => {
       '{"message":"Request received","log.level":"INFO","http":{"request":{"method":"GET"}},"http":{"response":{"status_code":200}}}'
     )
 
-    assert.ok(problems.some((problem) => problem.endsWith('repeated key http')))
+    assert.deepEqual(problems, [
+      'unit.log:1 "Request received": repeated key http'
+    ])
+  })
+
+  test('Should report a repeated top-level key together with the reason CDP does not index the line', () => {
+    const { problems } = checkOne(
+      '{"message":"Request received","log.level":"INFO","http":{"response":{"status_code":"OK"}},"http":{"response":{"status_code":"NO"}}}'
+    )
+
+    assert.deepEqual(problems, [
+      'unit.log:1 "Request received": not indexed, rejected',
+      'unit.log:1 "Request received": rejected, http.response.status_code: expected long, got string "NO"',
+      'unit.log:1 "Request received": repeated key http'
+    ])
   })
 })

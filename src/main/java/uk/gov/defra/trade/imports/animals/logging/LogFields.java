@@ -11,29 +11,30 @@ public final class LogFields {
   public static final String EVENT_REASON = "event.reason";
   public static final String USER_ID = "user.id";
   public static final String TENANT_MESSAGE = "tenant.message";
+  public static final String HTTP_REQUEST_METHOD = "http.request.method";
+  public static final String URL_PATH = "url.path";
+  public static final String TRACE_ID = "trace.id";
+  public static final String EVENT_CATEGORY = "event.category";
+  public static final String EVENT_ACTION = "event.action";
+  public static final String EVENT_OUTCOME = "event.outcome";
+  public static final String EVENT_DURATION = "event.duration";
+  public static final String HTTP_RESPONSE_STATUS_CODE = "http.response.status_code";
   public static final String UPLOAD_ID = "uploadId";
   public static final String CORRELATION_ID = "correlationId";
 
   private LogFields() {}
 
+  /** Adds the notification reference to the line, unless the reference is null. */
+  public static LoggingEventBuilder withReference(LoggingEventBuilder line, String referenceNumber) {
+    return referenceNumber == null ? line : line.addKeyValue(EVENT_REFERENCE, referenceNumber);
+  }
+
   /**
-   * Adds the notification reference and the named values a line decided on, leaving out whichever
-   * is null.
-   *
-   * @param line the line being built
-   * @param referenceNumber the notification reference, or null
-   * @param tenantMessage the text {@link NamedValuesText#of} wrote, or null
-   * @return the line
+   * Adds the text {@link NamedValuesText#of} wrote to the line as its tenant message, unless the
+   * text is null.
    */
-  public static LoggingEventBuilder withContext(
-      LoggingEventBuilder line, String referenceNumber, String tenantMessage) {
-    LoggingEventBuilder described = line;
-    if (referenceNumber != null) {
-      described = described.addKeyValue(EVENT_REFERENCE, referenceNumber);
-    }
-    if (tenantMessage != null) {
-      described = described.addKeyValue(TENANT_MESSAGE, tenantMessage);
-    }
-    return described;
+  public static LoggingEventBuilder withTenantMessage(
+      LoggingEventBuilder line, String tenantMessage) {
+    return tenantMessage == null ? line : line.addKeyValue(TENANT_MESSAGE, tenantMessage);
   }
 }

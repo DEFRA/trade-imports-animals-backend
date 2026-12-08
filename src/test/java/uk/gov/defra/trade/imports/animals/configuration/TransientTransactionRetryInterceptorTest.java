@@ -122,7 +122,7 @@ class TransientTransactionRetryInterceptorTest {
     }
 
     @Test
-    void invoke_shouldSummariseTheExceptionItself_whenTheFailureCarriesNoServerResponse() {
+    void invoke_shouldLogTheFailureAsTheCauseAndNameOnlyTheMethodAndAttempt_whenTheFailureCarriesNoServerResponse() {
         CountingWork work = new CountingWork(1, transientNetworkFailureAtCommit());
 
         List<String> results = new ArrayList<>();
@@ -133,9 +133,13 @@ class TransientTransactionRetryInterceptorTest {
         assertThat(events)
             .filteredOn(event -> event.getLevel() == Level.WARN)
             .singleElement()
-            .satisfies(event -> assertThat(keyValues(event).get("tenant.message").toString())
-                .contains("MongoException: Connection reset by peer")
-                .doesNotContain("code="));
+            .satisfies(event -> {
+                assertThat(event.getThrowableProxy().getCause().getMessage()).isEqualTo("Connection reset by peer");
+                assertThat(keyValues(event).get("tenant.message").toString())
+                    .startsWith("method ")
+                    .endsWith("attempt 1/" + MAX_ATTEMPTS)
+                    .doesNotContain("Connection reset by peer");
+            });
     }
 
     private static Work proxied(Work target) {

@@ -57,6 +57,27 @@ public final class CapturedLogs {
     }
   }
 
+  public static ILoggingEvent assertLoggedOnce(
+      Class<?> loggerOwner,
+      ThrowingRunnable action,
+      Level level,
+      String formattedMessage,
+      String reference,
+      String tenantMessage) {
+    ILoggingEvent line = assertOneLine(loggedBy(loggerOwner, action), level, formattedMessage);
+    assertThat(keyValues(line))
+        .containsEntry("event.reference", reference)
+        .containsEntry("tenant.message", tenantMessage);
+    return line;
+  }
+
+  public static void assertOnlyRefusalLogged(
+      Class<?> loggerOwner, ThrowingRunnable action, String eventReason) {
+    ILoggingEvent line =
+        assertOneLine(loggedBy(loggerOwner, action), Level.WARN, "Refused privileged request");
+    assertThat(keyValues(line)).containsEntry("event.reason", eventReason).hasSize(1);
+  }
+
   public static ILoggingEvent assertOneLine(
       List<ILoggingEvent> lines, Level level, String formattedMessage) {
     assertThat(lines).hasSize(1);

@@ -13,8 +13,6 @@ import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 @Component
 public class NotificationExpiryStampingLog {
 
-    private static final String ENVIRONMENT = "environment";
-
     private final NotificationTtlConfig ttlConfig;
 
     public NotificationExpiryStampingLog(NotificationTtlConfig ttlConfig) {
@@ -27,19 +25,20 @@ public class NotificationExpiryStampingLog {
      */
     @EventListener(ApplicationReadyEvent.class)
     public void logExpiryStamping() {
+        String environmentName = "environment";
         String environment = ttlConfig.environment();
+        var environmentOnly = NamedValuesText.of(environmentName, environment);
         Optional<Integer> daysToStamp = ttlConfig.daysToStamp();
         if (daysToStamp.isPresent()) {
-            LogFields.withContext(
+            LogFields.withTenantMessage(
                     log.atInfo(),
-                    null,
-                    NamedValuesText.of("days", daysToStamp.get(), ENVIRONMENT, environment))
+                    NamedValuesText.of("days", daysToStamp.get(), environmentName, environment))
                 .log("Notification expiry stamping is on");
         } else if (ttlConfig.isProd()) {
-            LogFields.withContext(log.atInfo(), null, NamedValuesText.of(ENVIRONMENT, environment))
+            LogFields.withTenantMessage(log.atInfo(), environmentOnly)
                 .log("Notification expiry stamping is off, environment is prod");
         } else {
-            LogFields.withContext(log.atInfo(), null, NamedValuesText.of(ENVIRONMENT, environment))
+            LogFields.withTenantMessage(log.atInfo(), environmentOnly)
                 .log("Notification expiry stamping is off, no days set");
         }
     }

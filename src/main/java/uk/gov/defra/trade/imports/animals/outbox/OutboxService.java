@@ -115,9 +115,8 @@ public class OutboxService {
                 aggregateId, nextVersion, correlationId, e);
         }
 
-        LogFields.withContext(
-                log.atInfo(),
-                notificationAggregate.getReferenceNumber(),
+        LogFields.withTenantMessage(
+                LogFields.withReference(log.atInfo(), notificationAggregate.getReferenceNumber()),
                 NamedValuesText.of("version", nextVersion, "correlationId", correlationId))
             .log("Outbox event written");
     }

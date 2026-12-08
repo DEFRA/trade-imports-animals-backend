@@ -94,9 +94,8 @@ public class DocumentController {
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId,
       @Valid @RequestBody RegisterUploadRequest request) {
 
-    LogFields.withContext(
-            log.atInfo(),
-            referenceNumber,
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), referenceNumber),
             NamedValuesText.of(LogFields.UPLOAD_ID, request.uploadId()))
         .log("Document upload registration requested");
 
@@ -134,8 +133,8 @@ public class DocumentController {
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
 
-    LogFields.withContext(
-            log.atInfo(), referenceNumber, NamedValuesText.of("correlationId", correlationId))
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), referenceNumber), NamedValuesText.of("correlationId", correlationId))
         .log("Document upload session requested");
 
     notificationService.requireTraderAccess(referenceNumber, organisationId);
@@ -169,7 +168,7 @@ public class DocumentController {
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId,
       @Valid @RequestBody ClaimUploadRequest request) {
 
-    LogFields.withContext(log.atInfo(), null, NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
         .log("Document upload claim requested");
 
     notificationService.requireTraderAccess(
@@ -201,7 +200,7 @@ public class DocumentController {
       @PathVariable String referenceNumber,
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
-    LogFields.withContext(log.atInfo(), referenceNumber, null).log("Document uploads requested");
+    LogFields.withReference(log.atInfo(), referenceNumber).log("Document uploads requested");
     notificationService.requireTraderAccess(referenceNumber, organisationId);
     List<AccompanyingDocumentDto> items = documentService
         .findByNotificationReferenceNumber(referenceNumber).stream()
@@ -232,7 +231,7 @@ public class DocumentController {
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
 
-    LogFields.withContext(log.atInfo(), null, NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
         .log("Document upload requested");
     notificationService.requireTraderAccess(
         documentService.notificationReferenceNumberForUploadId(uploadId), organisationId);
@@ -260,7 +259,7 @@ public class DocumentController {
       @PathVariable String uploadId,
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
-    LogFields.withContext(log.atInfo(), null, NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
         .log("Document upload deletion requested");
     notificationService.requireTraderAccess(
         documentService.notificationReferenceNumberForUploadId(uploadId), organisationId);
@@ -285,10 +284,8 @@ public class DocumentController {
       @PathVariable String pathSegment,
       @RequestBody CdpScanResultPayload payload) {
 
-    LogFields.withContext(
-            log.atInfo(),
-            null,
-            NamedValuesText.of(
+    LogFields.withTenantMessage(
+            log.atInfo(), NamedValuesText.of(
                 "pathSegment", pathSegment,
                 "correlationId", payload.correlationId(),
                 "uploadStatus", payload.uploadStatus()))
@@ -319,7 +316,7 @@ public class DocumentController {
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
 
-    LogFields.withContext(log.atInfo(), null, NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
         .log("Document file requested");
     notificationService.requireTraderAccess(
         documentService.notificationReferenceNumberForUploadId(uploadId), organisationId);
@@ -360,10 +357,8 @@ public class DocumentController {
     try {
       return MediaType.parseMediaType(declared);
     } catch (InvalidMediaTypeException _) {
-      LogFields.withContext(
-              log.atWarn(),
-              null,
-              NamedValuesText.of(LogFields.UPLOAD_ID, uploadId, "contentType", declared))
+      LogFields.withTenantMessage(
+              log.atWarn(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId, "contentType", declared))
           .log("Invalid content-type, falling back to application/octet-stream");
       return MediaType.APPLICATION_OCTET_STREAM;
     }

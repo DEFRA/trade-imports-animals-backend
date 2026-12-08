@@ -82,7 +82,7 @@ public class S3DocumentService {
     try {
       outputStream.write(buffer, 0, length);
     } catch (IOException clientFailure) {
-      LogFields.withContext(log.atInfo(), null, NamedValuesText.of("s3Key", s3Key))
+      LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of("s3Key", s3Key))
           .setCause(clientFailure)
           .log("Client stopped reading document from S3");
       throw new ClientStoppedReadingException(s3Key, clientFailure);

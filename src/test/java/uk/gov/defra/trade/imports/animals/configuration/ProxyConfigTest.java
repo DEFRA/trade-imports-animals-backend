@@ -50,6 +50,19 @@ class ProxyConfigTest {
     }
 
     @Test
+    void configureProxy_unparseableUrl_setsNoProxyAndLogsTheRedactedUrlAndTheExceptionClass() {
+        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy-user:s3cret-password@proxy example:3128");
+
+        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
+
+        assertThat(System.getProperty("http.proxyHost")).isNull();
+        ILoggingEvent event = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
+        assertThat(keyValues(event))
+            .containsEntry("tenant.message", "proxy http://***@proxy example:3128, exception IllegalArgumentException");
+        assertThat(event.getThrowableProxy()).isNull();
+    }
+
+    @Test
     void configureProxy_urlWithoutPort_logsWarningAndLeavesConnectionsDirect() {
         ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example");
 

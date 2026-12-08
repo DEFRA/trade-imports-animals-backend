@@ -53,10 +53,8 @@ public class MongoAvailability implements ClusterListener {
   }
 
   private static void logUnavailable(List<ServerDescription> servers) {
-    LogFields.withContext(
-            log.atWarn(),
-            null,
-            NamedValuesText.of(
+    LogFields.withTenantMessage(
+            log.atWarn(), NamedValuesText.of(
                 "connectedServers",
                 addressesOf(servers.stream().filter(MongoAvailability::isConnected).toList()),
                 "failedServers",
@@ -67,8 +65,8 @@ public class MongoAvailability implements ClusterListener {
 
   private static LoggingEventBuilder serversLine(
       LoggingEventBuilder line, List<ServerDescription> servers) {
-    return LogFields.withContext(
-        line, null, NamedValuesText.of("servers", addressesOf(servers)));
+    return LogFields.withTenantMessage(
+        line, NamedValuesText.of("servers", addressesOf(servers)));
   }
 
   private static boolean acceptsWrites(ServerDescription server) {

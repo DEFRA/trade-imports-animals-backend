@@ -52,10 +52,8 @@ public class CertificateLoader {
             ByteArrayInputStream certStream = new ByteArrayInputStream(certData);
             cert = (X509Certificate) cf.generateCertificate(certStream);
 
-            LogFields.withContext(
-                    log.atInfo(),
-                    null,
-                    NamedValuesText.of("subject", cert.getSubjectX500Principal().getName()))
+            LogFields.withTenantMessage(
+                    log.atInfo(), NamedValuesText.of("subject", cert.getSubjectX500Principal().getName()))
                 .log("Successfully loaded certificate");
 
         } catch (CertificateException e) {

@@ -39,8 +39,8 @@ public class TransactionRetryConfig {
         DefaultPointcutAdvisor advisor = new DefaultPointcutAdvisor(pointcut,
             new TransientTransactionRetryInterceptor(maxAttempts, initialBackoffMs, maxBackoffMs));
         advisor.setOrder(Ordered.LOWEST_PRECEDENCE - 100);
-        LogFields.withContext(
-                log.atInfo(), null, NamedValuesText.of("maxAttempts", maxAttempts))
+        LogFields.withTenantMessage(
+                log.atInfo(), NamedValuesText.of("maxAttempts", maxAttempts))
             .log("Transient Mongo transaction retry enabled");
         return advisor;
     }

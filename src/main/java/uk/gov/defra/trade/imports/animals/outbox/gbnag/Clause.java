@@ -38,9 +38,8 @@ public record Clause(String identifier, String content, String urlId) {
             return new Clause(identifier, null, null);
         }
         if (code == null) {
-            LogFields.withContext(
-                    log.atWarn(),
-                    referenceNumber,
+            LogFields.withTenantMessage(
+                    LogFields.withReference(log.atWarn(), referenceNumber),
                     NamedValuesText.of("identifier", identifier, "storedValue", storedKey))
                 .log("Value sent unchanged, as its list has no code for it");
             return new Clause(identifier, storedKey, urlId);

@@ -37,8 +37,8 @@ public class OutboxPoller {
             (Runnable) () -> {
                 int published = outboxPublishService.publishUnpublishedEvents();
                 if (published > 0) {
-                    LogFields.withContext(
-                            log.atDebug(), null, NamedValuesText.of("publishedCount", published))
+                    LogFields.withTenantMessage(
+                            log.atDebug(), NamedValuesText.of("publishedCount", published))
                         .log("Outbox poller published events");
                 }
             },

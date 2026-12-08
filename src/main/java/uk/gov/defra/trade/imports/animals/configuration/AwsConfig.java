@@ -62,13 +62,13 @@ public class AwsConfig {
                 .build();
             GetWebIdentityTokenResponse response = stsClient.getWebIdentityToken(request);
 
-            LogFields.withContext(
-                    log.atInfo(), null, NamedValuesText.of("issuedAt", Instant.now()))
+            LogFields.withTenantMessage(
+                    log.atInfo(), NamedValuesText.of("issuedAt", Instant.now()))
                 .log("STS WebIdentityToken issued");
 
             return response.webIdentityToken();
         } catch (StsException ex) {
-            throw new TradeImportsAnimalsBackendException("Sts connection error: " + ex.getMessage(), ex);
+            throw new TradeImportsAnimalsBackendException("Sts connection error", ex);
         }
     }
 
@@ -134,10 +134,8 @@ public class AwsConfig {
         if (!hasEndpointOverride()) {
             return;
         }
-        LogFields.withContext(
-                log.atInfo(),
-                null,
-                NamedValuesText.of("endpoint", appAwsConfig.endpointOverride()))
+        LogFields.withTenantMessage(
+                log.atInfo(), NamedValuesText.of("endpoint", appAwsConfig.endpointOverride()))
             .log("Using S3 endpoint override");
         builder.endpointOverride(URI.create(appAwsConfig.endpointOverride()))
             .serviceConfiguration(S3Configuration.builder()
@@ -149,10 +147,8 @@ public class AwsConfig {
         if (!hasEndpointOverride()) {
             return;
         }
-        LogFields.withContext(
-                log.atInfo(),
-                null,
-                NamedValuesText.of("endpoint", appAwsConfig.endpointOverride()))
+        LogFields.withTenantMessage(
+                log.atInfo(), NamedValuesText.of("endpoint", appAwsConfig.endpointOverride()))
             .log("Using SNS endpoint override");
         builder.endpointOverride(URI.create(appAwsConfig.endpointOverride()));
     }

@@ -1,7 +1,7 @@
 package uk.gov.defra.trade.imports.animals.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.MDC_TRACE_ID;
+import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
@@ -101,7 +101,7 @@ class EcsEventEncoderTest {
   @Test
   void encode_shouldNestTheMdcEntriesWithAMappedPrefix_andShareOneObjectPerFirstSegment()
       throws IOException {
-    MDC.put(MDC_TRACE_ID, "trace-from-the-caller");
+    MDC.put(TRACE_ID, "trace-from-the-caller");
     MDC.put("tenant.id", "5900001");
     MDC.put("http.request.method", "GET");
     MDC.put("url.path", "/notifications");
@@ -141,21 +141,26 @@ class EcsEventEncoderTest {
   }
 
   @Test
-  void encode_shouldNestTheErrorCode_andKeepTheOtherErrorFieldsFlat() throws IOException {
+  void encode_shouldNestTheErrorCode() throws IOException {
     ILoggingEvent event =
-        logged(
-            () ->
-                LOG.atWarn()
-                    .addKeyValue("error.code", "E1")
-                    .addKeyValue("error.type", "java.lang.IllegalStateException")
-                    .addKeyValue("error.message", "mongo unavailable")
-                    .log("External call failed"));
+        logged(() -> LOG.atWarn().addKeyValue("error.code", "E1").log("External call failed"));
 
     JsonNode line = encode(event);
 
     assertThat(line.path("error").path("code").asText()).isEqualTo("E1");
-    assertThat(line.path("error.type").asText()).isEqualTo("java.lang.IllegalStateException");
-    assertThat(line.path("error.message").asText()).isEqualTo("mongo unavailable");
+    assertThat(line.has("error.code")).isFalse();
+  }
+
+  @Test
+  void encode_shouldNotWriteAKeyValuePairWithAnUnmappedKey_andWarnNamingTheKey() throws IOException {
+    ILoggingEvent event =
+        logged(() -> LOG.atInfo().addKeyValue("foo", "x").log("Unmapped pair"));
+
+    JsonNode line = encode(event);
+
+    assertThat(line.has("foo")).isFalse();
+    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
+        .anyMatch(status -> status.getMessage().contains("Field foo is not written"));
   }
 
   @Test
@@ -215,6 +220,7 @@ class EcsEventEncoderTest {
 
     assertThat(line.path("service.version").asText()).isEqualTo("1.2.3");
   }
+
   @Test
   void encode_shouldEscapeStringValues() throws IOException {
     ILoggingEvent event =

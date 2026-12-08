@@ -49,8 +49,8 @@ public class OutboxReplayService {
         }
 
         writeAuditRecord(referenceNumber, events.size(), auditContext, failed ? Result.FAILURE : Result.SUCCESS);
-        LogFields.withContext(
-                log.atInfo(), referenceNumber, NamedValuesText.of("eventCount", events.size()))
+        LogFields.withTenantMessage(
+                LogFields.withReference(log.atInfo(), referenceNumber), NamedValuesText.of("eventCount", events.size()))
             .addKeyValue(LogFields.USER_ID, auditContext.userId())
             .log("Outbox events replayed");
         return events.size();

@@ -8,6 +8,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.spi.FilterReply;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
 
 class HealthCheckFilterTest {
 
@@ -21,13 +22,13 @@ class HealthCheckFilterTest {
 
   @Test
   void decide_deniesALineWhoseUrlPathIsTheHealthCheck() {
-    assertThat(filter.decide(eventWithMdc(Map.of("url.path", "/health"))))
+    assertThat(filter.decide(eventWithMdc(Map.of(LogFields.URL_PATH, "/health"))))
         .isEqualTo(FilterReply.DENY);
   }
 
   @Test
   void decide_isNeutralForALineWhoseUrlPathIsAnotherEndpoint() {
-    assertThat(filter.decide(eventWithMdc(Map.of("url.path", "/notifications"))))
+    assertThat(filter.decide(eventWithMdc(Map.of(LogFields.URL_PATH, "/notifications"))))
         .isEqualTo(FilterReply.NEUTRAL);
   }
 

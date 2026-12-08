@@ -1,16 +1,12 @@
 package uk.gov.defra.trade.imports.animals.filter;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.*;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOnlyRefusalLogged;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,14 +65,11 @@ class AdminSecretFilterUnconfiguredTest {
 
     @Test
     void deleteAll_shouldLogTheRefusalUnderAFixedMessageWithItsReasonInEventReason() {
-        List<ILoggingEvent> lines = loggedBy(AdminSecretFilter.class, () ->
+        assertOnlyRefusalLogged(AdminSecretFilter.class, () ->
             mockMvc.perform(delete("/notifications/all")
                     .header(traceIdHeader, "trace-abc")
                     .header(HEADER_USER_ID, "user-123"))
-                .andExpect(status().isUnauthorized()));
-
-        ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused privileged request");
-        assertThat(keyValues(line))
-            .containsEntry("event.reason", "admin-secret-not-configured");
+                .andExpect(status().isUnauthorized()),
+            "admin-secret-not-configured");
     }
 }

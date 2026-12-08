@@ -27,6 +27,9 @@ import org.slf4j.event.KeyValuePair;
  * a value, the key that came second is not written and the encoder reports a warning to its
  * status manager.
  *
+ * <p>A key-value pair whose key has none of the nested prefixes and is not an {@code error.} key is
+ * not written, and the encoder reports a warning naming the key to its status manager.
+ *
  * <p>A {@link Number} value is written as a JSON number, and a non-finite one as a string. MDC
  * values are strings, so a field CDP types as a number is a key-value pair.
  */
@@ -39,14 +42,21 @@ public class EcsEventEncoder extends EcsEncoder {
   private static final String LOGGER_KEY = "log.logger";
   private static final String THREAD_KEY = "process.thread.name";
 
+  private final ThreadLocal<ILoggingEvent> eventBeingEncoded = new ThreadLocal<>();
+
   @Override
   public byte[] encode(ILoggingEvent event) {
-    return super.encode(new EventWithoutNestedContext(event, mdcWithoutNestedEntries(event)));
+    eventBeingEncoded.set(event);
+    try {
+      return super.encode(new EventWithoutNestedContext(event, mdcWithoutNestedEntries(event)));
+    } finally {
+      eventBeingEncoded.remove();
+    }
   }
 
   @Override
   protected void addCustomFields(ILoggingEvent view, StringBuilder builder) {
-    ILoggingEvent event = ((EventWithoutNestedContext) view).original();
+    ILoggingEvent event = eventBeingEncoded.get();
     Map<String, Object> nested = new LinkedHashMap<>();
     event
         .getMDCPropertyMap()
@@ -67,8 +77,12 @@ public class EcsEventEncoder extends EcsEncoder {
     for (KeyValuePair pair : keyValuePairsOf(event)) {
       if (isNested(pair.key)) {
         putNestedUnlessItCollides(pair.key, pair.value, nested);
-      } else if (pair.key.startsWith(ERROR_PREFIX) && !throwableWritesTheErrorFields) {
-        appendField(pair.key, pair.value, flat);
+      } else if (pair.key.startsWith(ERROR_PREFIX)) {
+        if (!throwableWritesTheErrorFields) {
+          appendField(pair.key, pair.value, flat);
+        }
+      } else {
+        addFieldNotWrittenWarning(pair.key, "its key has no prefix CDP keeps");
       }
     }
     builder.append(flat);
@@ -103,17 +117,21 @@ public class EcsEventEncoder extends EcsEncoder {
         level.put(segments[i], child);
       }
       if (!(child instanceof Map)) {
-        addWarn("Field " + key + " is not written: " + segments[i] + " holds a value");
+        addFieldNotWrittenWarning(key, segments[i] + " holds a value");
         return;
       }
       level = (Map<String, Object>) child;
     }
     String last = segments[segments.length - 1];
     if (level.get(last) instanceof Map) {
-      addWarn("Field " + key + " is not written: it holds an object");
+      addFieldNotWrittenWarning(key, "it holds an object");
       return;
     }
     level.put(last, value == null ? NullValue.INSTANCE : value);
+  }
+
+  private void addFieldNotWrittenWarning(String key, String reason) {
+    addWarn("Field " + key + " is not written: " + reason);
   }
 
   private static void appendObjectField(String key, Object value, StringBuilder builder) {

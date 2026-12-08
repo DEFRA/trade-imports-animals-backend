@@ -1,1 +1,0 @@
-{"@timestamp":"2026-12-04T10:00:00.000Z","log.level": "INFO","message":"Request received","ecs.version": "1.2.0","service.name":"trade-imports-animals-backend","event.dataset":"trade-imports-animals-backend","http.request.method":"GET"}

@@ -52,8 +52,8 @@ public class CommitRetryingMongoTransactionManager extends MongoTransactionManag
             RetryCallback<T, E> callback, Throwable failure) {
 
             if (isUnknownCommitResult(failure)) {
-                LogFields.withContext(
-                        log.atWarn(), null, NamedValuesText.of("attempt", context.getRetryCount()))
+                LogFields.withTenantMessage(
+                        log.atWarn(), NamedValuesText.of("attempt", context.getRetryCount()))
                     .log("Mongo commit result unknown");
             }
         }
@@ -63,10 +63,8 @@ public class CommitRetryingMongoTransactionManager extends MongoTransactionManag
             RetryCallback<T, E> callback, Throwable failure) {
 
             if (isUnknownCommitResult(failure)) {
-                LogFields.withContext(
-                        log.atError(),
-                        null,
-                        NamedValuesText.of(
+                LogFields.withTenantMessage(
+                        log.atError(), NamedValuesText.of(
                             "attempts", context.getRetryCount(), "retryTimeoutMs", retryTimeoutMs))
                     .setCause(failure)
                     .log("Mongo commit result still unknown");

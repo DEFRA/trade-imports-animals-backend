@@ -193,10 +193,8 @@ public class NotificationController {
         @RequestParam(required = false) String sort,
         @RequestParam(required = false) String referenceNumber,
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
-        LogFields.withContext(
-                log.atDebug(),
-                null,
-                NamedValuesText.of("page", page, "sort", sort, "referenceNumber", referenceNumber))
+        LogFields.withTenantMessage(
+                log.atDebug(), NamedValuesText.of("page", page, "sort", sort, "referenceNumber", referenceNumber))
             .log("Dashboard page requested");
         return notificationService.findDashboardPage(page, sort, referenceNumber, organisationId);
     }
@@ -212,7 +210,7 @@ public class NotificationController {
     public ResponseEntity<NotificationFulfilmentsView> findFulfilments(
         @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber,
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
-        LogFields.withContext(log.atDebug(), referenceNumber, null).log("Fulfilment view requested");
+        LogFields.withReference(log.atDebug(), referenceNumber).log("Fulfilment view requested");
         return ResponseEntity.ok(notificationService.findFulfilmentsView(referenceNumber, organisationId));
     }
 
@@ -253,7 +251,8 @@ public class NotificationController {
 
     private static void logRequest(
         String message, String referenceNumber, Actor actor, String tenantMessage) {
-        LoggingEventBuilder line = LogFields.withContext(log.atInfo(), referenceNumber, tenantMessage);
+        LoggingEventBuilder line =
+            LogFields.withTenantMessage(LogFields.withReference(log.atInfo(), referenceNumber), tenantMessage);
         String userId = userIdOf(actor);
         if (userId != null) {
             line = line.addKeyValue(LogFields.USER_ID, userId);

@@ -37,7 +37,7 @@ public class NotificationExpiryIndex {
     private void createTtlIndex(Class<?> entityClass, String indexName) {
         mongoTemplate.indexOps(entityClass).createIndex(
             new Index().on("expireAt", Sort.Direction.ASC).expire(Duration.ZERO).named(indexName));
-        LogFields.withContext(log.atInfo(), null, NamedValuesText.of("indexName", indexName))
+        LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of("indexName", indexName))
             .log("Expiry TTL index is in place");
     }
 }

@@ -10,9 +10,8 @@ final class OutboxEventLog {
     }
 
     static LoggingEventBuilder about(LoggingEventBuilder line, OutboxEvent event) {
-        return LogFields.withContext(
-            line,
-            OutboxAggregateIds.referenceNumberOf(event.getAggregateId()),
+        return LogFields.withTenantMessage(
+            LogFields.withReference(line, OutboxAggregateIds.referenceNumberOf(event.getAggregateId())),
             NamedValuesText.of(
                 "eventId", event.getEventId(), "version", event.getAggregateVersion()));
     }

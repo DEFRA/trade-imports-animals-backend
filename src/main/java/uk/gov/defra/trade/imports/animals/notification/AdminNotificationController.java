@@ -55,7 +55,7 @@ public class AdminNotificationController {
     @Timed("controller.getAllReferenceNumbers.time")
     public ReferenceNumberPageResponse findAllReferenceNumbers(
         @RequestParam(defaultValue = "0") @Min(0) int page) {
-        LogFields.withContext(log.atDebug(), null, NamedValuesText.of("page", page))
+        LogFields.withTenantMessage(log.atDebug(), NamedValuesText.of("page", page))
             .log("Reference numbers page requested");
         return notificationService.findAllReferenceNumbers(page);
     }
@@ -68,7 +68,7 @@ public class AdminNotificationController {
     @Timed("controller.getOutboxEvents.time")
     public List<OutboxEvent> getOutboxEvents(
         @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber) {
-        LogFields.withContext(log.atDebug(), referenceNumber, null).log("Outbox events requested");
+        LogFields.withReference(log.atDebug(), referenceNumber).log("Outbox events requested");
         return outboxService.findByReferenceNumber(referenceNumber);
     }
 
@@ -86,7 +86,7 @@ public class AdminNotificationController {
         @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber,
         @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = false, defaultValue = "") String traceId,
         @RequestHeader(value = NotificationController.HEADER_USER_ID) String userId) {
-        LogFields.withContext(log.atInfo(), referenceNumber, null)
+        LogFields.withReference(log.atInfo(), referenceNumber)
             .addKeyValue(LogFields.USER_ID, userId)
             .log("Outbox replay requested");
         int count = outboxReplayService.replay(referenceNumber, new AuditContext(traceId, userId));
@@ -106,8 +106,8 @@ public class AdminNotificationController {
         if (referenceNumbers == null || referenceNumbers.isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
-        LogFields.withContext(
-                log.atInfo(), null, NamedValuesText.of("referenceNumbers", referenceNumbers))
+        LogFields.withTenantMessage(
+                log.atInfo(), NamedValuesText.of("referenceNumbers", referenceNumbers))
             .addKeyValue(LogFields.USER_ID, userId)
             .log("Delete of notifications requested");
         notificationService.deleteByReferenceNumbers(referenceNumbers, new AuditContext(traceId, userId));

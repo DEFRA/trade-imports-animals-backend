@@ -74,9 +74,8 @@ public class DocumentService {
     document.setClaimed(true);
 
     AccompanyingDocument claimed = accompanyingDocumentRepository.save(document);
-    LogFields.withContext(
-            log.atInfo(),
-            session.getNotificationReferenceNumber(),
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), session.getNotificationReferenceNumber()),
             NamedValuesText.of(LogFields.UPLOAD_ID, uploadId, LogFields.CORRELATION_ID, session.getCorrelationId()))
         .log("Claimed upload");
     return claimed;
@@ -96,9 +95,8 @@ public class DocumentService {
     document.setScanStatus(resolveScanStatus(payload));
 
     accompanyingDocumentRepository.save(document);
-    LogFields.withContext(
-            log.atInfo(),
-            document.getNotificationReferenceNumber(),
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), document.getNotificationReferenceNumber()),
             NamedValuesText.of(
                 LogFields.UPLOAD_ID, document.getUploadId(),
                 LogFields.CORRELATION_ID, document.getCorrelationId(),
@@ -112,9 +110,8 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     accompanyingDocumentRepository.delete(document);
     uploadSessionRepository.findByUploadId(uploadId).ifPresent(uploadSessionRepository::delete);
-    LogFields.withContext(
-            log.atInfo(),
-            document.getNotificationReferenceNumber(),
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), document.getNotificationReferenceNumber()),
             NamedValuesText.of(LogFields.UPLOAD_ID, uploadId, LogFields.CORRELATION_ID, document.getCorrelationId()))
         .log("Deleted AccompanyingDocument and its session");
   }
@@ -138,10 +135,8 @@ public class DocumentService {
   public void deleteForNotificationReferenceNumbers(List<String> notificationReferenceNumbers) {
     Objects.requireNonNull(
         notificationReferenceNumbers, "notificationReferenceNumbers must not be null");
-    LogFields.withContext(
-            log.atInfo(),
-            null,
-            NamedValuesText.of("notificationCount", notificationReferenceNumbers.size()))
+    LogFields.withTenantMessage(
+            log.atInfo(), NamedValuesText.of("notificationCount", notificationReferenceNumbers.size()))
         .log("Deleting accompanying documents and upload sessions for notifications");
     accompanyingDocumentRepository
         .deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);
@@ -206,7 +201,7 @@ public class DocumentService {
     Optional<NotificationExpiry> expiry =
         notificationRepository.findExpiryByReferenceNumber(notificationReferenceNumber);
     if (expiry.isEmpty()) {
-      LogFields.withContext(log.atWarn(), notificationReferenceNumber, null)
+      LogFields.withReference(log.atWarn(), notificationReferenceNumber)
           .log("Notification not found, so its new document has no expireAt");
       return null;
     }
@@ -216,17 +211,15 @@ public class DocumentService {
   private UploadSession saveSession(UploadSession session) {
     try {
       UploadSession saved = uploadSessionRepository.save(session);
-      LogFields.withContext(
-              log.atInfo(),
-              session.getNotificationReferenceNumber(),
+      LogFields.withTenantMessage(
+              LogFields.withReference(log.atInfo(), session.getNotificationReferenceNumber()),
               NamedValuesText.of(
                   LogFields.UPLOAD_ID, session.getUploadId(), LogFields.CORRELATION_ID, session.getCorrelationId()))
           .log("Registered upload session");
       return saved;
     } catch (DuplicateKeyException _) {
-      LogFields.withContext(
-              log.atWarn(),
-              session.getNotificationReferenceNumber(),
+      LogFields.withTenantMessage(
+              LogFields.withReference(log.atWarn(), session.getNotificationReferenceNumber()),
               NamedValuesText.of(
                   LogFields.UPLOAD_ID, session.getUploadId(), LogFields.CORRELATION_ID, session.getCorrelationId()))
           .log("Duplicate uploadId or correlationId");

@@ -4,6 +4,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -20,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
-import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.MDC_TRACE_ID;
+import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
 
 /**
  * Unit tests for TraceIdPropagationInterceptor.
@@ -64,7 +67,7 @@ class TraceIdPropagationInterceptorTest {
   void intercept_shouldAddTraceIdHeader_whenMdcContainsTraceId() throws IOException {
     // Given: MDC contains a trace ID
     String expectedTraceId = "test-trace-id-12345";
-    MDC.put(MDC_TRACE_ID, expectedTraceId);
+    MDC.put(TRACE_ID, expectedTraceId);
     byte[] body = new byte[0];
 
     // When: Interceptor processes the request
@@ -80,48 +83,14 @@ class TraceIdPropagationInterceptorTest {
     assertThat(actualResponse).isSameAs(response);
   }
 
-  @Test
-  void intercept_shouldNotAddHeader_whenMdcTraceIdIsNull() throws IOException {
-    // Given: MDC does not contain a trace ID
-    MDC.remove(MDC_TRACE_ID);
-    byte[] body = new byte[0];
-
-    // When: Interceptor processes the request
-    ClientHttpResponse actualResponse = interceptor.intercept(request, body, execution);
-
-    // Then: x-cdp-request-id header is NOT set
-    assertThat(headers.get(TRACE_ID_HEADER)).isNull();
-
-    // And: Execution is still called
-    verify(execution).execute(request, body);
-
-    // And: Response is returned
-    assertThat(actualResponse).isSameAs(response);
-  }
-
-  @Test
-  void intercept_shouldNotAddHeader_whenMdcTraceIdIsBlank() throws IOException {
-    // Given: MDC contains a blank trace ID
-    MDC.put(MDC_TRACE_ID, "   ");
-    byte[] body = new byte[0];
-
-    // When: Interceptor processes the request
-    ClientHttpResponse actualResponse = interceptor.intercept(request, body, execution);
-
-    // Then: x-cdp-request-id header is NOT set
-    assertThat(headers.get(TRACE_ID_HEADER)).isNull();
-
-    // And: Execution is still called
-    verify(execution).execute(request, body);
-
-    // And: Response is returned
-    assertThat(actualResponse).isSameAs(response);
-  }
-
-  @Test
-  void intercept_shouldNotAddHeader_whenMdcTraceIdIsEmpty() throws IOException {
-    // Given: MDC contains an empty trace ID
-    MDC.put(MDC_TRACE_ID, "");
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"", "   "})
+  void intercept_shouldNotAddHeader_whenMdcTraceIdIsNullEmptyOrBlank(String traceId)
+      throws IOException {
+    if (traceId != null) {
+      MDC.put(TRACE_ID, traceId);
+    }
     byte[] body = new byte[0];
 
     // When: Interceptor processes the request
@@ -140,7 +109,7 @@ class TraceIdPropagationInterceptorTest {
   @Test
   void intercept_shouldCallExecution_withCorrectArguments() throws IOException {
     // Given: MDC contains a trace ID
-    MDC.put(MDC_TRACE_ID, "trace-123");
+    MDC.put(TRACE_ID, "trace-123");
     byte[] body = "request-body".getBytes();
 
     // When: Interceptor processes the request
@@ -159,7 +128,7 @@ class TraceIdPropagationInterceptorTest {
 
     // And: MDC contains a different trace ID
     String newTraceId = "new-trace-id-67890";
-    MDC.put(MDC_TRACE_ID, newTraceId);
+    MDC.put(TRACE_ID, newTraceId);
     byte[] body = new byte[0];
 
     // When: Interceptor processes the request
