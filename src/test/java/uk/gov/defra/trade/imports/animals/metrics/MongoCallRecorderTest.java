@@ -98,8 +98,11 @@ class MongoCallRecorderTest {
         assertOneLine(lines, Level.WARN, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.action", "mongodb/insert")
-        .containsEntry("error.type", "com.mongodb.MongoSocketReadException")
-        .containsEntry("error.message", "closed");
+        .doesNotContainKeys("error.type", "error.message");
+    assertThat(line.getThrowableProxy()).isNotNull();
+    assertThat(line.getThrowableProxy().getClassName())
+        .isEqualTo("com.mongodb.MongoSocketReadException");
+    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("closed");
   }
 
   @Test
@@ -137,8 +140,11 @@ class MongoCallRecorderTest {
             lines, Level.WARN, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.outcome", "failure")
-        .containsEntry("error.type", MongoReplyWriteException.class.getName())
-        .containsEntry("error.message", errorMessage);
+        .doesNotContainKeys("error.type", "error.message");
+    assertThat(line.getThrowableProxy()).isNotNull();
+    assertThat(line.getThrowableProxy().getClassName())
+        .isEqualTo(MongoReplyWriteException.class.getName());
+    assertThat(line.getThrowableProxy().getMessage()).isEqualTo(errorMessage);
   }
 
   @ParameterizedTest

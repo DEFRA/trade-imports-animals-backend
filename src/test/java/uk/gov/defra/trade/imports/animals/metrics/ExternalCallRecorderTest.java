@@ -67,7 +67,7 @@ class ExternalCallRecorderTest {
   }
 
   @Test
-  void recordFailure_shouldLogOneWarnLineWithTheErrorTypeAndMessageButNoStackTrace() {
+  void recordFailure_shouldLogOneWarnLineWithTheThrowableAndNoErrorKeyValues() {
     IllegalStateException cause = new IllegalStateException("The bucket does not exist");
 
     List<ILoggingEvent> lines =
@@ -80,9 +80,11 @@ class ExternalCallRecorderTest {
     assertThat(keyValues(line))
         .containsEntry("event.action", "s3/get-object")
         .containsEntry("event.outcome", "failure")
-        .containsEntry("error.type", "java.lang.IllegalStateException")
-        .containsEntry("error.message", "The bucket does not exist");
-    assertThat(line.getThrowableProxy()).isNull();
+        .doesNotContainKeys("error.type", "error.message");
+    assertThat(line.getThrowableProxy()).isNotNull();
+    assertThat(line.getThrowableProxy().getClassName())
+        .isEqualTo("java.lang.IllegalStateException");
+    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("The bucket does not exist");
   }
 
   @Test
