@@ -16,6 +16,13 @@ public class AnimalIdentifier {
     private String passport;
     private String tattoo;
     private String earTag;
+    private String identificationNumber;
+    private String flockId;
+    private String legRing;
+    private String markClip;
+    private String uniqueCode;
+    private String classification;
+    private String hatchingDate;
     private String horseName;
     private String identificationDetails;
     private String description;

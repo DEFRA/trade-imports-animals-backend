@@ -292,7 +292,7 @@ class GbnAgMapperTest {
             assertThat(line.individualTradeProductInstance())
                 .flatExtracting(TradeProductInstance::identifier)
                 .hasSize(4)
-                .extracting(TradeProductInstance.AnimalIdentifier::urlId)
+                .extracting(TradeProductInstance.Identifier::urlId)
                 .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
         }
     }
@@ -824,6 +824,67 @@ class GbnAgMapperTest {
                 assertThat(contact.emailURIUniversalCommunication()).isEqualTo("owner@example.co.uk");
             });
         });
+    }
+
+    @Test
+    void shouldCarryEveryTypedIdentifierOntoTheAnimalsIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-RAT001",
+            Species.builder().value("1234").text("Struthio camelus")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .earTag("UK01234567890")
+                    .passport("UK0123456700999")
+                    .microchip("826003200654321")
+                    .tattoo("TT-4471")
+                    .identificationNumber("ID-0001")
+                    .flockId("FLOCK-2026-001")
+                    .legRing("GB2026-001234")
+                    .markClip("CLIP-7")
+                    .uniqueCode("UNIQ-9")
+                    .build()))
+                .build());
+
+        TradeProductInstance animal = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(animal.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("EAR_TAG", "UK01234567890"),
+                tuple("PASSPORT", "UK0123456700999"),
+                tuple("MICROCHIP", "826003200654321"),
+                tuple("TATTOO", "TT-4471"),
+                tuple("IDENTIFICATION_NUMBER", "ID-0001"),
+                tuple("FLOCK_ID", "FLOCK-2026-001"),
+                tuple("LEG_RING", "GB2026-001234"),
+                tuple("MARK_CLIP", "CLIP-7"),
+                tuple("UNIQUE_CODE", "UNIQ-9"));
+    }
+
+    @Test
+    void shouldCarryTheClassificationAdditionalDetailsAndHatchingDateOntoTheAnimalsIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-CHK001",
+            Species.builder().value("5678").text("Gallus gallus")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .flockId("FLOCK-2026-001")
+                    .classification("LAYING_PULLETS")
+                    .description("Brown feathered")
+                    .identificationDetails("Hatchery batch 12")
+                    .hatchingDate("2026-03-27")
+                    .build()))
+                .build());
+
+        TradeProductInstance chick = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(chick.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("FLOCK_ID", "FLOCK-2026-001"),
+                tuple("CLASSIFICATION", "LAYING_PULLETS"),
+                tuple("DESCRIPTION", "Brown feathered"),
+                tuple("IDENTIFICATION_DETAILS", "Hatchery batch 12"),
+                tuple("HATCHING_DATE", "2026-03-27"));
+        assertThat(chick.identifier())
+            .extracting(TradeProductInstance.Identifier::urlId)
+            .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
     }
 
     @Test
