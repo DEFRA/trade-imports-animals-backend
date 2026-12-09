@@ -9,6 +9,13 @@ import org.testcontainers.containers.Network;
 import org.testcontainers.containers.output.Slf4jLogConsumer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.AttributeDefinition;
+import software.amazon.awssdk.services.dynamodb.model.BillingMode;
+import software.amazon.awssdk.services.dynamodb.model.CreateTableRequest;
+import software.amazon.awssdk.services.dynamodb.model.KeySchemaElement;
+import software.amazon.awssdk.services.dynamodb.model.KeyType;
+import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.Event;
 import software.amazon.awssdk.services.s3.model.NotificationConfiguration;
@@ -21,7 +28,6 @@ import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 final class CdpUploaderTestSupport {
 
     static final String CDP_UPLOADER_IMAGE = "defradigital/cdp-uploader:latest";
-    static final String REDIS_IMAGE = "redis:7.2.3-alpine3.18";
     static final String FLOCI_IMAGE = "floci/floci:latest";
 
     static final String FLOCI_ALIAS = "floci";
@@ -34,26 +40,14 @@ final class CdpUploaderTestSupport {
     static final String SCAN_RESULTS_QUEUE = "cdp-clamav-results";
     static final String SCAN_RESULTS_CALLBACK_QUEUE = "cdp-uploader-scan-results-callback.fifo";
     static final String DOWNLOAD_REQUESTS_QUEUE = "cdp-uploader-download-requests";
+    static final String SESSION_TABLE = "cdp-uploader-session";
 
     private CdpUploaderTestSupport() {}
 
     /**
-     * Redis Testcontainer with the standard wait-for-readiness log probe. cdp-uploader uses
-     * Redis for upload-session state — without it, /initiate hangs.
-     */
-    static GenericContainer<?> redisContainer(Network network, String alias) {
-        return new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE))
-            .withExposedPorts(6379)
-            .withNetwork(network)
-            .withNetworkAliases(alias)
-            .waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1)
-                .withStartupTimeout(Duration.ofSeconds(30)));
-    }
-
-    /**
      * cdp-uploader Testcontainer in dev mode against Floci with the mock virus scanner, carrying
-     * its port, its Redis host, single-instance caching, the consumer buckets it will accept
-     * uploads for, and a {@code /health} readiness probe.
+     * its port, single-instance caching, the consumer buckets it will accept uploads for, and a
+     * {@code /health} readiness probe.
      *
      * <ul>
      *   <li>{@code NODE_ENV=development} switches cdp-uploader into dev mode, which relaxes
@@ -61,18 +55,18 @@ final class CdpUploaderTestSupport {
      *   <li>{@code MOCK_VIRUS_SCAN_ENABLED} turns the in-process mock scanner on.</li>
      *   <li>The {@code SQS_*_WAIT_TIME_SECONDS} values cut long-poll waits from the 20-second
      *       default so an upload, scan and callback round trip finishes inside a test timeout.</li>
-     *   <li>{@code S3_ENDPOINT}, {@code AWS_REGION} and the static credentials point the
-     *       uploader's AWS SDK clients at Floci, signing for the region it is pinned to.</li>
+     *   <li>{@code S3_ENDPOINT}, {@code DYNAMODB_ENDPOINT}, {@code AWS_REGION} and the static
+     *       credentials point the uploader's AWS SDK clients at Floci, signing for the region it
+     *       is pinned to.</li>
      * </ul>
      */
     static GenericContainer<?> cdpUploaderContainer(
-        Network network, String alias, String redisAlias, String consumerBuckets, String region) {
+        Network network, String alias, String consumerBuckets, String region) {
         return new GenericContainer<>(DockerImageName.parse(CDP_UPLOADER_IMAGE))
             .withExposedPorts(CDP_UPLOADER_PORT)
             .withNetwork(network)
             .withNetworkAliases(alias)
             .withEnv("PORT", String.valueOf(CDP_UPLOADER_PORT))
-            .withEnv("REDIS_HOST", redisAlias)
             .withEnv("USE_SINGLE_INSTANCE_CACHE", "true")
             .withEnv("CONSUMER_BUCKETS", consumerBuckets)
             .withEnv("NODE_ENV", "development")
@@ -82,6 +76,7 @@ final class CdpUploaderTestSupport {
             .withEnv("SQS_DOWNLOAD_REQUESTS_WAIT_TIME_SECONDS", "1")
             .withEnv("SQS_MOCK_CLAMAV_WAIT_TIME_SECONDS", "1")
             .withEnv("S3_ENDPOINT", "http://" + FLOCI_ALIAS + ":4566")
+            .withEnv("DYNAMODB_ENDPOINT", "http://" + FLOCI_ALIAS + ":4566")
             .withEnv("AWS_REGION", region)
             .withEnv("AWS_ACCESS_KEY_ID", "test")
             .withEnv("AWS_SECRET_ACCESS_KEY", "test")
@@ -138,6 +133,22 @@ final class CdpUploaderTestSupport {
                         .build())
                     .build())
                 .build());
+    }
+
+    /** Creates the {@code cdp-uploader-session} table cdp-uploader keeps its upload sessions in. */
+    static void createSessionTable(DynamoDbClient dynamoDbClient) {
+        dynamoDbClient.createTable(CreateTableRequest.builder()
+            .tableName(SESSION_TABLE)
+            .attributeDefinitions(AttributeDefinition.builder()
+                .attributeName("id")
+                .attributeType(ScalarAttributeType.S)
+                .build())
+            .keySchema(KeySchemaElement.builder()
+                .attributeName("id")
+                .keyType(KeyType.HASH)
+                .build())
+            .billingMode(BillingMode.PAY_PER_REQUEST)
+            .build());
     }
 
     private static String flociSqsArn(String region, String queueName) {
