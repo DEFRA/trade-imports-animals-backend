@@ -12,6 +12,8 @@ import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /**
  * Loads X509 certificates from TRUSTSTORE_* environment variables.
@@ -50,8 +52,9 @@ public class CertificateLoader {
             ByteArrayInputStream certStream = new ByteArrayInputStream(certData);
             cert = (X509Certificate) cf.generateCertificate(certStream);
 
-            log.info("Successfully loaded certificate: (Subject: {})",
-                cert.getSubjectX500Principal().getName());
+            LogFields.withTenantMessage(
+                    log.atInfo(), NamedValuesText.of("subject", cert.getSubjectX500Principal().getName()))
+                .log("Successfully loaded certificate");
 
         } catch (CertificateException e) {
             log.error("Failed to parse certificate. Skipping.", e);

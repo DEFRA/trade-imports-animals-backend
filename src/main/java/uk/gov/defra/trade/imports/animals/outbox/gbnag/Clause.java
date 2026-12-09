@@ -1,6 +1,8 @@
 package uk.gov.defra.trade.imports.animals.outbox.gbnag;
 
 import lombok.extern.slf4j.Slf4j;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Slf4j
 public record Clause(String identifier, String content, String urlId) {
@@ -36,8 +38,10 @@ public record Clause(String identifier, String content, String urlId) {
             return new Clause(identifier, null, null);
         }
         if (code == null) {
-            log.warn("Notification {} sends {} value {} unchanged, as its list has no code for it",
-                referenceNumber, identifier, storedKey);
+            LogFields.withTenantMessage(
+                    LogFields.withReference(log.atWarn(), referenceNumber),
+                    NamedValuesText.of("identifier", identifier, "storedValue", storedKey))
+                .log("Value sent unchanged, as its list has no code for it");
             return new Clause(identifier, storedKey, urlId);
         }
         return new Clause(identifier, code, urlId);

@@ -1,6 +1,6 @@
 package uk.gov.defra.trade.imports.animals.interceptor;
 
-import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.MDC_TRACE_ID;
+import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 
 import java.io.IOException;
@@ -12,17 +12,6 @@ import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
 
-/**
- * HTTP client interceptor that propagates the x-cdp-request-id trace header to all outbound HTTP
- * requests.
- *
- * <p>This interceptor retrieves the trace ID from the SLF4J MDC context (set by
- * RequestTracingFilter) and adds it as the x-cdp-request-id header to every outbound HTTP call made
- * via RestClient or RestTemplate.
- *
- * <p>CDP Requirement: All outbound HTTP calls must include the x-cdp-request-id header for
- * distributed tracing across service boundaries.
- */
 @Component
 public class TraceIdPropagationInterceptor implements ClientHttpRequestInterceptor {
 
@@ -35,7 +24,7 @@ public class TraceIdPropagationInterceptor implements ClientHttpRequestIntercept
   @Override
   public ClientHttpResponse intercept(
       HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
-    String traceId = MDC.get(MDC_TRACE_ID);
+    String traceId = MDC.get(TRACE_ID);
     if (traceId != null && !traceId.isBlank()) {
       request.getHeaders().set(traceIdHeaderName, traceId);
     }

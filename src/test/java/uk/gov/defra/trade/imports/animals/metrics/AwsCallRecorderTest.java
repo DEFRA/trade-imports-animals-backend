@@ -105,7 +105,7 @@ class AwsCallRecorderTest {
     assertThat(durationSampleCount(meterRegistry, SNS_PUBLISH)).isZero();
     ILoggingEvent line =
         assertOneLine(
-            lines, Level.WARN, "External call sns/publish failure with no start time recorded");
+            lines, Level.WARN, "External call failure with no start time recorded");
     assertThat(keyValues(line))
         .containsEntry("event.action", "sns/publish")
         .doesNotContainKey("event.duration");

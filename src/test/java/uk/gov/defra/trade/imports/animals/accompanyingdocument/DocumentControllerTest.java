@@ -20,6 +20,7 @@ import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSess
 import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionFixtures.UPLOAD_ID;
 import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionFixtures.registerUploadRequest;
 import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionFixtures.registeredSession;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -537,17 +538,15 @@ class DocumentControllerTest {
     void shouldLogTheCorrelationIdTheCallbackCarries() {
       CdpScanResultPayload payload = payloadWithMetadata(Map.of("correlationId", CORRELATION_ID));
 
-      List<ILoggingEvent> events = loggedBy(DocumentController.class, () -> {
-        try {
-          postScanResult(payload);
-        } catch (Exception e) {
-          throw new IllegalStateException(e);
-        }
-      });
+      List<ILoggingEvent> events =
+          loggedBy(DocumentController.class, () -> postScanResult(payload));
 
-      assertThat(events).extracting(ILoggingEvent::getFormattedMessage).containsExactly(
-          "POST /document-uploads/pending/scan-results correlationId=" + CORRELATION_ID
-              + " uploadStatus=ready");
+      assertThat(events).extracting(ILoggingEvent::getFormattedMessage)
+          .containsExactly("Scan result received");
+      assertThat(keyValues(events.getFirst()))
+          .containsEntry(
+              "tenant.message",
+              "pathSegment pending, correlationId " + CORRELATION_ID + ", uploadStatus ready");
     }
 
     @Test

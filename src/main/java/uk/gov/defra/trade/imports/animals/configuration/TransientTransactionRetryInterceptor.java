@@ -1,16 +1,16 @@
 package uk.gov.defra.trade.imports.animals.configuration;
 
-import com.mongodb.MongoCommandException;
 import com.mongodb.MongoException;
 import lombok.extern.slf4j.Slf4j;
 import org.aopalliance.intercept.MethodInvocation;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.retry.RetryCallback;
 import org.springframework.retry.RetryContext;
 import org.springframework.retry.RetryListener;
 import org.springframework.retry.interceptor.RetryOperationsInterceptor;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /** Retries a transaction MongoDB has labelled {@code TransientTransactionError}. */
 @Slf4j
@@ -58,8 +58,12 @@ public class TransientTransactionRetryInterceptor extends RetryOperationsInterce
             RetryCallback<T, E> callback, Throwable failure) {
 
             if (context.getRetryCount() < maxAttempts && isTransientTransactionFailure(failure)) {
-                log.warn("Retrying transient Mongo transaction: method={} attempt={}/{} cause={}",
-                    callback.getLabel(), context.getRetryCount(), maxAttempts, summarise(failure));
+                LogFields.withTenantMessage(
+                        log.atWarn(), NamedValuesText.of(
+                            "method", callback.getLabel(),
+                            "attempt", context.getRetryCount() + "/" + maxAttempts))
+                    .setCause(failure)
+                    .log("Retrying transient Mongo transaction");
             }
         }
 
@@ -68,18 +72,12 @@ public class TransientTransactionRetryInterceptor extends RetryOperationsInterce
             RetryCallback<T, E> callback, Throwable failure) {
 
             if (failure != null && isTransientTransactionFailure(failure)) {
-                log.error("Transient Mongo transaction still failing after {} attempts: method={}",
-                    context.getRetryCount(), callback.getLabel(), failure);
+                LogFields.withTenantMessage(
+                        log.atError(), NamedValuesText.of(
+                            "attempts", context.getRetryCount(), "method", callback.getLabel()))
+                    .setCause(failure)
+                    .log("Transient Mongo transaction still failing");
             }
-        }
-
-        private static String summarise(Throwable failure) {
-            Throwable cause = NestedExceptionUtils.getMostSpecificCause(failure);
-            if (cause instanceof MongoCommandException command) {
-                return "code=%d codeName=%s errmsg=%s".formatted(command.getErrorCode(),
-                    command.getErrorCodeName(), command.getErrorMessage());
-            }
-            return cause.getClass().getSimpleName() + ": " + cause.getMessage();
         }
     }
 }

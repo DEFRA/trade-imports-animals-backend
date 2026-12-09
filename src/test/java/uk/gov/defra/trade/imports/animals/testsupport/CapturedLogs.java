@@ -16,7 +16,12 @@ public final class CapturedLogs {
 
   private CapturedLogs() {}
 
-  public static List<ILoggingEvent> loggedBy(Class<?> loggerOwner, Runnable action) {
+  @FunctionalInterface
+  public interface ThrowingRunnable {
+    void run() throws Exception;
+  }
+
+  public static List<ILoggingEvent> loggedBy(Class<?> loggerOwner, ThrowingRunnable action) {
     Logger logger = (Logger) LoggerFactory.getLogger(loggerOwner);
     ListAppender<ILoggingEvent> appender =
         new ListAppender<>() {
@@ -30,13 +35,18 @@ public final class CapturedLogs {
     logger.addAppender(appender);
     try {
       action.run();
+    } catch (RuntimeException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
     } finally {
       logger.detachAppender(appender);
     }
     return appender.list;
   }
 
-  public static List<ILoggingEvent> loggedBy(Class<?> loggerOwner, Level level, Runnable action) {
+  public static List<ILoggingEvent> loggedBy(
+      Class<?> loggerOwner, Level level, ThrowingRunnable action) {
     Logger logger = (Logger) LoggerFactory.getLogger(loggerOwner);
     Level configuredLevel = logger.getLevel();
     logger.setLevel(level);
@@ -45,6 +55,27 @@ public final class CapturedLogs {
     } finally {
       logger.setLevel(configuredLevel);
     }
+  }
+
+  public static ILoggingEvent assertLoggedOnce(
+      Class<?> loggerOwner,
+      ThrowingRunnable action,
+      Level level,
+      String formattedMessage,
+      String reference,
+      String tenantMessage) {
+    ILoggingEvent line = assertOneLine(loggedBy(loggerOwner, action), level, formattedMessage);
+    assertThat(keyValues(line))
+        .containsEntry("event.reference", reference)
+        .containsEntry("tenant.message", tenantMessage);
+    return line;
+  }
+
+  public static void assertOnlyRefusalLogged(
+      Class<?> loggerOwner, ThrowingRunnable action, String eventReason) {
+    ILoggingEvent line =
+        assertOneLine(loggedBy(loggerOwner, action), Level.WARN, "Refused privileged request");
+    assertThat(keyValues(line)).containsEntry("event.reason", eventReason).hasSize(1);
   }
 
   public static ILoggingEvent assertOneLine(

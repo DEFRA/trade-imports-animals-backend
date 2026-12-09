@@ -71,14 +71,14 @@ class ExternalCallRecorderIT extends IntegrationBase {
 
     JsonNode insert = consoleLineWithAction("mongodb/insert", console);
 
-    assertThat(insert.path("trace.id").asText()).isEqualTo("trace-from-the-caller");
+    assertThat(insert.path("trace").path("id").asText()).isEqualTo("trace-from-the-caller");
     assertThat(insert.path("event").path("category").asText()).isEqualTo("external-call");
     assertThat(insert.path("event").path("outcome").asText()).isEqualTo("success");
     assertThat(insert.path("event").path("duration").isIntegralNumber()).isTrue();
   }
 
   @Test
-  void find_shouldWriteAFailedCallLineWithNoStackTrace_whenTheCommandFails() {
+  void find_shouldWriteAFailedCallLineWithTheThrowablesErrorFields_whenTheCommandFails() {
     CapturedConsole console = captureSystemOut();
     try (console) {
       assertThatExceptionOfType(DataAccessException.class).isThrownBy(this::runFailingFind);
@@ -90,7 +90,7 @@ class ExternalCallRecorderIT extends IntegrationBase {
     assertThat(failedFind.path("error.type").asText())
         .isEqualTo("com.mongodb.MongoCommandException");
     assertThat(failedFind.path("error.message").asText()).contains("$notAnOperator");
-    assertThat(failedFind.has("error.stack_trace")).isFalse();
+    assertThat(failedFind.has("error.stack_trace")).isTrue();
   }
 
   private void runFailingFind() {

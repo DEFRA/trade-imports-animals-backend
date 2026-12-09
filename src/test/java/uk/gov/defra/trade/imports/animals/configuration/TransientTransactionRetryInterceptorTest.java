@@ -2,12 +2,14 @@ package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
 import static uk.gov.defra.trade.imports.animals.utils.TransientMongoFailure.transientNetworkFailureAtCommit;
 import static uk.gov.defra.trade.imports.animals.utils.TransientMongoFailure.unknownCommitResultAtCommit;
 import static uk.gov.defra.trade.imports.animals.utils.TransientMongoFailure.writeConflictAtCommit;
 
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.util.ArrayList;
@@ -31,7 +33,7 @@ class TransientTransactionRetryInterceptorTest {
         TransactionSynchronizationManager.setActualTransactionActive(false);
     }
 
-    private static List<ILoggingEvent> interceptorLogEventsDuring(Runnable action) {
+    private static List<ILoggingEvent> interceptorLogEventsDuring(ThrowingRunnable action) {
         return loggedBy(TransientTransactionRetryInterceptor.class, action);
     }
 
@@ -67,10 +69,16 @@ class TransientTransactionRetryInterceptorTest {
         List<ILoggingEvent> events = interceptorLogEventsDuring(
             () -> assertThatThrownBy(proxied(work)::run).isInstanceOf(RuntimeException.class));
 
-        assertThat(messagesAt(Level.ERROR, events))
+        assertThat(events)
+            .filteredOn(event -> event.getLevel() == Level.ERROR)
             .singleElement()
-            .satisfies(message -> assertThat(message)
-                .contains("still failing after " + MAX_ATTEMPTS + " attempts"));
+            .satisfies(event -> {
+                assertThat(event.getFormattedMessage())
+                    .isEqualTo("Transient Mongo transaction still failing");
+                assertThat(keyValues(event).get("tenant.message").toString())
+                    .contains("attempts " + MAX_ATTEMPTS);
+                assertThat(event.getThrowableProxy()).isNotNull();
+            });
         assertThat(messagesAt(Level.WARN, events)).hasSize(MAX_ATTEMPTS - 1);
     }
 
@@ -114,7 +122,7 @@ class TransientTransactionRetryInterceptorTest {
     }
 
     @Test
-    void invoke_shouldSummariseTheExceptionItself_whenTheFailureCarriesNoServerResponse() {
+    void invoke_shouldLogTheFailureAsTheCauseAndNameOnlyTheMethodAndAttempt_whenTheFailureCarriesNoServerResponse() {
         CountingWork work = new CountingWork(1, transientNetworkFailureAtCommit());
 
         List<String> results = new ArrayList<>();
@@ -122,11 +130,16 @@ class TransientTransactionRetryInterceptorTest {
         List<ILoggingEvent> events = interceptorLogEventsDuring(() -> results.add(proxied(work).run()));
 
         assertThat(results).containsExactly(RESULT);
-        assertThat(messagesAt(Level.WARN, events))
+        assertThat(events)
+            .filteredOn(event -> event.getLevel() == Level.WARN)
             .singleElement()
-            .satisfies(message -> assertThat(message)
-                .contains("MongoException: Connection reset by peer")
-                .doesNotContain("code="));
+            .satisfies(event -> {
+                assertThat(event.getThrowableProxy().getCause().getMessage()).isEqualTo("Connection reset by peer");
+                assertThat(keyValues(event).get("tenant.message").toString())
+                    .startsWith("method ")
+                    .endsWith("attempt 1/" + MAX_ATTEMPTS)
+                    .doesNotContain("Connection reset by peer");
+            });
     }
 
     private static Work proxied(Work target) {

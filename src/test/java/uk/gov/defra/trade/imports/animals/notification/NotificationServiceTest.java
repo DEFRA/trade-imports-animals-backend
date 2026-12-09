@@ -20,13 +20,14 @@ import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DELETED;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DRAFT;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.SUBMITTED;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.consignors;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.destinations;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.species;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.transporters;
 
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.time.Clock;
@@ -375,10 +376,10 @@ class NotificationServiceTest {
             List<ILoggingEvent> events = loggedBy(NotificationService.class,
                 () -> failureOfSaveWhoseThreeAttemptsCollide(new DuplicateKeyException("last collision")));
 
-            assertThat(messagesOf(events)).containsExactly(
-                "Reference number GBN-AG-26-ABC001 collided on persistence attempt 1/3",
-                "Reference number GBN-AG-26-ABC002 collided on persistence attempt 2/3",
-                "Reference number GBN-AG-26-ABC003 collided on persistence attempt 3/3");
+            assertThat(events.stream().map(NotificationServiceTest::describe).toList()).containsExactly(
+                "Reference number collided on persistence | GBN-AG-26-ABC001 | attempt 1/3",
+                "Reference number collided on persistence | GBN-AG-26-ABC002 | attempt 2/3",
+                "Reference number collided on persistence | GBN-AG-26-ABC003 | attempt 3/3");
         }
 
         @Test
@@ -939,10 +940,11 @@ class NotificationServiceTest {
             when(notificationRepository.findAllReferencesBy(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 50), 0));
 
-            List<String> messages = messagesOf(loggedBy(NotificationService.class, Level.DEBUG,
-                () -> notificationService.findAllReferenceNumbers(0)));
+            List<ILoggingEvent> events = loggedBy(NotificationService.class, Level.DEBUG,
+                () -> notificationService.findAllReferenceNumbers(0));
 
-            assertThat(messages).first().isEqualTo("Fetching notification reference numbers page 0 (size 50)");
+            assertThat(describe(events.getFirst()))
+                .isEqualTo("Fetching notification reference numbers page | - | page 0, pageSize 50");
         }
 
         @Test
@@ -2639,8 +2641,10 @@ class NotificationServiceTest {
             return stored;
         }
 
-        private List<String> messagesLoggedDuring(Runnable action) {
-            return messagesOf(loggedBy(NotificationService.class, action));
+        private List<String> messagesLoggedDuring(ThrowingRunnable action) {
+            return loggedBy(NotificationService.class, action).stream()
+                .map(NotificationServiceTest::describe)
+                .toList();
         }
 
         @Test
@@ -2650,7 +2654,7 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.softDeleteNotification(REFERENCE, "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 is already DELETED, nothing changed");
+            assertThat(messages).containsExactly("Notification is already DELETED, nothing changed | GBN-AG-26-LOG001 | -");
         }
 
         @Test
@@ -2660,7 +2664,7 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.softDeleteNotification(REFERENCE, "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from DRAFT to DELETED");
+            assertThat(messages).containsExactly("Notification status changed | GBN-AG-26-LOG001 | fromStatus DRAFT, toStatus DELETED");
         }
 
         @Test
@@ -2670,7 +2674,7 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from AMEND to SUBMITTED");
+            assertThat(messages).containsExactly("Notification status changed | GBN-AG-26-LOG001 | fromStatus AMEND, toStatus SUBMITTED");
         }
 
         @Test
@@ -2680,7 +2684,7 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.amendNotification(REFERENCE, "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from SUBMITTED to AMEND");
+            assertThat(messages).containsExactly("Notification status changed | GBN-AG-26-LOG001 | fromStatus SUBMITTED, toStatus AMEND");
         }
 
         @Test
@@ -2690,7 +2694,7 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.cancelAmendNotification(REFERENCE, "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from AMEND to SUBMITTED");
+            assertThat(messages).containsExactly("Notification status changed | GBN-AG-26-LOG001 | fromStatus AMEND, toStatus SUBMITTED");
         }
 
         @Test
@@ -2700,7 +2704,7 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(() -> notificationService.replace(REFERENCE,
                 NotificationDto.builder().concurrencyToken(SUBMIT_TOKEN).build(), "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("Updating notification GBN-AG-26-LOG001");
+            assertThat(messages).containsExactly("Updating notification | GBN-AG-26-LOG001 | -");
         }
 
         @Test
@@ -2712,8 +2716,14 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.saveNotification(NotificationDto.builder().build(), "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("NotificationAggregate saved with reference number: GBN-AG-26-LOG001");
+            assertThat(messages).containsExactly("NotificationAggregate saved | GBN-AG-26-LOG001 | -");
         }
+    }
+
+    private static String describe(ILoggingEvent event) {
+        return event.getFormattedMessage()
+            + " | " + keyValues(event).getOrDefault("event.reference", "-")
+            + " | " + keyValues(event).getOrDefault("tenant.message", "-");
     }
 
     private static NotificationViewBuilder notificationView() {

@@ -2,10 +2,12 @@ package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
 
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import io.micrometer.core.annotation.Counted;
 import io.micrometer.core.annotation.Timed;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -62,29 +64,31 @@ class MetricsConfigTest {
 
     @Test
     void emfMeterRegistry_shouldBeCreatedAndLogItsNamespaceAndStep_whenEmfIsEnabledWithNoEnvironment() {
-        List<String> logged =
-            messagesOf(
-                loggedBy(
-                    MetricsConfig.class,
-                    () ->
-                        contextRunner
-                            .withPropertyValues("aws.emf.enabled=true")
-                            .run(
-                                context ->
-                                    assertThat(context).hasSingleBean(EmfMeterRegistry.class))));
+        List<ILoggingEvent> logged =
+            loggedBy(
+                MetricsConfig.class,
+                () ->
+                    contextRunner
+                        .withPropertyValues("aws.emf.enabled=true")
+                        .run(
+                            context -> assertThat(context).hasSingleBean(EmfMeterRegistry.class)));
 
+        assertThat(messagesOf(logged)).contains("Publishing metrics to CloudWatch");
         assertThat(logged)
-            .contains(
-                "Publishing metrics to CloudWatch namespace trade-imports-animals-backend every PT1M");
-        assertThat(logged).noneMatch(line -> line.contains("EMF environment"));
+            .anySatisfy(
+                line ->
+                    assertThat(keyValues(line))
+                        .containsEntry(
+                            "tenant.message",
+                            "namespace trade-imports-animals-backend, step PT1M"));
+        assertThat(messagesOf(logged)).doesNotContain("Writing metrics to the EMF environment");
     }
 
     @Test
     void emfMeterRegistry_shouldOverrideTheEmfEnvironmentAndSaySo_whenAnEnvironmentIsNamed() {
         Environments restoreTo = EnvironmentConfigurationProvider.getConfig().getEnvironmentOverride();
         try {
-            List<String> logged =
-                messagesOf(
+            List<ILoggingEvent> logged =
                     loggedBy(
                         MetricsConfig.class,
                         () ->
@@ -94,9 +98,13 @@ class MetricsConfigTest {
                                 .run(
                                     context ->
                                         assertThat(context)
-                                            .hasSingleBean(EmfMeterRegistry.class))));
+                                            .hasSingleBean(EmfMeterRegistry.class)));
 
-            assertThat(logged).contains("Writing metrics to the Local EMF environment");
+            assertThat(messagesOf(logged)).contains("Writing metrics to the EMF environment");
+            assertThat(logged)
+                .anySatisfy(
+                    line ->
+                        assertThat(keyValues(line)).containsEntry("tenant.message", "environment Local"));
             assertThat(EnvironmentConfigurationProvider.getConfig().getEnvironmentOverride())
                 .isEqualTo(Environments.Local);
         } finally {
@@ -139,7 +147,7 @@ class MetricsConfigTest {
         contextRunner.run(
             context ->
                 assertOneLine(
-                    loggedBy(MetricsConfig.class, () -> runOffLog(context)), Level.INFO, OFF_LINE));
+                    loggedByRunningApplicationRunner(context), Level.INFO, OFF_LINE));
     }
 
     @Test
@@ -150,7 +158,7 @@ class MetricsConfigTest {
                 context -> {
                     assertThat(context).doesNotHaveBean(EmfMeterRegistry.class);
                     assertOneLine(
-                        loggedBy(MetricsConfig.class, () -> runOffLog(context)),
+                        loggedByRunningApplicationRunner(context),
                         Level.INFO,
                         OFF_LINE);
                 });
@@ -161,16 +169,17 @@ class MetricsConfigTest {
         contextRunner
             .withPropertyValues("aws.emf.enabled=true")
             .run(
-                context ->
-                    assertThat(loggedBy(MetricsConfig.class, () -> runOffLog(context))).isEmpty());
+                context -> assertThat(loggedByRunningApplicationRunner(context)).isEmpty());
     }
 
-    private static void runOffLog(ConfigurableApplicationContext context) {
-        try {
-            context.getBean(ApplicationRunner.class).run(new DefaultApplicationArguments());
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+    private static List<ILoggingEvent> loggedByRunningApplicationRunner(
+            ConfigurableApplicationContext context) {
+        return loggedBy(
+            MetricsConfig.class,
+            () ->
+                context
+                    .getBean(ApplicationRunner.class)
+                    .run(new DefaultApplicationArguments()));
     }
 
     private static Instrumented proxiedWith(Object aspect) {

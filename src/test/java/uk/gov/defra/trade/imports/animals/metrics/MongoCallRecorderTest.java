@@ -95,11 +95,14 @@ class MongoCallRecorderTest {
     assertThat(totalDurationMillis(meterRegistry, mongodb("insert"))).isEqualTo(3);
     assertThat(failureTotal(meterRegistry, mongodb("insert"))).isEqualTo(1);
     ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "External call mongodb/insert failure in 3 ms");
+        assertOneLine(lines, Level.WARN, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.action", "mongodb/insert")
-        .containsEntry("error.type", "com.mongodb.MongoSocketReadException")
-        .containsEntry("error.message", "closed");
+        .doesNotContainKeys("error.type", "error.message");
+    assertThat(line.getThrowableProxy()).isNotNull();
+    assertThat(line.getThrowableProxy().getClassName())
+        .isEqualTo("com.mongodb.MongoSocketReadException");
+    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("closed");
   }
 
   @Test
@@ -134,11 +137,14 @@ class MongoCallRecorderTest {
     assertThat(failureTotal(meterRegistry, mongodb(commandName))).isEqualTo(1);
     ILoggingEvent line =
         assertOneLine(
-            lines, Level.WARN, "External call mongodb/" + commandName + " failure in 4 ms");
+            lines, Level.WARN, "External call completed");
     assertThat(keyValues(line))
         .containsEntry("event.outcome", "failure")
-        .containsEntry("error.type", MongoReplyWriteException.class.getName())
-        .containsEntry("error.message", errorMessage);
+        .doesNotContainKeys("error.type", "error.message");
+    assertThat(line.getThrowableProxy()).isNotNull();
+    assertThat(line.getThrowableProxy().getClassName())
+        .isEqualTo(MongoReplyWriteException.class.getName());
+    assertThat(line.getThrowableProxy().getMessage()).isEqualTo(errorMessage);
   }
 
   @ParameterizedTest

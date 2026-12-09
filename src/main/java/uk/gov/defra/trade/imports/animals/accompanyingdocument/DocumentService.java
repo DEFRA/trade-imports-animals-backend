@@ -14,6 +14,8 @@ import uk.gov.defra.trade.imports.animals.accompanyingdocument.file.UploadedFile
 import uk.gov.defra.trade.imports.animals.cdp.uploader.CdpScanResultFile;
 import uk.gov.defra.trade.imports.animals.cdp.uploader.CdpScanResultPayload;
 import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.notification.NotificationExpiry;
@@ -22,6 +24,9 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 @Service
 @Slf4j
 public class DocumentService {
+
+  private static final String UPLOAD_ID = "uploadId";
+  private static final String CORRELATION_ID = "correlationId";
 
   private final AccompanyingDocumentRepository accompanyingDocumentRepository;
   private final UploadSessionRepository uploadSessionRepository;
@@ -72,9 +77,10 @@ public class DocumentService {
     document.setClaimed(true);
 
     AccompanyingDocument claimed = accompanyingDocumentRepository.save(document);
-    log.info("Claimed uploadId {} correlationId {} for notification {}", uploadId,
-        session.getCorrelationId(),
-        session.getNotificationReferenceNumber());
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), session.getNotificationReferenceNumber()),
+            NamedValuesText.of(UPLOAD_ID, uploadId, CORRELATION_ID, session.getCorrelationId()))
+        .log("Claimed upload");
     return claimed;
   }
 
@@ -92,13 +98,14 @@ public class DocumentService {
     document.setScanStatus(resolveScanStatus(payload));
 
     accompanyingDocumentRepository.save(document);
-    log.info(
-        "Scan result for uploadId {} correlationId {} notification {}: scanStatus {}, document {}",
-        document.getUploadId(),
-        document.getCorrelationId(),
-        document.getNotificationReferenceNumber(),
-        document.getScanStatus(),
-        documentExisted ? "already existed" : "created by this callback");
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), document.getNotificationReferenceNumber()),
+            NamedValuesText.of(
+                UPLOAD_ID, document.getUploadId(),
+                CORRELATION_ID, document.getCorrelationId(),
+                "scanStatus", document.getScanStatus(),
+                "document", documentExisted ? "already existed" : "created by this callback"))
+        .log("Scan result recorded");
   }
 
   @Timed("service.deleteByUploadId.time")
@@ -106,8 +113,10 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     accompanyingDocumentRepository.delete(document);
     uploadSessionRepository.findByUploadId(uploadId).ifPresent(uploadSessionRepository::delete);
-    log.info("Deleted AccompanyingDocument and its session, uploadId {} correlationId {}",
-        uploadId, document.getCorrelationId());
+    LogFields.withTenantMessage(
+            LogFields.withReference(log.atInfo(), document.getNotificationReferenceNumber()),
+            NamedValuesText.of(UPLOAD_ID, uploadId, CORRELATION_ID, document.getCorrelationId()))
+        .log("Deleted AccompanyingDocument and its session");
   }
 
   @Timed("service.findByNotificationReferenceNumber.time")
@@ -129,8 +138,9 @@ public class DocumentService {
   public void deleteForNotificationReferenceNumbers(List<String> notificationReferenceNumbers) {
     Objects.requireNonNull(
         notificationReferenceNumbers, "notificationReferenceNumbers must not be null");
-    log.info("Deleting accompanying documents and upload sessions for {} notification(s)",
-        notificationReferenceNumbers.size());
+    LogFields.withTenantMessage(
+            log.atInfo(), NamedValuesText.of("notificationCount", notificationReferenceNumbers.size()))
+        .log("Deleting accompanying documents and upload sessions for notifications");
     accompanyingDocumentRepository
         .deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);
     uploadSessionRepository.deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);
@@ -194,8 +204,8 @@ public class DocumentService {
     Optional<NotificationExpiry> expiry =
         notificationRepository.findExpiryByReferenceNumber(notificationReferenceNumber);
     if (expiry.isEmpty()) {
-      log.warn("Notification {} not found, so its new document has no expireAt",
-          notificationReferenceNumber);
+      LogFields.withReference(log.atWarn(), notificationReferenceNumber)
+          .log("Notification not found, so its new document has no expireAt");
       return null;
     }
     return expiry.orElseThrow().getExpireAt();
@@ -204,18 +214,18 @@ public class DocumentService {
   private UploadSession saveSession(UploadSession session) {
     try {
       UploadSession saved = uploadSessionRepository.save(session);
-      log.info(
-          "Registered uploadId {} correlationId {} for notification {}",
-          session.getUploadId(),
-          session.getCorrelationId(),
-          session.getNotificationReferenceNumber());
+      LogFields.withTenantMessage(
+              LogFields.withReference(log.atInfo(), session.getNotificationReferenceNumber()),
+              NamedValuesText.of(
+                  UPLOAD_ID, session.getUploadId(), CORRELATION_ID, session.getCorrelationId()))
+          .log("Registered upload session");
       return saved;
     } catch (DuplicateKeyException _) {
-      log.warn(
-          "Duplicate uploadId {} or correlationId {} for notification {}",
-          session.getUploadId(),
-          session.getCorrelationId(),
-          session.getNotificationReferenceNumber());
+      LogFields.withTenantMessage(
+              LogFields.withReference(log.atWarn(), session.getNotificationReferenceNumber()),
+              NamedValuesText.of(
+                  UPLOAD_ID, session.getUploadId(), CORRELATION_ID, session.getCorrelationId()))
+          .log("Duplicate uploadId or correlationId");
       throw new ConflictException(
           "An upload session already exists for uploadId " + session.getUploadId()
               + " or correlationId " + session.getCorrelationId());

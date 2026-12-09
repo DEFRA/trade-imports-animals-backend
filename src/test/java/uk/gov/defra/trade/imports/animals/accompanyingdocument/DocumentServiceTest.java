@@ -8,11 +8,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
 
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -124,7 +127,7 @@ class DocumentServiceTest {
     return captor.getValue();
   }
 
-  private static List<String> warningsLoggedDuring(Runnable action) {
+  private static List<String> warningsLoggedDuring(ThrowingRunnable action) {
     return messagesAt(Level.WARN, loggedBy(DocumentService.class, action));
   }
 
@@ -277,10 +280,13 @@ class DocumentServiceTest {
       ClaimUploadRequest request = claimRequest();
       List<AccompanyingDocument> claimed = new ArrayList<>();
 
-      List<String> warnings = warningsLoggedDuring(
+      List<ILoggingEvent> events = loggedBy(DocumentService.class,
           () -> claimed.add(documentService.claimUpload(UPLOAD_ID, request)));
 
-      assertThat(warnings).singleElement().asString().contains(NOTIFICATION_REFERENCE_NUMBER);
+      assertThat(messagesAt(Level.WARN, events))
+          .containsExactly("Notification not found, so its new document has no expireAt");
+      assertThat(keyValues(events.getFirst()))
+          .containsEntry("event.reference", NOTIFICATION_REFERENCE_NUMBER);
       assertThat(claimed).singleElement()
           .satisfies(document -> assertThat(document.getExpireAt()).isNull());
     }
@@ -532,7 +538,7 @@ class DocumentServiceTest {
           () -> documentService.deleteForNotificationReferenceNumbers(notificationReferenceNumbers)));
 
       assertThat(messages).containsExactly(
-          "Deleting accompanying documents and upload sessions for 2 notification(s)");
+          "Deleting accompanying documents and upload sessions for notifications");
     }
 
     @Test

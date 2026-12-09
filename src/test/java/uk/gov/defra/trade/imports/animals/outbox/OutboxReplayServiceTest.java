@@ -10,7 +10,12 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +60,14 @@ class OutboxReplayServiceTest {
             new OutboxConfig.Sns(TOPIC_ARN));
         outboxReplayService = new OutboxReplayService(
             outboxService, outboxPublishService, auditRepository, config);
+    }
+
+    private static OutboxEvent eventOf(String eventId, long version) {
+        return OutboxEvent.builder()
+            .aggregateId(OutboxAggregateIds.aggregateIdOf(REF))
+            .eventId(eventId)
+            .aggregateVersion(version)
+            .build();
     }
 
     @Nested
@@ -111,11 +124,11 @@ class OutboxReplayServiceTest {
         void replay_shouldStopPublishingAndStillWriteAuditRecord_whenFirstEventIsNotSerializable()
             throws JsonProcessingException {
             // Given — two events; the first throws JsonProcessingException
-            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
-            OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
+            OutboxEvent v1 = eventOf("evt-1", 1L);
+            OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
             doThrow(new JsonProcessingException("bad payload") {})
-                .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+                .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
 
             // When
             int result = outboxReplayService.replay(REF, AUDIT_CTX);
@@ -138,12 +151,12 @@ class OutboxReplayServiceTest {
         void replay_shouldStopPublishingAndWriteFailureAuditRecord_whenLaterEventIsNotSerializable()
             throws JsonProcessingException {
             // Given — two events; the second throws JsonProcessingException
-            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
-            OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
+            OutboxEvent v1 = eventOf("evt-1", 1L);
+            OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
             // lenient: strict stubbing would complain that v1 is called without a matching stub
             lenient().doThrow(new JsonProcessingException("bad payload") {})
-                .when(outboxPublishService).publishToSns(eq(v2), eq(TOPIC_ARN));
+                .when(outboxPublishService).publishToSns(v2, TOPIC_ARN);
 
             // When
             outboxReplayService.replay(REF, AUDIT_CTX);
@@ -160,11 +173,50 @@ class OutboxReplayServiceTest {
         }
 
         @Test
+        void replay_shouldLogTheReplayWithTheUserTheReferenceAndTheEventCount() {
+            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
+            OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
+            when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
+
+            List<ILoggingEvent> lines =
+                loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
+
+            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Outbox events replayed");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", REF)
+                .containsEntry("user.id", "user-abc")
+                .containsEntry("tenant.message", "eventCount 2");
+        }
+
+        @Test
+        void replay_shouldLogTheNotSerialisableEventWithTheCauseAndTheBareReference()
+            throws JsonProcessingException {
+            OutboxEvent v1 = eventOf("evt-1", 1L);
+            when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
+            doThrow(new JsonProcessingException("bad payload") {})
+                .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
+
+            List<ILoggingEvent> lines =
+                loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
+
+            ILoggingEvent line = lines.stream()
+                .filter(event -> event.getLevel() == Level.ERROR)
+                .findFirst()
+                .orElseThrow();
+            assertThat(line.getFormattedMessage())
+                .isEqualTo("Outbox event payload is not serializable; manual investigation required");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", REF)
+                .containsEntry("tenant.message", "eventId evt-1, version 1");
+            assertThat(line.getThrowableProxy().getMessage()).contains("bad payload");
+        }
+
+        @Test
         void replay_shouldPropagateException_whenSnsPublishFails() throws JsonProcessingException {
             OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
             doThrow(SnsException.builder().message("SNS unavailable").build())
-                .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+                .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
 
             assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
                 .isInstanceOf(SnsException.class);

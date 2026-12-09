@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOnlyRefusalLogged;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,5 +61,15 @@ class AdminSecretFilterUnconfiguredTest {
             .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void deleteAll_shouldLogTheRefusalUnderAFixedMessageWithItsReasonInEventReason() {
+        assertOnlyRefusalLogged(AdminSecretFilter.class, () ->
+            mockMvc.perform(delete("/notifications/all")
+                    .header(traceIdHeader, "trace-abc")
+                    .header(HEADER_USER_ID, "user-123"))
+                .andExpect(status().isUnauthorized()),
+            "admin-secret-not-configured");
     }
 }

@@ -1,5 +1,6 @@
 package uk.gov.defra.trade.imports.animals.notification;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -15,7 +16,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collections;
 import java.util.List;
@@ -187,6 +193,24 @@ class AdminNotificationControllerTest {
         }
 
         @Test
+        void replay_shouldLogTheReferenceAndTheUserWhoAskedUnderAFixedMessage() {
+            when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class))).thenReturn(2);
+
+            List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
+                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
+                        .header(traceIdHeader, "trace-abc")
+                        .header(HEADER_USER_ID, "user-123"))
+                    .andExpect(status().isOk()));
+
+            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Outbox replay requested");
+            assertThat(keyValues(line))
+                .containsOnlyKeys("event.reference", "user.id")
+                .containsEntry("event.reference", REF_1)
+                .containsEntry("user.id", "user-123");
+        }
+
+        @Test
         void replay_shouldReturn404_whenNoEventsFound() throws Exception {
             when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class)))
                 .thenThrow(new NotFoundException("No outbox events found for: " + REF_1));
@@ -236,6 +260,26 @@ class AdminNotificationControllerTest {
                 .andExpect(status().isNoContent());
 
             verify(notificationService).deleteByReferenceNumbers(referenceNumbers, new AuditContext("trace-abc", "user-123"));
+        }
+
+        @Test
+        void delete_shouldLogTheReferenceNumbersAndTheUserWhoAskedUnderAFixedMessage() {
+            List<String> referenceNumbers = List.of(REF_1, REF_2);
+
+            List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
+                mockMvc.perform(delete("/notifications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
+                        .header(traceIdHeader, "trace-abc")
+                        .header(HEADER_USER_ID, "user-123")
+                        .content(objectMapper.writeValueAsString(referenceNumbers)))
+                    .andExpect(status().isNoContent()));
+
+            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Delete of notifications requested");
+            assertThat(keyValues(line))
+                .containsOnlyKeys("tenant.message", "user.id")
+                .containsEntry("tenant.message", "referenceNumbers " + REF_1 + "," + REF_2)
+                .containsEntry("user.id", "user-123");
         }
 
         @Test
@@ -357,14 +401,35 @@ class AdminNotificationControllerTest {
         }
 
         @Test
-        void deleteAll_shouldReturn401_whenAdminSecretDoesNotMatch() throws Exception {
-            mockMvc.perform(delete("/notifications/all")
-                    .header(AdminSecretFilter.HEADER_NAME, "not-the-secret")
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
-                .andExpect(status().isUnauthorized());
+        void deleteAll_shouldReturn401_whenAdminSecretDoesNotMatch() {
+            List<ILoggingEvent> lines = loggedBy(AdminSecretFilter.class, () ->
+                mockMvc.perform(delete("/notifications/all")
+                        .header(AdminSecretFilter.HEADER_NAME, "not-the-secret")
+                        .header(traceIdHeader, "trace-abc")
+                        .header(HEADER_USER_ID, "user-123"))
+                    .andExpect(status().isUnauthorized()));
 
+            ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused privileged request");
+            assertThat(keyValues(line))
+                .containsEntry("event.reason", "admin-secret-mismatch")
+                .hasSize(1);
             verifyNoInteractions(notificationService);
+        }
+
+        @Test
+        void deleteAll_shouldLogTheUserWhoAskedUnderAFixedMessage() {
+            when(notificationService.deleteAll(any(AuditContext.class))).thenReturn(1);
+
+            List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
+                mockMvc.perform(delete("/notifications/all")
+                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
+                        .header(traceIdHeader, "trace-abc")
+                        .header(HEADER_USER_ID, "user-123"))
+                    .andExpect(status().isOk()));
+
+            ILoggingEvent line =
+                assertOneLine(lines, Level.INFO, "Delete of all notifications requested");
+            assertThat(keyValues(line)).containsOnlyKeys("user.id").containsEntry("user.id", "user-123");
         }
 
         @Test
