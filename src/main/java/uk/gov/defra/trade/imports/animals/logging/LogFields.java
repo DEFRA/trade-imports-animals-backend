@@ -19,8 +19,6 @@ public final class LogFields {
   public static final String EVENT_OUTCOME = "event.outcome";
   public static final String EVENT_DURATION = "event.duration";
   public static final String HTTP_RESPONSE_STATUS_CODE = "http.response.status_code";
-  public static final String UPLOAD_ID = "uploadId";
-  public static final String CORRELATION_ID = "correlationId";
 
   private LogFields() {}
 

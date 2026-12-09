@@ -49,6 +49,7 @@ import uk.gov.defra.trade.imports.animals.s3.S3DocumentService;
 public class DocumentController {
 
   private static final String UPLOAD_SESSION_IDENTIFIER_PATTERN = "^[A-Za-z0-9._-]{1,100}$";
+  private static final String UPLOAD_ID = "uploadId";
 
   private final DocumentService documentService;
   private final NotificationService notificationService;
@@ -96,7 +97,7 @@ public class DocumentController {
 
     LogFields.withTenantMessage(
             LogFields.withReference(log.atInfo(), referenceNumber),
-            NamedValuesText.of(LogFields.UPLOAD_ID, request.uploadId()))
+            NamedValuesText.of(UPLOAD_ID, request.uploadId()))
         .log("Document upload registration requested");
 
     notificationService.requireTraderAccess(referenceNumber, organisationId);
@@ -168,7 +169,7 @@ public class DocumentController {
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId,
       @Valid @RequestBody ClaimUploadRequest request) {
 
-    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(UPLOAD_ID, uploadId))
         .log("Document upload claim requested");
 
     notificationService.requireTraderAccess(
@@ -231,7 +232,7 @@ public class DocumentController {
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
 
-    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(UPLOAD_ID, uploadId))
         .log("Document upload requested");
     notificationService.requireTraderAccess(
         documentService.notificationReferenceNumberForUploadId(uploadId), organisationId);
@@ -259,7 +260,7 @@ public class DocumentController {
       @PathVariable String uploadId,
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
-    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(UPLOAD_ID, uploadId))
         .log("Document upload deletion requested");
     notificationService.requireTraderAccess(
         documentService.notificationReferenceNumberForUploadId(uploadId), organisationId);
@@ -316,7 +317,7 @@ public class DocumentController {
       @Parameter(hidden = true)
       @RequestHeader(TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
 
-    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId))
+    LogFields.withTenantMessage(log.atInfo(), NamedValuesText.of(UPLOAD_ID, uploadId))
         .log("Document file requested");
     notificationService.requireTraderAccess(
         documentService.notificationReferenceNumberForUploadId(uploadId), organisationId);
@@ -358,7 +359,7 @@ public class DocumentController {
       return MediaType.parseMediaType(declared);
     } catch (InvalidMediaTypeException _) {
       LogFields.withTenantMessage(
-              log.atWarn(), NamedValuesText.of(LogFields.UPLOAD_ID, uploadId, "contentType", declared))
+              log.atWarn(), NamedValuesText.of(UPLOAD_ID, uploadId, "contentType", declared))
           .log("Invalid content-type, falling back to application/octet-stream");
       return MediaType.APPLICATION_OCTET_STREAM;
     }
