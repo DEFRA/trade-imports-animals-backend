@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import lombok.extern.slf4j.Slf4j;
+import uk.gov.defra.trade.imports.animals.logging.ExceptionWithoutInput;
 import uk.gov.defra.trade.imports.animals.logging.LogFields;
 import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
@@ -70,11 +71,11 @@ public class GlobalExceptionHandler {
 
     /**
      * Handle an unparseable request body (400 Bad Request) — malformed JSON, or a value that does
-     * not fit the field's type. The parser message is logged, never returned.
+     * not fit the field's type. The parser message is neither logged nor returned.
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ProblemDetail> handleUnreadableRequestBody(HttpMessageNotReadableException ex) {
-        log.warn("Unreadable request body", ex);
+        log.warn("Unreadable request body", ExceptionWithoutInput.standingInFor(ex));
 
         return problemResponse(
             HttpStatus.BAD_REQUEST,

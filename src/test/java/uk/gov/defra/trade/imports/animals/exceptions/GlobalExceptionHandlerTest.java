@@ -39,6 +39,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import uk.gov.defra.trade.imports.animals.logging.ExceptionWithoutInput;
 
 class GlobalExceptionHandlerTest {
 
@@ -193,6 +194,32 @@ class GlobalExceptionHandlerTest {
         // The parser message quotes the submitted value and names internal types - none of it
         // may reach the caller.
         assertThat(problemDetail.getDetail()).doesNotContain(parserMessageMarkers);
+    }
+
+    @Test
+    void handleUnreadableRequestBody_shouldLogTheStandInWithoutTheParserMessage() {
+        HttpMessageNotReadableException exception = unreadableRequestBodyException();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        HANDLER_LOGGER.addAppender(appender);
+        HANDLER_LOGGER.setLevel(Level.WARN);
+        try {
+            exceptionHandler.handleUnreadableRequestBody(exception);
+
+            assertThat(appender.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getFormattedMessage()).isEqualTo("Unreadable request body");
+                assertThat(event.getThrowableProxy().getClassName())
+                    .isEqualTo(ExceptionWithoutInput.class.getName());
+                assertThat(event.getThrowableProxy().getMessage())
+                    .isEqualTo("Exception whose message can quote its input: "
+                        + HttpMessageNotReadableException.class.getName());
+                assertThat(event.getThrowableProxy().getCause()).isNull();
+                assertThat(event.getThrowableProxy().getMessage()).doesNotContain("1999-07-04T00:00:00Z");
+            });
+        } finally {
+            HANDLER_LOGGER.detachAppender(appender);
+        }
     }
 
     @Test
