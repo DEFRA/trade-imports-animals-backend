@@ -75,13 +75,22 @@ class EcsLoggingIT extends IntegrationBase {
 
     @Test
     void healthEndpoint_shouldBeFilteredFromLogs() throws Exception {
-        CapturedConsole console = captureSystemOut();
-        try (console) {
-            mockMvc.perform(get("/health"))
-                    .andExpect(status().isOk());
-        }
+        CapturedConsole console =
+                consoleWhileLoggerAtDebug(
+                        RequestTracingFilter.class.getName(),
+                        () -> {
+                            mockMvc.perform(get("/health"))
+                                    .andExpect(status().isOk());
+                            mockMvc.perform(get("/actuator/info"))
+                                    .andExpect(status().isNotFound());
+                        });
 
-        assertThat(console.text()).doesNotContain("/health");
+        assertThat(console.jsonLines())
+                .extracting(line -> line.path("url").path("path").asText())
+                .contains("/actuator/info");
+        assertThat(console.jsonLines())
+                .filteredOn(line -> line.path("url").path("path").asText().equals("/health"))
+                .isEmpty();
     }
 
     @Test
