@@ -30,6 +30,12 @@ public record TradeProductInstance(
     private static final String DESCRIPTION = "DESCRIPTION";
     private static final String IDENTIFICATION_DETAILS = "IDENTIFICATION_DETAILS";
     private static final String HATCHING_DATE = "HATCHING_DATE";
+    private static final String COLLECTION_DATE = "COLLECTION_DATE";
+    private static final String PRODUCTION_DATE = "PRODUCTION_DATE";
+    private static final String BIRD_BREED = "BIRD_BREED";
+    private static final String EGG_MARK = "EGG_MARK";
+    private static final String IDENTIFICATION_MARK = "IDENTIFICATION_MARK";
+    private static final String BATCH_NUMBER = "BATCH_NUMBER";
 
     public record Identifier(String typeCode, String content, String urlId) {}
 
@@ -68,8 +74,14 @@ public record TradeProductInstance(
         addIfPresent(identifiers, MARK_CLIP, animal.getMarkClip());
         addIfPresent(identifiers, UNIQUE_CODE, animal.getUniqueCode());
         addIfPresent(identifiers, CLASSIFICATION, animal.getClassification());
+        addIfPresent(identifiers, BIRD_BREED, animal.getBirdBreed());
+        addIfPresent(identifiers, EGG_MARK, animal.getEggMark());
+        addIfPresent(identifiers, IDENTIFICATION_MARK, animal.getIdentificationMark());
+        addIfPresent(identifiers, BATCH_NUMBER, animal.getBatchNumber());
         addIfPresent(identifiers, DESCRIPTION, animal.getDescription());
         addIfPresent(identifiers, IDENTIFICATION_DETAILS, animal.getIdentificationDetails());
+        addIfPresent(identifiers, COLLECTION_DATE, animal.getCollectionDate());
+        addIfPresent(identifiers, PRODUCTION_DATE, animal.getProductionDate());
         addIfPresent(identifiers, HATCHING_DATE, animal.getHatchingDate());
         return identifiers.isEmpty() ? null : identifiers;
     }

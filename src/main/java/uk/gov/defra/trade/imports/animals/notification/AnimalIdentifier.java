@@ -23,7 +23,13 @@ public class AnimalIdentifier {
     private String uniqueCode;
     private String classification;
     private String hatchingDate;
+    private String collectionDate;
+    private String productionDate;
     private String horseName;
+    private String birdBreed;
+    private String eggMark;
+    private String identificationMark;
+    private String batchNumber;
     private String identificationDetails;
     private String description;
     private ConsignmentParty permanentAddress;

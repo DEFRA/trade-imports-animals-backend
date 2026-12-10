@@ -884,6 +884,61 @@ class GbnAgMapperTest {
     }
 
     @Test
+    void shouldCarryAHatchingEggsClassificationMarksBatchAndThreeDatesOntoTheIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-EGG001",
+            Species.builder().value("3456").text("Phasianidae")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .classification("FERTILIZED_EGGS")
+                    .eggMark("EGG-2026-001")
+                    .identificationMark("MARK-2026-001")
+                    .batchNumber("BATCH-2026-001")
+                    .description("Brown shelled")
+                    .collectionDate("2026-03-01")
+                    .productionDate("2026-03-02")
+                    .hatchingDate("2026-03-27")
+                    .build()))
+                .build());
+
+        TradeProductInstance eggs = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(eggs.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("CLASSIFICATION", "FERTILIZED_EGGS"),
+                tuple("EGG_MARK", "EGG-2026-001"),
+                tuple("IDENTIFICATION_MARK", "MARK-2026-001"),
+                tuple("BATCH_NUMBER", "BATCH-2026-001"),
+                tuple("DESCRIPTION", "Brown shelled"),
+                tuple("COLLECTION_DATE", "2026-03-01"),
+                tuple("PRODUCTION_DATE", "2026-03-02"),
+                tuple("HATCHING_DATE", "2026-03-27"));
+        assertThat(eggs.identifier())
+            .extracting(TradeProductInstance.Identifier::urlId)
+            .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
+    }
+
+    @Test
+    void shouldCarryAParrotsBirdBreedOntoTheIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-PAR001",
+            Species.builder().value("7890").text("Psittaciformes")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .microchip("826003200654321")
+                    .legRing("GB2026-001234")
+                    .birdBreed("African grey")
+                    .build()))
+                .build());
+
+        TradeProductInstance parrot = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(parrot.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("MICROCHIP", "826003200654321"),
+                tuple("LEG_RING", "GB2026-001234"),
+                tuple("BIRD_BREED", "African grey"));
+    }
+
+    @Test
     void shouldCarryNoIdentifierListForAnAnimalHoldingNoAnswer() {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-EMP001",
             Species.builder().value("1234").text("Serpentes")
