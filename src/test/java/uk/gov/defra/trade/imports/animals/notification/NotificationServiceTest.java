@@ -20,6 +20,7 @@ import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DELETED;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DRAFT;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.SUBMITTED;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.consignors;
@@ -40,6 +41,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TimeZone;
 import org.bson.Document;
@@ -2717,6 +2719,81 @@ class NotificationServiceTest {
                 () -> notificationService.saveNotification(NotificationDto.builder().build(), "trace", null, ORG_ID));
 
             assertThat(messages).containsExactly("NotificationAggregate saved | GBN-AG-26-LOG001 | -");
+        }
+    }
+
+    @Nested
+    class AccessDeniedLog {
+
+        private static final String REFERENCE = "GBN-AG-26-DENY01";
+
+        private void givenOutsideTheOrganisation(boolean referenceExists) {
+            when(notificationRepository.findByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(referenceExists);
+        }
+
+        private void givenNoFulfilmentsForTheOrganisation(boolean referenceExists) {
+            when(notificationRepository.findFulfilmentFieldsByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(referenceExists);
+        }
+
+        private void assertOnlyAccessDeniedLogged(ThrowingRunnable action) {
+            ILoggingEvent line = assertOneLine(
+                loggedBy(NotificationService.class, action), Level.WARN, "Trader notification access denied");
+            assertThat(keyValues(line)).containsOnly(
+                Map.entry("event.reference", REFERENCE),
+                Map.entry("event.reason", "notification-belongs-to-another-organisation"));
+        }
+
+        @Test
+        void findFulfilmentsView_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
+            givenNoFulfilmentsForTheOrganisation(true);
+
+            assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
+                () -> notificationService.findFulfilmentsView(REFERENCE, ORG_ID))
+                .isInstanceOf(ForbiddenException.class));
+        }
+
+        @Test
+        void findFulfilmentsView_shouldLogNothing_whenReferenceNumberUnknown() {
+            givenNoFulfilmentsForTheOrganisation(false);
+
+            List<ILoggingEvent> lines = loggedBy(NotificationService.class, () -> assertThatThrownBy(
+                () -> notificationService.findFulfilmentsView(REFERENCE, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+
+            assertThat(lines).isEmpty();
+        }
+
+        @Test
+        void requireTraderAccess_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
+            givenOutsideTheOrganisation(true);
+
+            assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
+                () -> notificationService.requireTraderAccess(REFERENCE, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+        }
+
+        @Test
+        void submitNotification_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
+            givenOutsideTheOrganisation(true);
+
+            assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
+                () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+        }
+
+        @Test
+        void requireTraderAccess_shouldLogNothing_whenReferenceNumberUnknown() {
+            givenOutsideTheOrganisation(false);
+
+            List<ILoggingEvent> lines = loggedBy(NotificationService.class, () -> assertThatThrownBy(
+                () -> notificationService.requireTraderAccess(REFERENCE, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+
+            assertThat(lines).isEmpty();
         }
     }
 

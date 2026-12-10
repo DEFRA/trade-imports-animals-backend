@@ -172,6 +172,7 @@ public class NotificationService {
             return NotificationFulfilmentsView.from(scoped.get());
         }
         if (notificationRepository.existsByReferenceNumber(referenceNumber)) {
+            logAccessDenied(referenceNumber);
             throw new ForbiddenException(
                 "Cannot read fulfilments for notification with reference number: "
                     + referenceNumber + " organisationId: " + organisationId);
@@ -517,7 +518,16 @@ public class NotificationService {
         if (scoped.isPresent()) {
             return scoped.get();
         }
+        if (notificationRepository.existsByReferenceNumber(referenceNumber)) {
+            logAccessDenied(referenceNumber);
+        }
         throw new NotFoundException(CANNOT_FIND_NOTIFICATION_WITH_REFERENCE_NUMBER + referenceNumber);
+    }
+
+    private static void logAccessDenied(String referenceNumber) {
+        LogFields.withReference(log.atWarn(), referenceNumber)
+            .addKeyValue(LogFields.EVENT_REASON, "notification-belongs-to-another-organisation")
+            .log("Trader notification access denied");
     }
 
     private NotificationAggregate createNotification(
