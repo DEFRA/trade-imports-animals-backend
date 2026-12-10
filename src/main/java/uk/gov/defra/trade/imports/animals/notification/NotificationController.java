@@ -253,11 +253,7 @@ public class NotificationController {
         String message, String referenceNumber, Actor actor, String tenantMessage) {
         LoggingEventBuilder line =
             LogFields.withTenantMessage(LogFields.withReference(log.atInfo(), referenceNumber), tenantMessage);
-        String userId = userIdOf(actor);
-        if (userId != null) {
-            line = line.addKeyValue(LogFields.USER_ID, userId);
-        }
-        line.log(message);
+        LogFields.withUserId(line, userIdOf(actor)).log(message);
     }
 
     private static String userIdOf(Actor actor) {

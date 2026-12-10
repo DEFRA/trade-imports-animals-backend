@@ -22,6 +22,11 @@ public final class LogFields {
 
   private LogFields() {}
 
+  /** Adds the user id to the line, unless the id is null. */
+  public static LoggingEventBuilder withUserId(LoggingEventBuilder line, String userId) {
+    return userId == null ? line : line.addKeyValue(USER_ID, userId);
+  }
+
   /** Adds the notification reference to the line, unless the reference is null. */
   public static LoggingEventBuilder withReference(LoggingEventBuilder line, String referenceNumber) {
     return referenceNumber == null ? line : line.addKeyValue(EVENT_REFERENCE, referenceNumber);

@@ -34,9 +34,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +53,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
@@ -1294,6 +1299,56 @@ class NotificationControllerTest {
                     .andExpect(status().isOk()));
 
             return assertOneLine(lines, Level.INFO, "Notification soft delete requested");
+        }
+    }
+
+    @Nested
+    class TraderWriteRequestedLines {
+
+        private static final String ACTOR = "{\"id\": \"contact-guid-001\"}";
+        private static final String BODY_WITH_ACTOR =
+            "{\"notification\": {\"referenceNumber\": \"" + REF_1 + "\"}, \"actor\": " + ACTOR + "}";
+
+        @ParameterizedTest
+        @MethodSource("traderWriteRoutesCarryingAnActor")
+        void traderWriteRoute_shouldLogTheActorsIdAsUserId(
+            MockHttpServletRequestBuilder request, String message, Map<String, Object> otherFields) {
+            List<ILoggingEvent> lines = loggedBy(NotificationController.class, () ->
+                mockMvc.perform(request.header(ORGANISATION_ID_HEADER, ORG_ID))
+                    .andExpect(status().isOk()));
+
+            ILoggingEvent line = assertOneLine(lines, Level.INFO, message);
+            assertThat(keyValues(line))
+                .containsEntry("user.id", "contact-guid-001")
+                .containsAllEntriesOf(otherFields)
+                .hasSize(otherFields.size() + 1);
+        }
+
+        static Stream<Arguments> traderWriteRoutesCarryingAnActor() {
+            Map<String, Object> reference = Map.of("event.reference", REF_1);
+            Map<String, Object> referenceAndToken =
+                Map.of("event.reference", REF_1, "tenant.message", "expectedConcurrencyToken 3");
+            return Stream.of(
+                Arguments.of(post("/notifications")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(BODY_WITH_ACTOR), "Notification save requested", reference),
+                Arguments.of(put("/notifications/{referenceNumber}", REF_1)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(BODY_WITH_ACTOR), "Notification replace requested", reference),
+                Arguments.of(post("/notifications/{referenceNumber}/copy", REF_1)
+                    .queryParam("concurrencyToken", "3")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification copy requested", referenceAndToken),
+                Arguments.of(post("/notifications/{referenceNumber}/submit", REF_1)
+                    .queryParam("concurrencyToken", "3")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification submit requested", referenceAndToken),
+                Arguments.of(post("/notifications/{referenceNumber}/amend", REF_1)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification amend requested", reference),
+                Arguments.of(post("/notifications/{referenceNumber}/cancel-amend", REF_1)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification amendment cancel requested", reference));
         }
     }
 
