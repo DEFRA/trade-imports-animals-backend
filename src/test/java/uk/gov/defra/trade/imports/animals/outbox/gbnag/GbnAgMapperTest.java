@@ -857,6 +857,42 @@ class GbnAgMapperTest {
                 tuple("LEG_RING", "GB2026-001234"),
                 tuple("MARK_CLIP", "CLIP-7"),
                 tuple("UNIQUE_CODE", "UNIQ-9"));
+        assertThat(animal.identifier())
+            .extracting(TradeProductInstance.Identifier::urlId)
+            .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
+    }
+
+    @Test
+    void shouldCarryAHorseNameAsTheAnimalsNameRatherThanAnIdentifierEntry() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-HRS001",
+            Species.builder().value("9012").text("Equus cabalus")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .passport("UK0123456700999")
+                    .microchip("826003200654321")
+                    .horseName("Silver")
+                    .build()))
+                .build());
+
+        TradeProductInstance horse = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(horse.name()).isEqualTo("Silver");
+        assertThat(horse.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("PASSPORT", "UK0123456700999"),
+                tuple("MICROCHIP", "826003200654321"));
+    }
+
+    @Test
+    void shouldCarryNoIdentifierListForAnAnimalHoldingNoAnswer() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-EMP001",
+            Species.builder().value("1234").text("Serpentes")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder().build()))
+                .build());
+
+        TradeProductInstance animal = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(animal.identifier()).isNull();
     }
 
     @Test
