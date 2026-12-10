@@ -64,47 +64,47 @@ public final class CapturedLogs {
       String formattedMessage,
       String reference,
       String tenantMessage) {
-    ILoggingEvent line = assertOneLine(loggedBy(loggerOwner, action), level, formattedMessage);
-    assertThat(keyValues(line))
+    ILoggingEvent event = assertOneLine(loggedBy(loggerOwner, action), level, formattedMessage);
+    assertThat(keyValues(event))
         .containsEntry("event.reference", reference)
         .containsEntry("tenant.message", tenantMessage);
-    return line;
+    return event;
   }
 
   public static void assertOnlyRefusalLogged(
       Class<?> loggerOwner, ThrowingRunnable action, String eventReason) {
-    ILoggingEvent line =
+    ILoggingEvent event =
         assertOneLine(loggedBy(loggerOwner, action), Level.WARN, "Refused privileged request");
-    assertThat(keyValues(line)).containsEntry("event.reason", eventReason).hasSize(1);
+    assertThat(keyValues(event)).containsEntry("event.reason", eventReason).hasSize(1);
   }
 
   public static ILoggingEvent assertOneLine(
-      List<ILoggingEvent> lines, Level level, String formattedMessage) {
-    assertThat(lines).hasSize(1);
-    ILoggingEvent line = lines.getFirst();
-    assertThat(line.getLevel()).isEqualTo(level);
-    assertThat(line.getFormattedMessage()).isEqualTo(formattedMessage);
-    return line;
+      List<ILoggingEvent> events, Level level, String formattedMessage) {
+    assertThat(events).hasSize(1);
+    ILoggingEvent event = events.getFirst();
+    assertThat(event.getLevel()).isEqualTo(level);
+    assertThat(event.getFormattedMessage()).isEqualTo(formattedMessage);
+    return event;
   }
 
-  public static List<String> messagesOf(List<ILoggingEvent> lines) {
-    return lines.stream().map(ILoggingEvent::getFormattedMessage).toList();
+  public static List<String> messagesOf(List<ILoggingEvent> events) {
+    return events.stream().map(ILoggingEvent::getFormattedMessage).toList();
   }
 
-  public static List<String> messagesAt(Level level, List<ILoggingEvent> lines) {
-    return messagesOf(lines.stream().filter(line -> line.getLevel() == level).toList());
+  public static List<String> messagesAt(Level level, List<ILoggingEvent> events) {
+    return messagesOf(events.stream().filter(event -> event.getLevel() == level).toList());
   }
 
   public record LoggedLine(String message, String reference, String tenantMessage) {}
 
-  public static List<LoggedLine> loggedLinesOf(List<ILoggingEvent> lines) {
-    return lines.stream().map(CapturedLogs::loggedLine).toList();
+  public static List<LoggedLine> loggedLinesOf(List<ILoggingEvent> events) {
+    return events.stream().map(CapturedLogs::loggedLine).toList();
   }
 
-  private static LoggedLine loggedLine(ILoggingEvent line) {
-    Map<String, Object> keyValues = keyValues(line);
+  private static LoggedLine loggedLine(ILoggingEvent event) {
+    Map<String, Object> keyValues = keyValues(event);
     return new LoggedLine(
-        line.getFormattedMessage(),
+        event.getFormattedMessage(),
         textOf(keyValues.get("event.reference")),
         textOf(keyValues.get("tenant.message")));
   }
