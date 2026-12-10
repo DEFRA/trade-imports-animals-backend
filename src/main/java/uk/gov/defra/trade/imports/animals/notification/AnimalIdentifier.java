@@ -1,36 +1,30 @@
 package uk.gov.defra.trade.imports.animals.notification;
 
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.Singular;
 
-/** One animal-identifier unit on a {@link Species} line. */
+/**
+ * One animal-identifier unit on a {@link Species} line.
+ *
+ * <p>{@code answers} holds every answer the journey asks about the animal that the event sends as a
+ * coded identifier, keyed by its GBN-AG animal-identifier typeCode. The journey decides which
+ * answers a commodity is asked for and which code each is sent under, so a new identifier reaches
+ * the event without a change here. The horse name and the permanent address are not coded
+ * identifiers: they reach the event as the animal's own name and its permanent location.
+ */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class AnimalIdentifier {
 
-    private String microchip;
-    private String passport;
-    private String tattoo;
-    private String earTag;
-    private String identificationNumber;
-    private String flockId;
-    private String legRing;
-    private String markClip;
-    private String uniqueCode;
-    private String classification;
-    private String hatchingDate;
-    private String collectionDate;
-    private String productionDate;
+    @Singular("answer")
+    private Map<String, String> answers;
+
     private String horseName;
-    private String birdBreed;
-    private String eggMark;
-    private String identificationMark;
-    private String batchNumber;
-    private String identificationDetails;
-    private String description;
     private ConsignmentParty permanentAddress;
 }

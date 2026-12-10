@@ -744,9 +744,9 @@ class GbnAgMapperTest {
             Species.builder().value("822332").text("Equus caballus")
                 .animalIdentifiers(List.of(
                     AnimalIdentifier.builder()
-                        .microchip("826003200123456").passport("GBR-826-0012345").horseName("Starlight").build(),
+                        .answer("MICROCHIP", "826003200123456").answer("PASSPORT", "GBR-826-0012345").horseName("Starlight").build(),
                     AnimalIdentifier.builder()
-                        .microchip("826003200654321").passport("GBR-826-0054321").horseName("Moonbeam").build()))
+                        .answer("MICROCHIP", "826003200654321").answer("PASSPORT", "GBR-826-0054321").horseName("Moonbeam").build()))
                 .build());
 
         TradeLineItem line = firstLineOf(notificationAggregate);
@@ -756,25 +756,25 @@ class GbnAgMapperTest {
             starlight -> {
                 assertThat(starlight.name()).isEqualTo("Starlight");
                 assertThat(starlight.identifier()).satisfiesExactly(
-                    passport -> {
-                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
-                        assertThat(passport.content()).isEqualTo("GBR-826-0012345");
-                    },
                     microchip -> {
                         assertThat(microchip.typeCode()).isEqualTo("MICROCHIP");
                         assertThat(microchip.content()).isEqualTo("826003200123456");
+                    },
+                    passport -> {
+                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
+                        assertThat(passport.content()).isEqualTo("GBR-826-0012345");
                     });
             },
             moonbeam -> {
                 assertThat(moonbeam.name()).isEqualTo("Moonbeam");
                 assertThat(moonbeam.identifier()).satisfiesExactly(
-                    passport -> {
-                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
-                        assertThat(passport.content()).isEqualTo("GBR-826-0054321");
-                    },
                     microchip -> {
                         assertThat(microchip.typeCode()).isEqualTo("MICROCHIP");
                         assertThat(microchip.content()).isEqualTo("826003200654321");
+                    },
+                    passport -> {
+                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
+                        assertThat(passport.content()).isEqualTo("GBR-826-0054321");
                     });
             });
     }
@@ -784,8 +784,8 @@ class GbnAgMapperTest {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-DOG001",
             Species.builder().value("923502").text("Canis lupus familiaris")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .microchip("900123456789012")
-                    .tattoo("TT-4471")
+                    .answer("MICROCHIP", "900123456789012")
+                    .answer("TATTOO", "TT-4471")
                     .permanentAddress(ConsignmentParty.builder()
                         .name("Brighton home")
                         .phone("01273 555017")
@@ -831,15 +831,15 @@ class GbnAgMapperTest {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-RAT001",
             Species.builder().value("1234").text("Struthio camelus")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .earTag("UK01234567890")
-                    .passport("UK0123456700999")
-                    .microchip("826003200654321")
-                    .tattoo("TT-4471")
-                    .identificationNumber("ID-0001")
-                    .flockId("FLOCK-2026-001")
-                    .legRing("GB2026-001234")
-                    .markClip("CLIP-7")
-                    .uniqueCode("UNIQ-9")
+                    .answer("EAR_TAG", "UK01234567890")
+                    .answer("PASSPORT", "UK0123456700999")
+                    .answer("MICROCHIP", "826003200654321")
+                    .answer("TATTOO", "TT-4471")
+                    .answer("IDENTIFICATION_NUMBER", "ID-0001")
+                    .answer("FLOCK_ID", "FLOCK-2026-001")
+                    .answer("LEG_RING", "GB2026-001234")
+                    .answer("MARK_CLIP", "CLIP-7")
+                    .answer("UNIQUE_CODE", "UNIQ-9")
                     .build()))
                 .build());
 
@@ -867,8 +867,8 @@ class GbnAgMapperTest {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-HRS001",
             Species.builder().value("9012").text("Equus cabalus")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .passport("UK0123456700999")
-                    .microchip("826003200654321")
+                    .answer("PASSPORT", "UK0123456700999")
+                    .answer("MICROCHIP", "826003200654321")
                     .horseName("Silver")
                     .build()))
                 .build());
@@ -888,14 +888,14 @@ class GbnAgMapperTest {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-EGG001",
             Species.builder().value("3456").text("Phasianidae")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .classification("FERTILIZED_EGGS")
-                    .eggMark("EGG-2026-001")
-                    .identificationMark("MARK-2026-001")
-                    .batchNumber("BATCH-2026-001")
-                    .description("Brown shelled")
-                    .collectionDate("2026-03-01")
-                    .productionDate("2026-03-02")
-                    .hatchingDate("2026-03-27")
+                    .answer("CLASSIFICATION", "FERTILIZED_EGGS")
+                    .answer("EGG_MARK", "EGG-2026-001")
+                    .answer("IDENTIFICATION_MARK", "MARK-2026-001")
+                    .answer("BATCH_NUMBER", "BATCH-2026-001")
+                    .answer("DESCRIPTION", "Brown shelled")
+                    .answer("COLLECTION_DATE", "2026-03-01")
+                    .answer("PRODUCTION_DATE", "2026-03-02")
+                    .answer("HATCHING_DATE", "2026-03-27")
                     .build()))
                 .build());
 
@@ -922,9 +922,9 @@ class GbnAgMapperTest {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-PAR001",
             Species.builder().value("7890").text("Psittaciformes")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .microchip("826003200654321")
-                    .legRing("GB2026-001234")
-                    .birdBreed("African grey")
+                    .answer("MICROCHIP", "826003200654321")
+                    .answer("LEG_RING", "GB2026-001234")
+                    .answer("BIRD_BREED", "African grey")
                     .build()))
                 .build());
 
@@ -936,6 +936,24 @@ class GbnAgMapperTest {
                 tuple("MICROCHIP", "826003200654321"),
                 tuple("LEG_RING", "GB2026-001234"),
                 tuple("BIRD_BREED", "African grey"));
+    }
+
+    @Test
+    void shouldSendAnyAnswerCodeTheJourneyGivesIt_soANewIdentifierNeedsNoChangeHere() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-NEW001",
+            Species.builder().value("1234").text("Serpentes")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .answer("A_CODE_THIS_SERVICE_HAS_NEVER_HEARD_OF", "VALUE-1")
+                    .build()))
+                .build());
+
+        TradeProductInstance animal = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(animal.identifier()).singleElement().satisfies(entry -> {
+            assertThat(entry.typeCode()).isEqualTo("A_CODE_THIS_SERVICE_HAS_NEVER_HEARD_OF");
+            assertThat(entry.content()).isEqualTo("VALUE-1");
+            assertThat(entry.urlId()).isEqualTo("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
+        });
     }
 
     @Test
@@ -955,11 +973,11 @@ class GbnAgMapperTest {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-CHK001",
             Species.builder().value("5678").text("Gallus gallus")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .flockId("FLOCK-2026-001")
-                    .classification("LAYING_PULLETS")
-                    .description("Brown feathered")
-                    .identificationDetails("Hatchery batch 12")
-                    .hatchingDate("2026-03-27")
+                    .answer("FLOCK_ID", "FLOCK-2026-001")
+                    .answer("CLASSIFICATION", "LAYING_PULLETS")
+                    .answer("DESCRIPTION", "Brown feathered")
+                    .answer("IDENTIFICATION_DETAILS", "Hatchery batch 12")
+                    .answer("HATCHING_DATE", "2026-03-27")
                     .build()))
                 .build());
 
@@ -984,7 +1002,7 @@ class GbnAgMapperTest {
             Species.builder().value("1148346").text("Bos taurus")
                 .earTag("UK123456789012").passport("")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .earTag("UK123456789012").passport("").build()))
+                    .answer("EAR_TAG", "UK123456789012").answer("PASSPORT", "").build()))
                 .build());
 
         List<TradeProductInstance> instances = firstLineOf(notificationAggregate).individualTradeProductInstance();
@@ -1338,9 +1356,9 @@ class GbnAgMapperTest {
                         .passport("UK0123456700999")
                         .animalIdentifiers(List.of(
                             AnimalIdentifier.builder()
-                                .earTag("UK01234567890").passport("UK0123456700999").build(),
+                                .answer("EAR_TAG", "UK01234567890").answer("PASSPORT", "UK0123456700999").build(),
                             AnimalIdentifier.builder()
-                                .earTag("UK01234567891").passport("UK0123456700998").build()))
+                                .answer("EAR_TAG", "UK01234567891").answer("PASSPORT", "UK0123456700998").build()))
                         .build()))
                     .build()))
                 .transport(Transport.builder()
