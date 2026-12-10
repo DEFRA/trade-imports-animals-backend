@@ -11,25 +11,20 @@ import java.util.stream.Stream;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
-import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
 import uk.gov.defra.trade.imports.animals.audit.Action;
 import uk.gov.defra.trade.imports.animals.audit.Audit;
-import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.audit.Result;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
-import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.NotificationView;
 import uk.gov.defra.trade.imports.animals.notification.ReferenceNumberPageResponse;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 
 /**
  * The notification endpoints only the administration service calls, end to end:
@@ -41,25 +36,9 @@ class AdminNotificationIT extends IntegrationBase {
     private static final String VALID_ADMIN_SECRET = "test-admin-secret";
     private static final String NONEXISTENT_REF = "GBN-AG-00-000000";
 
-    @Autowired
-    private NotificationRepository notificationRepository;
-
-    @Autowired
-    private AuditRepository auditRepository;
-
-    @Autowired
-    private UploadSessionRepository uploadSessionRepository;
-
-    @Autowired
-    private OutboxEventRepository outboxEventRepository;
-
     @BeforeEach
     void setUp() {
-        notificationRepository.deleteAll();
-        auditRepository.deleteAll();
-        accompanyingDocumentRepository.deleteAll();
-        uploadSessionRepository.deleteAll();
-        outboxEventRepository.deleteAll();
+        clearStoredNotificationData();
     }
 
     @Test

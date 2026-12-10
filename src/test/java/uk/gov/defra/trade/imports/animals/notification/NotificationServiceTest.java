@@ -4,11 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -29,6 +30,8 @@ import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.tran
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,7 +43,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.TimeZone;
+import java.util.Map;
 import org.bson.Document;
 import org.mapstruct.factory.Mappers;
 import org.springframework.data.domain.Page;
@@ -77,7 +82,10 @@ import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
 import uk.gov.defra.trade.imports.animals.outbox.Actor;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
+import uk.gov.defra.trade.imports.animals.outbox.gbnag.GbnAgEventDataMapper;
 import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
 
 @ExtendWith(MockitoExtension.class)
@@ -103,6 +111,8 @@ class NotificationServiceTest {
     private DocumentService documentService;
 
     @Mock
+    private OutboxEventRepository outboxEventRepository;
+
     private OutboxService outboxService;
 
     @Mock
@@ -118,6 +128,11 @@ class NotificationServiceTest {
     @BeforeEach
     void setUp() {
         documentService = new DocumentService(accompanyingDocumentRepository, uploadSessionRepository, notificationRepository);
+        outboxService = new OutboxService(
+            outboxEventRepository,
+            new ObjectMapper().registerModule(new JavaTimeModule()),
+            new GbnAgEventDataMapper(),
+            documentService);
         lockingTaskExecutor = new DefaultLockingTaskExecutor(lockProvider);
         lenient().when(lockProvider.lock(any()))
             .thenReturn(Optional.of(mock(SimpleLock.class)));
@@ -154,13 +169,51 @@ class NotificationServiceTest {
         verify(notificationRepository).save(notificationAggregate);
     }
 
+    private List<OutboxEvent> savedOutboxEvents() {
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository, atLeast(0)).save(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private OutboxEvent onlyOutboxEventSaved(OutboxEventType eventType) {
+        List<OutboxEvent> saved = savedOutboxEvents();
+        assertThat(saved)
+            .singleElement()
+            .extracting(OutboxEvent::getEventType)
+            .isEqualTo(eventType.value());
+        return saved.getFirst();
+    }
+
+    private void assertUnknownReferenceRefusedBeforeAnyWrite(String referenceNumber, ThrowingCallable action) {
+        when(notificationRepository.findByReferenceNumberAndOrganisationId(referenceNumber, ORG_ID))
+            .thenReturn(Optional.empty());
+
+        assertThatThrownBy(action)
+            .isInstanceOf(NotFoundException.class)
+            .hasMessageContaining(referenceNumber);
+
+        verify(notificationRepository, never()).save(any());
+        verifyNoOutboxEventSaved();
+        verify(lockProvider, never()).lock(any());
+    }
+
+    private void verifyNoOutboxEventSaved() {
+        verify(outboxEventRepository, never()).save(any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String partyNameOnEvent(OutboxEvent event, String party) {
+        Map<String, Object> consignment = (Map<String, Object>) event.getData().get("specifiedConsignment");
+        return (String) ((Map<String, Object>) consignment.get(party)).get("name");
+    }
+
     private void assertSoftDeleteEmits(NotificationAggregate stored, OutboxEventType eventType) {
         givenStored(stored);
         givenSaveReturnsItsArgument();
 
         notificationService.softDeleteNotification(stored.getReferenceNumber(), "trace", null, ORG_ID);
 
-        verify(outboxService).appendEvent(any(), eq(eventType), any(), any());
+        onlyOutboxEventSaved(eventType);
     }
 
     private NotificationAggregate storedIn(String referenceNumber, NotificationStatus status) {
@@ -261,7 +314,7 @@ class NotificationServiceTest {
             assertThat(result.getNotification().getOrigin()).isEqualTo(origin);
             verify(referenceNumberGenerator).generate();
             verify(notificationRepository, times(1)).save(any(NotificationAggregate.class));
-            verify(outboxService).appendEvent(any(), eq(OutboxEventType.NOTIFICATION_CREATED), any(), any());
+            onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_CREATED);
         }
 
         @Test
@@ -297,12 +350,10 @@ class NotificationServiceTest {
 
             assertThat(saved.getNotification().getConsignor()).isEqualTo(literalParty());
 
-            ArgumentCaptor<NotificationAggregate> outboxCaptor =
-                ArgumentCaptor.forClass(NotificationAggregate.class);
-            verify(outboxService).appendEvent(
-                outboxCaptor.capture(), eq(OutboxEventType.NOTIFICATION_CREATED), eq("trace-new"), eq(actor));
-            assertThat(outboxCaptor.getValue().getNotification().getConsignor())
-                .isEqualTo(literalParty());
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_CREATED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-new");
+            assertThat(event.getActor()).isEqualTo(actor);
+            assertThat(partyNameOnEvent(event, "consignorParty")).isEqualTo(literalParty().getName());
         }
 
         @Test
@@ -425,7 +476,7 @@ class NotificationServiceTest {
                 .build();
             List<Commodity> commodities = List.of(Commodity.builder()
                 .name("Fish")
-                .totalNoOfAnimals(5)
+                .totalNoOfAnimals(5L)
                 .species(List.of(species()))
                 .build());
             AdditionalDetails additionalDetails = new AdditionalDetails("HUMAN_CONSUMPTION", "true");
@@ -478,7 +529,9 @@ class NotificationServiceTest {
                     NotificationAggregate::getStatus, NotificationAggregate::getConcurrencyToken)
                 .containsExactly(existingId, referenceNumber, DRAFT, 0L);
             verify(notificationRepository).save(result);
-            verify(outboxService).appendEvent(result, OutboxEventType.NOTIFICATION_EDITED, "trace-upd-001", null);
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_EDITED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-upd-001");
+            assertThat(event.getActor()).isNull();
         }
 
         @Test
@@ -529,11 +582,9 @@ class NotificationServiceTest {
                 dto, "trace-edit-001", Actor.builder().organisationId(ORG_ID).build(), ORG_ID);
 
             assertThat(saved.getNotification().getConsignor()).isEqualTo(literalParty());
-            ArgumentCaptor<NotificationAggregate> captor = ArgumentCaptor.forClass(NotificationAggregate.class);
-            verify(outboxService).appendEvent(
-                captor.capture(), eq(OutboxEventType.NOTIFICATION_EDITED), eq("trace-edit-001"),
-                any());
-            assertThat(captor.getValue().getNotification().getConsignor()).isEqualTo(literalParty());
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_EDITED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-edit-001");
+            assertThat(partyNameOnEvent(event, "consignorParty")).isEqualTo(literalParty().getName());
         }
 
         @Test
@@ -555,7 +606,9 @@ class NotificationServiceTest {
 
             notificationService.saveNotification(dto, "trace-amd-001", null, ORG_ID);
 
-            verify(outboxService).appendEvent(any(), eq(OutboxEventType.NOTIFICATION_EDITED), eq("trace-amd-001"), eq(null));
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_EDITED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-amd-001");
+            assertThat(event.getActor()).isNull();
         }
 
         @Test
@@ -577,7 +630,7 @@ class NotificationServiceTest {
                 .hasMessageContaining("SUBMITTED");
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
@@ -593,7 +646,7 @@ class NotificationServiceTest {
                 .hasMessageContaining(referenceNumber);
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
@@ -618,7 +671,7 @@ class NotificationServiceTest {
                 .hasMessageContaining("concurrencyToken");
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
@@ -632,7 +685,7 @@ class NotificationServiceTest {
 
             assertOutboxWriteFailsAfterThreeLockAttempts(
                 () -> notificationService.saveNotification(dto, "trace-001", null, ORG_ID), referenceNumber, "trace-001");
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
@@ -664,7 +717,7 @@ class NotificationServiceTest {
 
             assertThat(result).isEqualTo(saved);
             verify(lockProvider, times(2)).lock(any());
-            verify(outboxService).appendEvent(any(), eq(OutboxEventType.NOTIFICATION_EDITED), any(), any());
+            onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_EDITED);
         }
 
         @Test
@@ -686,9 +739,9 @@ class NotificationServiceTest {
 
             notificationService.saveNotification(dto, "trace-ord-001", null, ORG_ID);
 
-            InOrder inOrder = inOrder(notificationRepository, outboxService);
+            InOrder inOrder = inOrder(notificationRepository, outboxEventRepository);
             inOrder.verify(notificationRepository).save(existing);
-            inOrder.verify(outboxService).appendEvent(existing, OutboxEventType.NOTIFICATION_EDITED, "trace-ord-001", null);
+            inOrder.verify(outboxEventRepository).save(any(OutboxEvent.class));
         }
     }
 
@@ -699,15 +752,15 @@ class NotificationServiceTest {
         void findDashboardPage_shouldReturnEmptyPage() {
             Page<NotificationView> emptyPage = new PageImpl<>(
                 Collections.emptyList(), PageRequest.of(0, 54), 0);
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).isEmpty();
             assertThat(result.totalElements()).isZero();
             verify(notificationRepository, times(1))
-                .findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
@@ -724,10 +777,10 @@ class NotificationServiceTest {
             Page<NotificationView> page = new PageImpl<>(
                 List.of(draft, submitted), PageRequest.of(0, 54), 0);
 
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(page);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).hasSize(2);
             assertThat(result.content()).extracting(NotificationView::getStatus)
@@ -735,7 +788,7 @@ class NotificationServiceTest {
             assertThat(result.page()).isEqualTo(1);
             assertThat(result.size()).isEqualTo(54);
             verify(notificationRepository, times(1))
-                .findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
@@ -747,10 +800,10 @@ class NotificationServiceTest {
                 .build();
             Page<NotificationView> page = new PageImpl<>(
                 List.of(view), PageRequest.of(0, 54), 1);
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(page);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).hasSize(1);
             assertThat(result.content().getFirst().getReferenceNumber()).isEqualTo(
@@ -769,10 +822,10 @@ class NotificationServiceTest {
             Page<NotificationView> page = new PageImpl<>(
                 List.of(amend), PageRequest.of(0, 54), 0);
 
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(page);
 
-            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, ORG_ID);
+            NotificationPageResponse result = notificationService.findDashboardPage(1, null, null, null, ORG_ID);
 
             assertThat(result.content()).hasSize(1);
             assertThat(result.content()).extracting(NotificationView::getStatus)
@@ -783,14 +836,14 @@ class NotificationServiceTest {
         void findDashboardPage_shouldUseCreatedAtSort_whenRequested() {
             Page<NotificationView> emptyPage = new PageImpl<>(
                 Collections.emptyList(), PageRequest.of(0, 54), 0);
-            when(notificationRepository.findAllViewByStatusInAndOrganisationId(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(Pageable.class)))
+            when(notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
-            notificationService.findDashboardPage(1, "createdAt,asc", null, ORG_ID);
+            notificationService.findDashboardPage(1, "createdAt,asc", null, null, ORG_ID);
 
             ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-            verify(notificationRepository).findAllViewByStatusInAndOrganisationId(
-                eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), pageableCaptor.capture());
+            verify(notificationRepository).findAllViewByStatusInAndOrganisationIdAndCategoryIn(
+                eq(List.of(DRAFT, SUBMITTED, AMEND)), eq(ORG_ID), any(), pageableCaptor.capture());
             assertThat(pageableCaptor.getValue().getSort().getOrderFor("created").getDirection())
                 .isEqualTo(Sort.Direction.ASC);
         }
@@ -802,46 +855,50 @@ class NotificationServiceTest {
                 .status(DRAFT)
                 .build();
 
-            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID))
+            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched()))
                 .thenReturn(Optional.of(draft));
 
             NotificationPageResponse result =
-                notificationService.findDashboardPage(1, null, "GBN-AG-26-ABC123", ORG_ID);
+                notificationService.findDashboardPage(1, null, "GBN-AG-26-ABC123", null, ORG_ID);
 
             assertThat(result.content()).hasSize(1);
             assertThat(result.content().getFirst().getReferenceNumber())
                 .isEqualTo("GBN-AG-26-ABC123");
             assertThat(result.totalElements()).isEqualTo(1);
             verify(notificationRepository, never())
-                .findAllViewByStatusInAndOrganisationId(any(), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(any(), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
         void findDashboardPage_shouldReturnEmptyPage_whenReferenceNumberNotFound() {
-            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ZZZZZZ", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID))
+            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ZZZZZZ", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched()))
                 .thenReturn(Optional.empty());
 
             NotificationPageResponse result =
-                notificationService.findDashboardPage(1, null, "GBN-AG-26-ZZZZZZ", ORG_ID);
+                notificationService.findDashboardPage(1, null, "GBN-AG-26-ZZZZZZ", null, ORG_ID);
 
             assertThat(result.content()).isEmpty();
             assertThat(result.totalElements()).isZero();
             verify(notificationRepository, never())
-                .findAllViewByStatusInAndOrganisationId(any(), eq(ORG_ID), any(Pageable.class));
+                .findAllViewByStatusInAndOrganisationIdAndCategoryIn(any(), eq(ORG_ID), any(), any(Pageable.class));
         }
 
         @Test
         void findDashboardPage_shouldTrimReferenceNumber_beforeLookup() {
-            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID))
+            when(notificationRepository.findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched()))
                 .thenReturn(Optional.empty());
 
-            notificationService.findDashboardPage(1, null, "  GBN-AG-26-ABC123  ", ORG_ID);
+            notificationService.findDashboardPage(1, null, "  GBN-AG-26-ABC123  ", null, ORG_ID);
 
-            verify(notificationRepository).findViewByReferenceNumberAndStatusInAndOrganisationId(
-                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID);
+            verify(notificationRepository).findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                "GBN-AG-26-ABC123", List.of(DRAFT, SUBMITTED, AMEND), ORG_ID,
+                NotificationCategory.LIVE_ANIMALS.storedValuesMatched());
         }
     }
 
@@ -1263,8 +1320,9 @@ class NotificationServiceTest {
             assertThat(result.getUpdated()).isNotNull();
             assertThat(result.getPreAmendNotification()).isNull();
             verify(notificationRepository).save(notificationAggregate);
-            verify(outboxService).appendEvent(notificationAggregate,
-                OutboxEventType.NOTIFICATION_SUBMITTED, "trace-001", null);
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_SUBMITTED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-001");
+            assertThat(event.getActor()).isNull();
         }
 
         @Test
@@ -1282,8 +1340,9 @@ class NotificationServiceTest {
             assertThat(result.getStatus()).isEqualTo(SUBMITTED);
             assertThat(result.getSubmittedAt()).isEqualTo(resubmittedAt);
             verify(notificationRepository).save(notificationAggregate);
-            verify(outboxService).appendEvent(any(NotificationAggregate.class),
-                eq(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED), eq("trace-001"), eq(null));
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-001");
+            assertThat(event.getActor()).isNull();
         }
 
         @Test
@@ -1311,17 +1370,14 @@ class NotificationServiceTest {
             NotificationAggregate returned =
                 notificationService.submitNotification(referenceNumber, SUBMIT_TOKEN, "trace-ref-001", actor, ORG_ID);
 
-            ArgumentCaptor<NotificationAggregate> captor = ArgumentCaptor.forClass(NotificationAggregate.class);
-            verify(outboxService).appendEvent(
-                captor.capture(), eq(OutboxEventType.NOTIFICATION_SUBMITTED), eq("trace-ref-001"),
-                eq(actor));
-            assertThat(captor.getValue()).isSameAs(returned);
-            Notification emitted = captor.getValue().getNotification();
-            assertThat(emitted.getConsignor()).isEqualTo(stored.getConsignor());
-            assertThat(emitted.getConsignee()).isEqualTo(stored.getConsignee());
-            assertThat(emitted.getImporter()).isEqualTo(stored.getImporter());
-            assertThat(emitted.getPlaceOfOrigin()).isEqualTo(stored.getPlaceOfOrigin());
-            assertThat(emitted.getDestination()).isEqualTo(stored.getDestination());
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_SUBMITTED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-ref-001");
+            assertThat(event.getActor()).isEqualTo(actor);
+            assertThat(partyNameOnEvent(event, "consignorParty")).isEqualTo(stored.getConsignor().getName());
+            assertThat(partyNameOnEvent(event, "consigneeParty")).isEqualTo(stored.getConsignee().getName());
+            assertThat(partyNameOnEvent(event, "importer")).isEqualTo(stored.getImporter().getName());
+            assertThat(partyNameOnEvent(event, "despatchParty")).isEqualTo(stored.getPlaceOfOrigin().getName());
+            assertThat(partyNameOnEvent(event, "deliveryParty")).isEqualTo(stored.getDestination().getName());
             assertThat(returned.getNotification().getConsignor()).isEqualTo(literalParty());
         }
 
@@ -1332,18 +1388,17 @@ class NotificationServiceTest {
 
             notificationService.submitNotification(referenceNumber, SUBMIT_TOKEN, "trace-001", null, ORG_ID);
 
-            InOrder inOrder = inOrder(notificationRepository, outboxService);
+            InOrder inOrder = inOrder(notificationRepository, outboxEventRepository);
             inOrder.verify(notificationRepository).save(notificationAggregate);
-            inOrder.verify(outboxService).appendEvent(any(NotificationAggregate.class),
-                eq(OutboxEventType.NOTIFICATION_SUBMITTED), eq("trace-001"), eq(null));
+            inOrder.verify(outboxEventRepository).save(any(OutboxEvent.class));
         }
 
         @Test
         void submitNotification_shouldThrowOutboxWriteException_whenAppendEventFails() {
             String referenceNumber = "GBN-AG-26-ABC123";
             storedIn(referenceNumber, DRAFT);
-            doThrow(new OutboxWriteException("Forced failure", "agg-id", 1L, "trace-001"))
-                .when(outboxService).appendEvent(any(), any(), any(), any());
+            when(outboxEventRepository.save(any(OutboxEvent.class)))
+                .thenThrow(new DuplicateKeyException("duplicate aggregateVersion"));
 
             assertThatThrownBy(
                 () -> notificationService.submitNotification(referenceNumber, SUBMIT_TOKEN, "trace-001", null, ORG_ID))
@@ -1353,17 +1408,8 @@ class NotificationServiceTest {
         @Test
         void submitNotification_shouldThrowNotFoundException_whenReferenceNumberUnknown() {
             String referenceNumber = "GBN-AG-26-ABSENT";
-            when(notificationRepository.findByReferenceNumberAndOrganisationId(referenceNumber, ORG_ID))
-                .thenReturn(Optional.empty());
-
-            assertThatThrownBy(
-                () -> notificationService.submitNotification(referenceNumber, SUBMIT_TOKEN, "trace-001", null, ORG_ID))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessageContaining(referenceNumber);
-
-            verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
-            verify(lockProvider, never()).lock(any());
+            assertUnknownReferenceRefusedBeforeAnyWrite(referenceNumber,
+                () -> notificationService.submitNotification(referenceNumber, SUBMIT_TOKEN, "trace-001", null, ORG_ID));
         }
 
         @Test
@@ -1389,8 +1435,9 @@ class NotificationServiceTest {
             assertThat(result.getStatus()).isEqualTo(SUBMITTED);
             assertThat(result.getUpdated()).isNotNull();
             verify(notificationRepository).save(notificationAggregate);
-            verify(outboxService).appendEvent(any(NotificationAggregate.class),
-                eq(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED), eq("trace-002"), eq(null));
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-002");
+            assertThat(event.getActor()).isNull();
         }
 
         @Test
@@ -1404,7 +1451,7 @@ class NotificationServiceTest {
                 .hasMessageContaining("SUBMITTED");
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
             verify(lockProvider, never()).lock(any());
         }
 
@@ -1419,7 +1466,7 @@ class NotificationServiceTest {
                 .hasMessageContaining("DELETED");
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
@@ -1443,7 +1490,7 @@ class NotificationServiceTest {
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
             assertThat(savedCaptor.getValue().getConcurrencyToken()).isEqualTo(SUBMIT_TOKEN);
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
@@ -1495,7 +1542,9 @@ class NotificationServiceTest {
             assertThat(result.getPreAmendNotification()).isNotNull();
             assertThat(result.getPreAmendNotification().getOrigin()).isNull();
             verify(notificationRepository).save(notificationAggregate);
-            verify(outboxService).appendEvent(notificationAggregate, OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED, "trace-amd-1", null);
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-amd-1");
+            assertThat(event.getActor()).isNull();
         }
 
         @Test
@@ -1541,9 +1590,9 @@ class NotificationServiceTest {
 
             notificationService.amendNotification(referenceNumber, "trace-amd-2", null, ORG_ID);
 
-            InOrder inOrder = inOrder(notificationRepository, outboxService);
+            InOrder inOrder = inOrder(notificationRepository, outboxEventRepository);
             inOrder.verify(notificationRepository).save(notificationAggregate);
-            inOrder.verify(outboxService).appendEvent(notificationAggregate, OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED, "trace-amd-2", null);
+            inOrder.verify(outboxEventRepository).save(any(OutboxEvent.class));
         }
 
         @Test
@@ -1557,7 +1606,7 @@ class NotificationServiceTest {
                 .hasMessageContaining("fulfilments payload is missing");
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
@@ -1571,7 +1620,7 @@ class NotificationServiceTest {
                 .hasMessageContaining("DRAFT");
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
             verify(lockProvider, never()).lock(any());
         }
 
@@ -1586,23 +1635,14 @@ class NotificationServiceTest {
                 .hasMessageContaining("AMEND");
 
             verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
+            verifyNoOutboxEventSaved();
         }
 
         @Test
         void amendNotification_shouldThrowNotFoundException_whenReferenceNumberUnknown() {
             String referenceNumber = "GBN-AG-26-ABSENT";
-            when(notificationRepository.findByReferenceNumberAndOrganisationId(referenceNumber, ORG_ID))
-                .thenReturn(Optional.empty());
-
-            assertThatThrownBy(
-                () -> notificationService.amendNotification(referenceNumber, "trace-amd-5", null, ORG_ID))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessageContaining(referenceNumber);
-
-            verify(notificationRepository, never()).save(any());
-            verify(outboxService, never()).appendEvent(any(), any(), any(), any());
-            verify(lockProvider, never()).lock(any());
+            assertUnknownReferenceRefusedBeforeAnyWrite(referenceNumber,
+                () -> notificationService.amendNotification(referenceNumber, "trace-amd-5", null, ORG_ID));
         }
 
         @Test
@@ -1635,8 +1675,8 @@ class NotificationServiceTest {
                 .thenReturn(Optional.of(notificationAggregate));
             when(notificationRepository.save(any(NotificationAggregate.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-            doThrow(new OutboxWriteException("Forced failure", "agg-id", 1L, "trace-amd-7"))
-                .when(outboxService).appendEvent(any(), any(), any(), any());
+            when(outboxEventRepository.save(any(OutboxEvent.class)))
+                .thenThrow(new DuplicateKeyException("duplicate aggregateVersion"));
 
             assertThatThrownBy(
                 () -> notificationService.amendNotification(referenceNumber, "trace-amd-7", null, ORG_ID))
@@ -1675,7 +1715,7 @@ class NotificationServiceTest {
             assertThat(result.getNotification().getOrigin().getInternalReference()).isEqualTo("ORIGINAL-REF");
             assertThat(result.getUpdated()).isNotNull();
             verify(notificationRepository).save(notificationAggregate);
-            verify(outboxService).appendEvent(any(), eq(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED), any(), any());
+            onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED);
         }
 
         @Test
@@ -1706,11 +1746,10 @@ class NotificationServiceTest {
             assertThat(result.getNotification().getPlaceOfOrigin().getName())
                 .isEqualTo("Frozen Origin");
             assertThat(result.getPreAmendNotification()).isNull();
-            ArgumentCaptor<NotificationAggregate> captor = ArgumentCaptor.forClass(NotificationAggregate.class);
-            verify(outboxService).appendEvent(
-                captor.capture(), eq(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED), eq("trace"), eq(null));
-            assertThat(captor.getValue().getNotification().getPlaceOfOrigin().getName())
-                .isEqualTo("Frozen Origin");
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace");
+            assertThat(event.getActor()).isNull();
+            assertThat(partyNameOnEvent(event, "despatchParty")).isEqualTo("Frozen Origin");
         }
 
         @Test
@@ -1866,7 +1905,7 @@ class NotificationServiceTest {
                 .name("Cattle")
                 .commodityCode("0102")
                 .description("Live cattle")
-                .totalNoOfAnimals(10)
+                .totalNoOfAnimals(10L)
                 .totalNoOfPackages(5)
                 .species(List.of(species()))
                 .build();
@@ -2003,12 +2042,11 @@ class NotificationServiceTest {
 
             notificationService.copyNotification(sourceRef, 0L, "trace", null, ORG_ID);
 
-            verify(outboxService).appendEvent(any(), eq(OutboxEventType.NOTIFICATION_CREATED), any(), any());
-            verifyNoMoreInteractions(outboxService);
+            onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_CREATED);
         }
 
         @Test
-        void copyNotification_shouldPersistAndEmitTheSameFulfilmentsPayload() {
+        void copyNotification_shouldPersistTheSourceFulfilmentsAndWriteACreatedEvent() {
             String sourceRef = "GBN-AG-26-CPY-REF";
             String newRef = "GBN-AG-26-CPY-OUT";
             List<Document> sourceFulfilments = List.of(fulfilment("FR"));
@@ -2033,11 +2071,9 @@ class NotificationServiceTest {
             verify(notificationRepository).save(savedCaptor.capture());
             assertThat(savedCaptor.getValue().getFulfilments()).isEqualTo(sourceFulfilments);
 
-            ArgumentCaptor<NotificationAggregate> outboxCaptor =
-                ArgumentCaptor.forClass(NotificationAggregate.class);
-            verify(outboxService).appendEvent(
-                outboxCaptor.capture(), eq(OutboxEventType.NOTIFICATION_CREATED), eq("trace"), eq(actor));
-            assertThat(outboxCaptor.getValue().getFulfilments()).isEqualTo(sourceFulfilments);
+            OutboxEvent event = onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_CREATED);
+            assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace");
+            assertThat(event.getActor()).isEqualTo(actor);
         }
     }
 
@@ -2209,8 +2245,8 @@ class NotificationServiceTest {
             assertThat(result.getFulfilments()).isEqualTo(newFulfilments);
             assertThat(result.getUpdated()).isNotNull();
             verify(notificationRepository).save(existing);
-            verify(outboxService).appendEvent(
-                any(NotificationAggregate.class), eq(OutboxEventType.NOTIFICATION_EDITED), eq("trace"), any());
+            assertThat(onlyOutboxEventSaved(OutboxEventType.NOTIFICATION_EDITED).getMetadata().getCorrelationId())
+                .isEqualTo("trace");
         }
 
         @Test
@@ -2704,7 +2740,23 @@ class NotificationServiceTest {
         }
 
         @Test
-        void saveNotification_shouldLogOnlyTheSavedReference_whenCreating() {
+        void saveNotification_shouldLogOnlyTheSavedReferenceAndCategory_whenCreating() {
+            when(referenceNumberGenerator.generate()).thenReturn(REFERENCE);
+            when(notificationRepository.save(any(NotificationAggregate.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+            NotificationDto germinal = NotificationDto.builder()
+                .category(NotificationCategory.GERMINAL_PRODUCTS).build();
+
+            List<String> messages = messagesLoggedDuring(
+                () -> notificationService.saveNotification(germinal, "trace", null, ORG_ID));
+
+            assertThat(messages).containsExactly(
+                "Notification GBN-AG-26-LOG001 of category germinal-products writes no outbox event, NOTIFICATION_CREATED not written",
+                "NotificationAggregate saved with reference number: GBN-AG-26-LOG001 and category: germinal-products");
+        }
+
+        @Test
+        void saveNotification_shouldLogLiveAnimals_whenTheRecordHasNoCategory() {
             when(referenceNumberGenerator.generate()).thenReturn(REFERENCE);
             when(notificationRepository.save(any(NotificationAggregate.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -2712,7 +2764,165 @@ class NotificationServiceTest {
             List<String> messages = messagesLoggedDuring(
                 () -> notificationService.saveNotification(NotificationDto.builder().build(), "trace", null, ORG_ID));
 
-            assertThat(messages).containsExactly("NotificationAggregate saved with reference number: GBN-AG-26-LOG001");
+            assertThat(messages).containsExactly(
+                "NotificationAggregate saved with reference number: GBN-AG-26-LOG001 and category: live-animals");
+        }
+    }
+
+    @Nested
+    class GerminalProductsNotificationWritesNoOutboxEvent {
+
+        private final Actor trader = Actor.builder().organisationId(ORG_ID).build();
+
+        @BeforeEach
+        void repositoryEchoesSaves() {
+            lenient().when(notificationRepository.save(any(NotificationAggregate.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        private List<String> skipLinesLoggedDuring(Runnable action) {
+            return messagesOf(loggedBy(NotificationService.class, action)).stream()
+                .filter(message -> message.contains("writes no outbox event"))
+                .toList();
+        }
+
+        private String skipLine(String referenceNumber, OutboxEventType eventType) {
+            return "Notification " + referenceNumber + " of category germinal-products writes no outbox event, "
+                + eventType.name() + " not written";
+        }
+
+        private NotificationAggregate storedGerminal(String referenceNumber, NotificationStatus status) {
+            NotificationAggregate stored = aggregateIn(referenceNumber, status)
+                .category(NotificationCategory.GERMINAL_PRODUCTS)
+                .concurrencyToken(SUBMIT_TOKEN)
+                .notification(Notification.builder().commodities(NotificationTestData.germinalCommodities()).build())
+                .fulfilments(List.of(fulfilment("germinal")))
+                .build();
+            givenStored(stored);
+            return stored;
+        }
+
+        @Test
+        void saveNotification_shouldStoreTheDraftAndLogOneSkippedCreatedEvent_whenCreatingAGerminalNotification() {
+            when(referenceNumberGenerator.generate()).thenReturn("GBN-AG-26-GEV001");
+            NotificationDto germinalDto = NotificationDto.builder()
+                .category(NotificationCategory.GERMINAL_PRODUCTS)
+                .commodities(NotificationTestData.germinalCommodities())
+                .build();
+            AtomicReference<NotificationAggregate> created = new AtomicReference<>();
+
+            List<String> skipLines = skipLinesLoggedDuring(
+                () -> created.set(notificationService.saveNotification(germinalDto, "trace", trader, ORG_ID)));
+
+            assertThat(created.get())
+                .extracting(NotificationAggregate::getStatus, NotificationAggregate::getCategory)
+                .containsExactly(DRAFT, NotificationCategory.GERMINAL_PRODUCTS);
+            assertThat(skipLines)
+                .containsExactly(skipLine("GBN-AG-26-GEV001", OutboxEventType.NOTIFICATION_CREATED));
+            verifyNoOutboxEventSaved();
+        }
+
+        @Test
+        void saveNotification_shouldStoreTheEditAndLogOneSkippedEditedEvent_whenSavingAGerminalDraft() {
+            storedGerminal("GBN-AG-26-GEV002", DRAFT);
+            NotificationDto dto = NotificationDto.builder()
+                .referenceNumber("GBN-AG-26-GEV002").concurrencyToken(SUBMIT_TOKEN).build();
+
+            AtomicReference<NotificationAggregate> saved = new AtomicReference<>();
+
+            List<String> skipLines = skipLinesLoggedDuring(
+                () -> saved.set(notificationService.saveNotification(dto, "trace", trader, ORG_ID)));
+
+            assertThat(saved.get())
+                .extracting(NotificationAggregate::getStatus, NotificationAggregate::getCategory)
+                .containsExactly(DRAFT, NotificationCategory.GERMINAL_PRODUCTS);
+            assertThat(skipLines)
+                .containsExactly(skipLine("GBN-AG-26-GEV002", OutboxEventType.NOTIFICATION_EDITED));
+            verify(notificationRepository).save(any(NotificationAggregate.class));
+            verifyNoOutboxEventSaved();
+        }
+
+        @Test
+        void submitNotification_shouldStoreSubmittedAndLogOneSkippedSubmittedEvent_whenSubmittingAGerminalNotification() {
+            storedGerminal("GBN-AG-26-GEV003", DRAFT);
+            AtomicReference<NotificationAggregate> submitted = new AtomicReference<>();
+
+            List<String> skipLines = skipLinesLoggedDuring(() -> submitted.set(
+                notificationService.submitNotification("GBN-AG-26-GEV003", SUBMIT_TOKEN, "trace", trader, ORG_ID)));
+
+            assertThat(submitted.get().getStatus()).isEqualTo(SUBMITTED);
+            assertThat(skipLines)
+                .containsExactly(skipLine("GBN-AG-26-GEV003", OutboxEventType.NOTIFICATION_SUBMITTED));
+            verifyNoOutboxEventSaved();
+        }
+
+        @Test
+        void amendNotification_shouldStoreAmendAndLogOneSkippedAmendmentRequestedEvent_whenAmendingAGerminalNotification() {
+            storedGerminal("GBN-AG-26-GEV004", SUBMITTED);
+            AtomicReference<NotificationAggregate> amended = new AtomicReference<>();
+
+            List<String> skipLines = skipLinesLoggedDuring(() -> amended.set(
+                notificationService.amendNotification("GBN-AG-26-GEV004", "trace", trader, ORG_ID)));
+
+            assertThat(amended.get().getStatus()).isEqualTo(AMEND);
+            assertThat(skipLines)
+                .containsExactly(skipLine("GBN-AG-26-GEV004", OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED));
+            verifyNoOutboxEventSaved();
+        }
+
+        @Test
+        void cancelAmendNotification_shouldStoreSubmittedAndLogOneSkippedAmendmentCancelledEvent_whenCancellingAGerminalAmendment() {
+            storedGerminal("GBN-AG-26-GEV005", SUBMITTED);
+            notificationService.amendNotification("GBN-AG-26-GEV005", "trace", trader, ORG_ID);
+            AtomicReference<NotificationAggregate> cancelled = new AtomicReference<>();
+
+            List<String> skipLines = skipLinesLoggedDuring(() -> cancelled.set(
+                notificationService.cancelAmendNotification("GBN-AG-26-GEV005", "trace", trader, ORG_ID)));
+
+            assertThat(cancelled.get().getStatus()).isEqualTo(SUBMITTED);
+            assertThat(skipLines)
+                .containsExactly(skipLine("GBN-AG-26-GEV005", OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED));
+            verifyNoOutboxEventSaved();
+        }
+
+        @Test
+        void copyNotification_shouldStoreAGerminalCopyAndLogOneSkippedCreatedEvent_whenCopyingAGerminalNotification() {
+            storedGerminal("GBN-AG-26-GEV006", SUBMITTED).setConcurrencyToken(0L);
+            when(referenceNumberGenerator.generate()).thenReturn("GBN-AG-26-GEV007");
+            AtomicReference<NotificationAggregate> copy = new AtomicReference<>();
+
+            List<String> skipLines = skipLinesLoggedDuring(() -> copy.set(
+                notificationService.copyNotification("GBN-AG-26-GEV006", 0L, "trace", trader, ORG_ID)));
+
+            assertThat(copy.get())
+                .extracting(NotificationAggregate::getStatus, NotificationAggregate::getCategory)
+                .containsExactly(DRAFT, NotificationCategory.GERMINAL_PRODUCTS);
+            assertThat(skipLines)
+                .containsExactly(skipLine("GBN-AG-26-GEV007", OutboxEventType.NOTIFICATION_CREATED));
+            verifyNoOutboxEventSaved();
+        }
+
+        @Test
+        void softDeleteNotification_shouldStoreDeletedAndLogTheSkippedDeletionEvent_whenDeletingAGerminalDraftAndASubmittedOne() {
+            storedGerminal("GBN-AG-26-GEV008", DRAFT);
+            storedGerminal("GBN-AG-26-GEV009", SUBMITTED);
+
+            AtomicReference<NotificationAggregate> deletedDraft = new AtomicReference<>();
+            AtomicReference<NotificationAggregate> deletedSubmitted = new AtomicReference<>();
+
+            List<String> skipLines = skipLinesLoggedDuring(() -> {
+                deletedDraft.set(
+                    notificationService.softDeleteNotification("GBN-AG-26-GEV008", "trace", trader, ORG_ID));
+                deletedSubmitted.set(
+                    notificationService.softDeleteNotification("GBN-AG-26-GEV009", "trace", trader, ORG_ID));
+            });
+
+            assertThat(deletedDraft.get().getStatus()).isEqualTo(DELETED);
+            assertThat(deletedSubmitted.get().getStatus()).isEqualTo(DELETED);
+            assertThat(skipLines).containsExactly(
+                skipLine("GBN-AG-26-GEV008", OutboxEventType.NOTIFICATION_DELETED),
+                skipLine("GBN-AG-26-GEV009", OutboxEventType.NOTIFICATION_SUBMISSION_DELETED));
+            verifyNoOutboxEventSaved();
         }
     }
 

@@ -13,12 +13,9 @@ import org.bson.Document;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
-import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
-import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.notification.AdditionalDetails;
 import uk.gov.defra.trade.imports.animals.notification.Commodity;
 import uk.gov.defra.trade.imports.animals.notification.Address;
@@ -26,10 +23,10 @@ import uk.gov.defra.trade.imports.animals.notification.ConsignmentParty;
 import uk.gov.defra.trade.imports.animals.notification.MeansOfTransport;
 import uk.gov.defra.trade.imports.animals.notification.Notification;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
+import uk.gov.defra.trade.imports.animals.notification.NotificationCategory;
 import uk.gov.defra.trade.imports.animals.notification.NotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.NotificationPageResponse;
-import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.notification.NotificationView;
@@ -39,7 +36,6 @@ import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
@@ -50,27 +46,9 @@ class NotificationIT extends IntegrationBase {
     private static final String NONEXISTENT_REF = "GBN-AG-00-000000";
     private static final String OTHER_ORG_ID = "9999999";
 
-    @Autowired
-    private NotificationRepository notificationRepository;
-
-    @Autowired
-    private AuditRepository auditRepository;
-
-
-    @Autowired
-    private UploadSessionRepository uploadSessionRepository;
-
-    @Autowired
-    private OutboxEventRepository outboxEventRepository;
-
-
     @BeforeEach
     void setUp() {
-        notificationRepository.deleteAll();
-        auditRepository.deleteAll();
-        accompanyingDocumentRepository.deleteAll();
-        uploadSessionRepository.deleteAll();
-        outboxEventRepository.deleteAll();
+        clearStoredNotificationData();
     }
 
     @Test
@@ -81,7 +59,7 @@ class NotificationIT extends IntegrationBase {
             .name("Live bovine animals")
             .commodityCode("0102")
             .description("Live cattle")
-            .totalNoOfAnimals(10)
+            .totalNoOfAnimals(10L)
             .totalNoOfPackages(5)
             .species(List.of(species))
             .build();
@@ -568,7 +546,7 @@ class NotificationIT extends IntegrationBase {
         Species initialSpecies = Species.builder()
             .value("OVI")
             .text("Ovine")
-            .noOfAnimals(5)
+            .noOfAnimals(5L)
             .noOfPackages(2)
             .earTag("UK09876543210")
             .passport("UK0987654300888")
@@ -578,7 +556,7 @@ class NotificationIT extends IntegrationBase {
             .name("Live ovine animals")
             .commodityCode("0104")
             .description("Live sheep")
-            .totalNoOfAnimals(5)
+            .totalNoOfAnimals(5L)
             .totalNoOfPackages(2)
             .species(List.of(initialSpecies))
             .build();
@@ -604,7 +582,7 @@ class NotificationIT extends IntegrationBase {
             .name("Live bovine animals")
             .commodityCode("0102")
             .description("Live cattle")
-            .totalNoOfAnimals(10)
+            .totalNoOfAnimals(10L)
             .totalNoOfPackages(5)
             .species(List.of(updatedSpecies))
             .build();
@@ -753,10 +731,7 @@ class NotificationIT extends IntegrationBase {
             .expectStatus().isOk();
 
         // Then — created + submitted + amendment-requested events exist in order
-        List<OutboxEvent> events = outboxEventRepository.findAll()
-            .stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
 
         assertThat(events).hasSize(3);
         assertThat(events.get(0).getEventType())
@@ -974,9 +949,7 @@ class NotificationIT extends IntegrationBase {
 
         // Then — NOTIFICATION_AMENDMENT_CANCELLED event added
         assertThat(outboxEventRepository.count()).isEqualTo(eventsBeforeCancel + 1);
-        OutboxEvent cancelEvent = outboxEventRepository.findAll().stream()
-            .max(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .orElseThrow();
+        OutboxEvent cancelEvent = outboxEventsOf(referenceNumber).getLast();
         assertThat(cancelEvent.getEventType())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationAmendmentCancelled");
     }
@@ -1006,9 +979,7 @@ class NotificationIT extends IntegrationBase {
         assertThat(reloaded.getPreAmendNotification()).isNull();
         assertThat(reloaded.getNotification().getOrigin().getInternalReference()).isEqualTo("EDITED-AND-KEPT");
 
-        OutboxEvent resubmitEvent = outboxEventRepository.findAll().stream()
-            .max(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .orElseThrow();
+        OutboxEvent resubmitEvent = outboxEventsOf(referenceNumber).getLast();
         assertThat(resubmitEvent.getEventType())
             .isEqualTo(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED.value());
         assertThat(resubmitEvent.getMetadata().getSchemaUrl())
@@ -1197,6 +1168,11 @@ class NotificationIT extends IntegrationBase {
         assertThat(result.getUpdated()).isNotNull();
     }
 
+    private List<OutboxEvent> outboxEventsOf(String referenceNumber) {
+        return outboxEventRepository.findAllByAggregateIdOrderByAggregateVersionAsc(
+            OutboxService.buildAggregateId(referenceNumber));
+    }
+
     private NotificationAggregate submitAndRead(String referenceNumber) {
         return submitRequest(referenceNumber)
             .exchange().expectStatus().isOk()
@@ -1266,10 +1242,7 @@ class NotificationIT extends IntegrationBase {
             .bodyValue(amendActor)
             .exchange().expectStatus().isOk();
 
-        List<OutboxEvent> events = outboxEventRepository.findAll()
-            .stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
 
         assertThat(events).hasSize(3);
         OutboxEvent amendEvent = events.get(2);
@@ -1317,10 +1290,7 @@ class NotificationIT extends IntegrationBase {
         submit(referenceNumber);
 
         // Then — CREATED(v1) + SUBMITTED(v2) + SUBMITTED(v3) with incrementing versions
-        List<OutboxEvent> events = outboxEventRepository.findAll()
-            .stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
 
         assertThat(events).hasSize(3);
         assertThat(events.get(0).getAggregateVersion()).isEqualTo(1L);
@@ -1423,9 +1393,7 @@ class NotificationIT extends IntegrationBase {
             .exchange().expectStatus().isOk();
 
         // Then — NOTIFICATION_DELETED emitted at v2 (DRAFT never submitted, no versionId)
-        List<OutboxEvent> events = outboxEventRepository.findAll().stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
         assertThat(events).hasSize(2);
         OutboxEvent deleteEvent = events.get(1);
         assertThat(deleteEvent.getEventType())
@@ -1447,9 +1415,7 @@ class NotificationIT extends IntegrationBase {
             .exchange().expectStatus().isOk();
 
         // Then — NOTIFICATION_SUBMISSION_DELETED emitted at v3, carrying versionId=1
-        List<OutboxEvent> events = outboxEventRepository.findAll().stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
         assertThat(events).hasSize(3);
         OutboxEvent deleteEvent = events.get(2);
         assertThat(deleteEvent.getEventType())
@@ -1489,9 +1455,8 @@ class NotificationIT extends IntegrationBase {
         submit(referenceNumber);
 
         // Then — second NOTIFICATION_SUBMITTED carries versionId=2
-        List<OutboxEvent> submitEvents = outboxEventRepository.findAll().stream()
+        List<OutboxEvent> submitEvents = outboxEventsOf(referenceNumber).stream()
             .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
             .toList();
         assertThat(submitEvents).hasSize(2);
         assertThat(gbnAgVersionId(submitEvents.get(0))).isEqualTo(1);
@@ -1515,7 +1480,7 @@ class NotificationIT extends IntegrationBase {
                 Commodity::getDescription,
                 Commodity::getTotalNoOfAnimals,
                 Commodity::getTotalNoOfPackages)
-            .containsExactly("Live bovine animals", "0102", "Live cattle", 10, 5);
+            .containsExactly("Live bovine animals", "0102", "Live cattle", 10L, 5);
 
         Species species = complement.getSpecies().getFirst();
         assertThat(species)
@@ -1528,7 +1493,7 @@ class NotificationIT extends IntegrationBase {
                 Species::getPassport,
                 Species::getMicrochip)
             .containsExactly(
-                "BOV", "Bovine", 10, 5, "UK01234567890", "UK0123456700999", "900123456789012");
+                "BOV", "Bovine", 10L, 5, "UK01234567890", "UK0123456700999", "900123456789012");
 
         assertThat(notificationAggregate.getNotification())
             .extracting(Notification::getReasonForImport, Notification::getCphNumber)
@@ -2269,7 +2234,7 @@ class NotificationIT extends IntegrationBase {
     private NotificationDto sourceNotificationWithAllOperators() {
         Commodity complement = Commodity.builder()
             .name("Live bovine animals")
-            .totalNoOfAnimals(10)
+            .totalNoOfAnimals(10L)
             .totalNoOfPackages(5)
             .species(List.of(NotificationTestData.species()))
             .build();
@@ -2333,6 +2298,284 @@ class NotificationIT extends IntegrationBase {
         assertThat(fulfilmentsView).isNotNull();
         assertThat(fulfilmentsView.get("answersDifferFromSubmitted")).isInstanceOf(Boolean.class);
         return (Boolean) fulfilmentsView.get("answersDifferFromSubmitted");
+    }
+
+    @Test
+    void post_shouldStoreTheCategoryAtTheRootOfTheRecord() {
+        NotificationAggregate germinal = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        NotificationAggregate live = createInCategory(NotificationCategory.LIVE_ANIMALS);
+
+        assertThat(storedCategory(germinal.getReferenceNumber())).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(storedCategory(live.getReferenceNumber())).isEqualTo("LIVE_ANIMALS");
+        assertThat(germinal.getCategory()).isEqualTo(NotificationCategory.GERMINAL_PRODUCTS);
+    }
+
+    @Test
+    void writes_shouldLeaveTheStoredCategoryAsItWasCreated() {
+        String referenceNumber = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+
+        NotificationDto replacement = sourceNotificationWithAllOperators();
+        replacement.setCategory(NotificationCategory.LIVE_ANIMALS);
+        putWhileAmending(referenceNumber, replacement);
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        submit(referenceNumber);
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
+            .exchange().expectStatus().isOk();
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", referenceNumber)
+            .exchange().expectStatus().isOk();
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+    }
+
+    @Test
+    void copy_shouldKeepTheSourceCategory() {
+        NotificationAggregate source = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+
+        NotificationAggregate copy = copyAndRead(source);
+
+        assertThat(storedCategory(copy.getReferenceNumber())).isEqualTo("GERMINAL_PRODUCTS");
+    }
+
+    @Test
+    void copy_shouldKeepALiveAnimalsSourceAsLiveAnimals() {
+        NotificationAggregate source = createInCategory(NotificationCategory.LIVE_ANIMALS);
+
+        NotificationAggregate copy = copyAndRead(source);
+
+        assertThat(storedCategory(copy.getReferenceNumber())).isEqualTo("LIVE_ANIMALS");
+    }
+
+    @Test
+    void findFulfilments_shouldReturnTheCategoryAndCountARecordWithNoneAsLiveAnimals() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String uncategorisedReference = createDraftReference();
+
+        assertThat(storedCategory(uncategorisedReference)).isNull();
+        assertThat(fulfilmentsCategory(germinalReference)).isEqualTo("germinal-products");
+        assertThat(fulfilmentsCategory(uncategorisedReference)).isEqualTo("live-animals");
+    }
+
+    @Test
+    void save_shouldSaveAndSubmitARecordWithNoCategoryAsLiveAnimals() {
+        String referenceNumber = createDraftReference();
+
+        NotificationDto replacement = sourceNotificationWithAllOperators();
+        putWhileAmending(referenceNumber, replacement);
+        submit(referenceNumber);
+
+        assertThat(fulfilmentsCategory(referenceNumber)).isEqualTo("live-animals");
+        assertThat(findNotificationsIn("live-animals", null).content())
+            .extracting(NotificationView::getReferenceNumber).containsExactly(referenceNumber);
+        assertThat(findAllNotificationsPage().content())
+            .extracting(NotificationView::getStatus).containsExactly(NotificationStatus.SUBMITTED);
+        assertThat(outboxEventsOf(referenceNumber))
+            .extracting(OutboxEvent::getEventType)
+            .containsExactly(
+                OutboxEventType.NOTIFICATION_CREATED.value(),
+                OutboxEventType.NOTIFICATION_EDITED.value(),
+                OutboxEventType.NOTIFICATION_SUBMITTED.value());
+    }
+
+    @Test
+    void findAll_shouldListEachCategoryOnItsOwn() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String liveReference = createInCategory(NotificationCategory.LIVE_ANIMALS).getReferenceNumber();
+        String uncategorisedReference = createDraftReference();
+
+        assertThat(findNotificationsIn("germinal-products", null).content())
+            .extracting(NotificationView::getReferenceNumber).containsExactly(germinalReference);
+        assertThat(findNotificationsIn("live-animals", null).content())
+            .extracting(NotificationView::getReferenceNumber)
+            .containsExactlyInAnyOrder(liveReference, uncategorisedReference);
+        assertThat(findAllNotificationsPage().content())
+            .extracting(NotificationView::getReferenceNumber)
+            .containsExactlyInAnyOrder(liveReference, uncategorisedReference);
+        assertThat(findNotificationsIn("live-animals", germinalReference).content()).isEmpty();
+        assertThat(findNotificationsIn("germinal-products", germinalReference).content()).hasSize(1);
+    }
+
+    @Test
+    void findAll_shouldRefuseAnUnknownCategory() {
+        webClient("NoAuth")
+            .get().uri(NOTIFICATION_ENDPOINT + "?category=plants")
+            .exchange()
+            .expectStatus().isBadRequest();
+    }
+
+    @Test
+    void post_shouldRefuseAnUnknownCategory() {
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT)
+            .bodyValue(Map.of("notification", Map.of("category", "plants")))
+            .exchange()
+            .expectStatus().isBadRequest();
+    }
+
+    @Test
+    void post_shouldWriteOnlyTheLiveAnimalsCreatedEvent_whenCreatingOneNotificationInEachCategory() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String liveReference = createInCategory(NotificationCategory.LIVE_ANIMALS).getReferenceNumber();
+
+        assertThat(storedCategory(germinalReference)).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(outboxEventsOf(germinalReference)).isEmpty();
+        assertThat(outboxEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getAggregateId()).isEqualTo(OutboxService.buildAggregateId(liveReference));
+            assertThat(event.getEventType()).isEqualTo(OutboxEventType.NOTIFICATION_CREATED.value());
+            assertThat(event.getAggregateType()).isEqualTo("Notification");
+            assertThat(event.getSubType()).isEqualTo("GBN-AG");
+            assertThat(event.getAggregateVersion()).isEqualTo(1L);
+            assertThat(event.getEventId()).isNotNull();
+            assertThat(event.getTimestamp()).isNotNull();
+            assertThat(event.getMetadata()).isNotNull();
+            assertThat(event.getStatusChanges()).hasSize(1);
+        });
+    }
+
+    @Test
+    void lifecycle_shouldStoreAGerminalNotificationAtEveryStepAndWriteNoOutboxEvent() {
+        NotificationAggregate source = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        String sourceReference = source.getReferenceNumber();
+
+        putWhileAmending(sourceReference, sourceNotificationWithAllOperators());
+        submit(sourceReference);
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", sourceReference)
+            .exchange().expectStatus().isOk();
+        assertThat(NotificationTestSupport.storedDocument(mongoTemplate, sourceReference).getString("status"))
+            .isEqualTo("AMEND");
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", sourceReference)
+            .exchange().expectStatus().isOk();
+        NotificationAggregate submittedSource =
+            NotificationTestSupport.findByReferenceNumber(mongoTemplate, sourceReference).orElseThrow();
+        String copyReference = copyAndRead(submittedSource).getReferenceNumber();
+        assertSoftDeleted(softDeleteAndRead(sourceReference), sourceReference);
+
+        assertThat(storedCategory(sourceReference)).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(storedCategory(copyReference)).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(submittedSource.getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
+        assertThat(outboxEventsOf(sourceReference)).isEmpty();
+        assertThat(outboxEventsOf(copyReference)).isEmpty();
+    }
+
+    @Test
+    void post_shouldReadBackAGerminalNotificationsCommodityCodeTemperatureSpeciesQuantityPackagesAndWeight() {
+        NotificationAggregate saved = createGerminalWithQuantities();
+
+        List<Commodity> commodities = saved.getNotification().getCommodities();
+
+        assertThat(commodities).extracting(Commodity::getCommodityCode).containsExactly("05111000", "05119985");
+        assertThat(commodities).extracting(Commodity::getTemperature).containsExactly("chilled", "chilled");
+        Species semen = commodities.getFirst().getSpecies().getFirst();
+        assertThat(semen.getText()).isEqualTo("Bos taurus");
+        assertThat(semen.getQuantity()).isEqualTo(40);
+        assertThat(semen.getNoOfPackages()).isEqualTo(2);
+        assertThat(semen.getTotalGrossWeight()).isEqualByComparingTo("24.50");
+        assertThat(semen.getTotalGrossWeight().scale()).isEqualTo(2);
+    }
+
+    @Test
+    void submit_shouldPublishATradeLineQuantityAboveTheLargestInteger() {
+        NotificationDto dto = createNotificationDto("GB", "Live cattle");
+        dto.setCategory(NotificationCategory.LIVE_ANIMALS);
+        dto.setCommodities(List.of(Commodity.builder()
+            .name("Live cattle")
+            .commodityCode("0102")
+            .species(List.of(Species.builder().value("BOV").text("Bovine").noOfAnimals(3_000_000_000L).build()))
+            .build()));
+        String referenceNumber = createAndRead(dto).getReferenceNumber();
+
+        submit(referenceNumber);
+
+        assertThat(gbnAgTradeLineQuantities(submittedOutboxEvent())).containsExactly(3_000_000_000L);
+    }
+
+    @Test
+    void save_shouldKeepANumberOfAnimalsUpToTheLargestLongExactly() {
+        String referenceNumber = createDraftReference();
+        String largestLong = String.valueOf(Long.MAX_VALUE);
+
+        saveRawAndReadStoredNotification(referenceNumber, Map.of("commodities", List.of(Map.of(
+            "name", "Live cattle",
+            "totalNoOfAnimals", largestLong,
+            "species", List.of(Map.of("value", "BOV", "noOfAnimals", largestLong))))));
+
+        Commodity commodity = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getNotification().getCommodities().getFirst();
+        assertThat(commodity.getTotalNoOfAnimals()).isEqualTo(Long.MAX_VALUE);
+        assertThat(commodity.getSpecies().getFirst().getNoOfAnimals()).isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void save_shouldKeepAGerminalSpeciesIdentificationAnswersWithDateOnlyDates() {
+        String referenceNumber = createDraftReference();
+
+        Document storedNotification = saveRawAndReadStoredNotification(referenceNumber, Map.of("commodities", List.of(Map.of(
+            "name", "05111000",
+            "species", List.of(Map.of(
+                "value", "1148346",
+                "donorNameOrId", "Donor-7731",
+                "collectionDate", "2026-03-27",
+                "productionDate", "2026-04-02",
+                "identificationMark", "MARK-5521"))))));
+
+        Species storedSpecies = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getNotification().getCommodities().getFirst().getSpecies().getFirst();
+        assertThat(storedSpecies)
+            .extracting(Species::getDonorNameOrId, Species::getCollectionDate, Species::getProductionDate,
+                Species::getIdentificationMark)
+            .containsExactly("Donor-7731", LocalDate.parse("2026-03-27"), LocalDate.parse("2026-04-02"), "MARK-5521");
+        Document rawSpecies = ((List<Document>) storedNotification.getList("commodities", Document.class)
+            .getFirst().get("species")).getFirst();
+        assertThat(rawSpecies.get("collectionDate")).isEqualTo("2026-03-27");
+        assertThat(rawSpecies.get("productionDate")).isEqualTo("2026-04-02");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Long> gbnAgTradeLineQuantities(OutboxEvent event) {
+        Map<String, Object> consignment = (Map<String, Object>) event.getData().get("specifiedConsignment");
+        List<Map<String, Object>> items = (List<Map<String, Object>>) consignment.get("includedConsignmentItem");
+        return items.stream()
+            .flatMap(item -> ((List<Map<String, Object>>) item.get("includedTradeLineItem")).stream())
+            .map(line -> ((List<Map<String, Object>>) line.get("specifiedLineTradeDelivery")).getFirst())
+            .map(delivery -> ((Number) ((Map<String, Object>) delivery.get("productUnitQuantity")).get("content")).longValue())
+            .toList();
+    }
+
+    private NotificationAggregate createGerminalWithQuantities() {
+        NotificationDto dto = createNotificationDto("GB", "Germinal products");
+        dto.setCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        dto.setCommodities(NotificationTestData.germinalCommodities());
+        return createAndRead(dto);
+    }
+
+    private NotificationAggregate createInCategory(NotificationCategory category) {
+        NotificationDto dto = createNotificationDto("GB", "Live cattle");
+        dto.setCategory(category);
+        return createAndRead(dto);
+    }
+
+    private String storedCategory(String referenceNumber) {
+        return NotificationTestSupport.storedDocument(mongoTemplate, referenceNumber).getString("category");
+    }
+
+    private String fulfilmentsCategory(String referenceNumber) {
+        Map<?, ?> view = webClient("NoAuth")
+            .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/fulfilments", referenceNumber)
+            .exchange().expectStatus().isOk()
+            .expectBody(Map.class).returnResult().getResponseBody();
+        return (String) view.get("category");
+    }
+
+    private NotificationPageResponse findNotificationsIn(String category, String referenceNumber) {
+        return findAllNotificationsPage(1, null, referenceNumber, category);
     }
 
 }
