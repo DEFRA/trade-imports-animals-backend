@@ -22,7 +22,7 @@ import lombok.Singular;
 @AllArgsConstructor
 public class AnimalIdentifier {
 
-    @Singular("answer")
+    @Singular(value = "answer", ignoreNullCollections = true)
     private Map<String, String> answers;
 
     private String horseName;

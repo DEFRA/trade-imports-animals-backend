@@ -939,6 +939,21 @@ class GbnAgMapperTest {
     }
 
     @Test
+    void shouldCarryNoIdentifierListForAnAnimalTheJourneySendsNoAnswersFor() {
+        AnimalIdentifier horseOnly = new AnimalIdentifier();
+        horseOnly.setHorseName("Starlight");
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-NUL001",
+            Species.builder().value("9012").text("Equus cabalus")
+                .animalIdentifiers(List.of(horseOnly))
+                .build());
+
+        TradeProductInstance horse = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(horse.name()).isEqualTo("Starlight");
+        assertThat(horse.identifier()).isNull();
+    }
+
+    @Test
     void shouldSendAnyAnswerCodeTheJourneyGivesIt_soANewIdentifierNeedsNoChangeHere() {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-NEW001",
             Species.builder().value("1234").text("Serpentes")
