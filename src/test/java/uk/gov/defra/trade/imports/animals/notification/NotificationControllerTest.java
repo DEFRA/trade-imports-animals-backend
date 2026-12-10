@@ -276,15 +276,15 @@ class NotificationControllerTest {
                 .regionOfOriginCode("FR-75")
                 .build();
             AnimalIdentifier firstUnit = AnimalIdentifier.builder()
-                .earTag("UK123456789012")
-                .passport("UK123456789")
-                .tattoo("AB1234")
+                .answer("EAR_TAG", "UK123456789012")
+                .answer("PASSPORT", "UK123456789")
+                .answer("TATTOO", "AB1234")
                 .build();
             AnimalIdentifier secondUnit = AnimalIdentifier.builder()
                 .horseName("Silver")
-                .microchip("900123456789012")
-                .identificationDetails("Scar on left flank")
-                .description("Brown and white patches")
+                .answer("MICROCHIP", "900123456789012")
+                .answer("IDENTIFICATION_DETAILS", "Scar on left flank")
+                .answer("DESCRIPTION", "Brown and white patches")
                 .permanentAddress(ConsignmentParty.builder()
                     .name("Owner")
                     .address(Address.builder().addressLine1("8 Stable Close").countryCode("GB").build())
@@ -346,25 +346,25 @@ class NotificationControllerTest {
                 .andExpect(jsonPath("$.notification.exitDate").value("2026-12-20"))
                 .andExpect(jsonPath("$.notification.transport.arrivalDate").value("2026-12-19"))
                 .andExpect(jsonPath(
-                    "$.notification.commodities[0].species[0].animalIdentifiers[0].earTag")
+                    "$.notification.commodities[0].species[0].animalIdentifiers[0].answers.EAR_TAG")
                     .value("UK123456789012"))
                 .andExpect(jsonPath(
-                    "$.notification.commodities[0].species[0].animalIdentifiers[0].passport")
+                    "$.notification.commodities[0].species[0].animalIdentifiers[0].answers.PASSPORT")
                     .value("UK123456789"))
                 .andExpect(jsonPath(
-                    "$.notification.commodities[0].species[0].animalIdentifiers[0].tattoo")
+                    "$.notification.commodities[0].species[0].animalIdentifiers[0].answers.TATTOO")
                     .value("AB1234"))
                 .andExpect(jsonPath(
                     "$.notification.commodities[0].species[0].animalIdentifiers[1].horseName")
                     .value("Silver"))
                 .andExpect(jsonPath(
-                    "$.notification.commodities[0].species[0].animalIdentifiers[1].microchip")
+                    "$.notification.commodities[0].species[0].animalIdentifiers[1].answers.MICROCHIP")
                     .value("900123456789012"))
                 .andExpect(jsonPath(
-                    "$.notification.commodities[0].species[0].animalIdentifiers[1].identificationDetails")
+                    "$.notification.commodities[0].species[0].animalIdentifiers[1].answers.IDENTIFICATION_DETAILS")
                     .value("Scar on left flank"))
                 .andExpect(jsonPath(
-                    "$.notification.commodities[0].species[0].animalIdentifiers[1].description")
+                    "$.notification.commodities[0].species[0].animalIdentifiers[1].answers.DESCRIPTION")
                     .value("Brown and white patches"))
                 .andExpect(jsonPath(
                     "$.notification.commodities[0].species[0].animalIdentifiers[1].permanentAddress.name")

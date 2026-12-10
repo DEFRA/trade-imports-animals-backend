@@ -292,7 +292,7 @@ class GbnAgMapperTest {
             assertThat(line.individualTradeProductInstance())
                 .flatExtracting(TradeProductInstance::identifier)
                 .hasSize(4)
-                .extracting(TradeProductInstance.AnimalIdentifier::urlId)
+                .extracting(TradeProductInstance.Identifier::urlId)
                 .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
         }
     }
@@ -761,9 +761,9 @@ class GbnAgMapperTest {
             Species.builder().value("822332").text("Equus caballus")
                 .animalIdentifiers(List.of(
                     AnimalIdentifier.builder()
-                        .microchip("826003200123456").passport("GBR-826-0012345").horseName("Starlight").build(),
+                        .answer("MICROCHIP", "826003200123456").answer("PASSPORT", "GBR-826-0012345").horseName("Starlight").build(),
                     AnimalIdentifier.builder()
-                        .microchip("826003200654321").passport("GBR-826-0054321").horseName("Moonbeam").build()))
+                        .answer("MICROCHIP", "826003200654321").answer("PASSPORT", "GBR-826-0054321").horseName("Moonbeam").build()))
                 .build());
 
         TradeLineItem line = firstLineOf(notificationAggregate);
@@ -773,25 +773,25 @@ class GbnAgMapperTest {
             starlight -> {
                 assertThat(starlight.name()).isEqualTo("Starlight");
                 assertThat(starlight.identifier()).satisfiesExactly(
-                    passport -> {
-                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
-                        assertThat(passport.content()).isEqualTo("GBR-826-0012345");
-                    },
                     microchip -> {
                         assertThat(microchip.typeCode()).isEqualTo("MICROCHIP");
                         assertThat(microchip.content()).isEqualTo("826003200123456");
+                    },
+                    passport -> {
+                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
+                        assertThat(passport.content()).isEqualTo("GBR-826-0012345");
                     });
             },
             moonbeam -> {
                 assertThat(moonbeam.name()).isEqualTo("Moonbeam");
                 assertThat(moonbeam.identifier()).satisfiesExactly(
-                    passport -> {
-                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
-                        assertThat(passport.content()).isEqualTo("GBR-826-0054321");
-                    },
                     microchip -> {
                         assertThat(microchip.typeCode()).isEqualTo("MICROCHIP");
                         assertThat(microchip.content()).isEqualTo("826003200654321");
+                    },
+                    passport -> {
+                        assertThat(passport.typeCode()).isEqualTo("PASSPORT");
+                        assertThat(passport.content()).isEqualTo("GBR-826-0054321");
                     });
             });
     }
@@ -801,8 +801,8 @@ class GbnAgMapperTest {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-DOG001",
             Species.builder().value("923502").text("Canis lupus familiaris")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .microchip("900123456789012")
-                    .tattoo("TT-4471")
+                    .answer("MICROCHIP", "900123456789012")
+                    .answer("TATTOO", "TT-4471")
                     .permanentAddress(ConsignmentParty.builder()
                         .name("Brighton home")
                         .phone("01273 555017")
@@ -844,12 +844,197 @@ class GbnAgMapperTest {
     }
 
     @Test
+    void shouldCarryEveryTypedIdentifierOntoTheAnimalsIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-RAT001",
+            Species.builder().value("1234").text("Struthio camelus")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .answer("EAR_TAG", "UK01234567890")
+                    .answer("PASSPORT", "UK0123456700999")
+                    .answer("MICROCHIP", "826003200654321")
+                    .answer("TATTOO", "TT-4471")
+                    .answer("IDENTIFICATION_NUMBER", "ID-0001")
+                    .answer("FLOCK_ID", "FLOCK-2026-001")
+                    .answer("LEG_RING", "GB2026-001234")
+                    .answer("MARK_CLIP", "CLIP-7")
+                    .answer("UNIQUE_CODE", "UNIQ-9")
+                    .build()))
+                .build());
+
+        TradeProductInstance animal = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(animal.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("EAR_TAG", "UK01234567890"),
+                tuple("PASSPORT", "UK0123456700999"),
+                tuple("MICROCHIP", "826003200654321"),
+                tuple("TATTOO", "TT-4471"),
+                tuple("IDENTIFICATION_NUMBER", "ID-0001"),
+                tuple("FLOCK_ID", "FLOCK-2026-001"),
+                tuple("LEG_RING", "GB2026-001234"),
+                tuple("MARK_CLIP", "CLIP-7"),
+                tuple("UNIQUE_CODE", "UNIQ-9"));
+        assertThat(animal.identifier())
+            .extracting(TradeProductInstance.Identifier::urlId)
+            .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
+    }
+
+    @Test
+    void shouldCarryAHorseNameAsTheAnimalsNameRatherThanAnIdentifierEntry() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-HRS001",
+            Species.builder().value("9012").text("Equus cabalus")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .answer("PASSPORT", "UK0123456700999")
+                    .answer("MICROCHIP", "826003200654321")
+                    .horseName("Silver")
+                    .build()))
+                .build());
+
+        TradeProductInstance horse = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(horse.name()).isEqualTo("Silver");
+        assertThat(horse.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("PASSPORT", "UK0123456700999"),
+                tuple("MICROCHIP", "826003200654321"));
+    }
+
+    @Test
+    void shouldCarryAHatchingEggsClassificationMarksBatchAndThreeDatesOntoTheIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-EGG001",
+            Species.builder().value("3456").text("Phasianidae")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .answer("CLASSIFICATION", "FERTILIZED_EGGS")
+                    .answer("EGG_MARK", "EGG-2026-001")
+                    .answer("IDENTIFICATION_MARK", "MARK-2026-001")
+                    .answer("BATCH_NUMBER", "BATCH-2026-001")
+                    .answer("DESCRIPTION", "Brown shelled")
+                    .answer("COLLECTION_DATE", "2026-03-01")
+                    .answer("PRODUCTION_DATE", "2026-03-02")
+                    .answer("HATCHING_DATE", "2026-03-27")
+                    .build()))
+                .build());
+
+        TradeProductInstance eggs = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(eggs.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("CLASSIFICATION", "FERTILIZED_EGGS"),
+                tuple("EGG_MARK", "EGG-2026-001"),
+                tuple("IDENTIFICATION_MARK", "MARK-2026-001"),
+                tuple("BATCH_NUMBER", "BATCH-2026-001"),
+                tuple("DESCRIPTION", "Brown shelled"),
+                tuple("COLLECTION_DATE", "2026-03-01"),
+                tuple("PRODUCTION_DATE", "2026-03-02"),
+                tuple("HATCHING_DATE", "2026-03-27"));
+        assertThat(eggs.identifier())
+            .extracting(TradeProductInstance.Identifier::urlId)
+            .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
+    }
+
+    @Test
+    void shouldCarryAParrotsBirdBreedOntoTheIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-PAR001",
+            Species.builder().value("7890").text("Psittaciformes")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .answer("MICROCHIP", "826003200654321")
+                    .answer("LEG_RING", "GB2026-001234")
+                    .answer("BIRD_BREED", "African grey")
+                    .build()))
+                .build());
+
+        TradeProductInstance parrot = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(parrot.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("MICROCHIP", "826003200654321"),
+                tuple("LEG_RING", "GB2026-001234"),
+                tuple("BIRD_BREED", "African grey"));
+    }
+
+    @Test
+    void shouldCarryNoIdentifierListForAnAnimalTheJourneySendsNoAnswersFor() {
+        AnimalIdentifier horseOnly = new AnimalIdentifier();
+        horseOnly.setHorseName("Starlight");
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-NUL001",
+            Species.builder().value("9012").text("Equus cabalus")
+                .animalIdentifiers(List.of(horseOnly))
+                .build());
+
+        TradeProductInstance horse = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(horse.name()).isEqualTo("Starlight");
+        assertThat(horse.identifier()).isNull();
+    }
+
+    @Test
+    void shouldSendAnyAnswerCodeTheJourneyGivesIt_soANewIdentifierNeedsNoChangeHere() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-NEW001",
+            Species.builder().value("1234").text("Serpentes")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .answer("A_CODE_THIS_SERVICE_HAS_NEVER_HEARD_OF", "VALUE-1")
+                    .build()))
+                .build());
+
+        TradeProductInstance animal = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(animal.identifier()).singleElement().satisfies(entry -> {
+            assertThat(entry.typeCode()).isEqualTo("A_CODE_THIS_SERVICE_HAS_NEVER_HEARD_OF");
+            assertThat(entry.content()).isEqualTo("VALUE-1");
+            assertThat(entry.urlId()).isEqualTo("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
+        });
+    }
+
+    @Test
+    void shouldCarryNoIdentifierListForAnAnimalHoldingNoAnswer() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-EMP001",
+            Species.builder().value("1234").text("Serpentes")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder().build()))
+                .build());
+
+        TradeProductInstance animal = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(animal.identifier()).isNull();
+    }
+
+    @Test
+    void shouldCarryTheClassificationAdditionalDetailsAndHatchingDateOntoTheAnimalsIdentifierList() {
+        NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-CHK001",
+            Species.builder().value("5678").text("Gallus gallus")
+                .animalIdentifiers(List.of(AnimalIdentifier.builder()
+                    .answer("FLOCK_ID", "FLOCK-2026-001")
+                    .answer("CLASSIFICATION", "LAYING_PULLETS")
+                    .answer("DESCRIPTION", "Brown feathered")
+                    .answer("IDENTIFICATION_DETAILS", "Hatchery batch 12")
+                    .answer("HATCHING_DATE", "2026-03-27")
+                    .build()))
+                .build());
+
+        TradeProductInstance chick = firstLineOf(notificationAggregate).individualTradeProductInstance().getFirst();
+
+        assertThat(chick.identifier())
+            .extracting(TradeProductInstance.Identifier::typeCode, TradeProductInstance.Identifier::content)
+            .containsExactly(
+                tuple("FLOCK_ID", "FLOCK-2026-001"),
+                tuple("CLASSIFICATION", "LAYING_PULLETS"),
+                tuple("DESCRIPTION", "Brown feathered"),
+                tuple("IDENTIFICATION_DETAILS", "Hatchery batch 12"),
+                tuple("HATCHING_DATE", "2026-03-27"));
+        assertThat(chick.identifier())
+            .extracting(TradeProductInstance.Identifier::urlId)
+            .containsOnly("https://codelists.tbc.defra.gov.uk/animal_identifier_types");
+    }
+
+    @Test
     void shouldSkipIdentifierLeftUnanswered_asTheJourneySavesItAsAnEmptyString() {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-BLK002",
             Species.builder().value("1148346").text("Bos taurus")
                 .earTag("UK123456789012").passport("")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
-                    .earTag("UK123456789012").passport("").build()))
+                    .answer("EAR_TAG", "UK123456789012").answer("PASSPORT", "").build()))
                 .build());
 
         List<TradeProductInstance> instances = firstLineOf(notificationAggregate).individualTradeProductInstance();
@@ -1203,9 +1388,9 @@ class GbnAgMapperTest {
                         .passport("UK0123456700999")
                         .animalIdentifiers(List.of(
                             AnimalIdentifier.builder()
-                                .earTag("UK01234567890").passport("UK0123456700999").build(),
+                                .answer("EAR_TAG", "UK01234567890").answer("PASSPORT", "UK0123456700999").build(),
                             AnimalIdentifier.builder()
-                                .earTag("UK01234567891").passport("UK0123456700998").build()))
+                                .answer("EAR_TAG", "UK01234567891").answer("PASSPORT", "UK0123456700998").build()))
                         .build()))
                     .build()))
                 .transport(Transport.builder()
