@@ -77,12 +77,9 @@ class DocumentControllerIT extends IntegrationBase {
     static final FlociContainer FLOCI_CONTAINER =
         CdpUploaderTestSupport.flociContainer(CONTAINER_NETWORK, AWS_REGION);
 
-    static final GenericContainer<?> REDIS_CONTAINER =
-        CdpUploaderTestSupport.redisContainer(CONTAINER_NETWORK, "redis");
-
     static final GenericContainer<?> CDP_UPLOADER_CONTAINER =
         CdpUploaderTestSupport.cdpUploaderContainer(
-            CONTAINER_NETWORK, "cdp-uploader", "redis",
+            CONTAINER_NETWORK, "cdp-uploader",
             CdpUploaderTestSupport.DOCUMENTS_BUCKET + "," + CdpUploaderTestSupport.QUARANTINE_BUCKET,
             AWS_REGION);
 
@@ -90,7 +87,7 @@ class DocumentControllerIT extends IntegrationBase {
     private static final SqsClient flociSqsClient;
 
     static {
-        Startables.deepStart(FLOCI_CONTAINER, REDIS_CONTAINER).join();
+        Startables.deepStart(FLOCI_CONTAINER).join();
 
         CDP_UPLOADER_CONTAINER.withEnv("SQS_ENDPOINT", "http://floci:4566");
         CDP_UPLOADER_CONTAINER.withEnv(
@@ -107,6 +104,8 @@ class DocumentControllerIT extends IntegrationBase {
 
         CdpUploaderTestSupport.wireScanQueuesAndBucketNotification(
             flociSqsClient, flociS3Client, AWS_REGION);
+        CdpUploaderTestSupport.createSessionTable(
+            FlociClients.dynamoDbClient(FLOCI_CONTAINER, AWS_REGION));
 
         FLOCI_CONTAINER.followOutput(
             new Slf4jLogConsumer(LoggerFactory.getLogger("floci")));
