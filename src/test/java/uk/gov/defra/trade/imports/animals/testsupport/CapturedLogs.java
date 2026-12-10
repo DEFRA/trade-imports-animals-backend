@@ -95,6 +95,24 @@ public final class CapturedLogs {
     return messagesOf(lines.stream().filter(line -> line.getLevel() == level).toList());
   }
 
+  public record LoggedLine(String message, String reference, String tenantMessage) {}
+
+  public static List<LoggedLine> loggedLinesOf(List<ILoggingEvent> lines) {
+    return lines.stream().map(CapturedLogs::loggedLine).toList();
+  }
+
+  private static LoggedLine loggedLine(ILoggingEvent line) {
+    Map<String, Object> keyValues = keyValues(line);
+    return new LoggedLine(
+        line.getFormattedMessage(),
+        textOf(keyValues.get("event.reference")),
+        textOf(keyValues.get("tenant.message")));
+  }
+
+  private static String textOf(Object value) {
+    return value == null ? null : value.toString();
+  }
+
   public static Map<String, Object> keyValues(ILoggingEvent event) {
     Map<String, Object> keyValues = new LinkedHashMap<>();
     List<KeyValuePair> pairs = event.getKeyValuePairs();
