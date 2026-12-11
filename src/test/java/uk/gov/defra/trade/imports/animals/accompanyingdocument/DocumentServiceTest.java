@@ -320,9 +320,11 @@ class DocumentServiceTest {
       List<ILoggingEvent> events = loggedBy(DocumentService.class,
           () -> claimed.add(documentService.claimUpload(UPLOAD_ID, request)));
 
-      assertThat(messagesAt(Level.WARN, events))
-          .containsExactly("Notification not found, so its new document has no expireAt");
-      assertThat(keyValues(events.getFirst()))
+      ILoggingEvent warning = assertOneLine(
+          events.stream().filter(event -> event.getLevel() == Level.WARN).toList(),
+          Level.WARN,
+          "Notification not found, so its new document has no expireAt");
+      assertThat(keyValues(warning))
           .containsEntry("event.reference", NOTIFICATION_REFERENCE_NUMBER);
       assertThat(claimed).singleElement()
           .satisfies(document -> assertThat(document.getExpireAt()).isNull());
