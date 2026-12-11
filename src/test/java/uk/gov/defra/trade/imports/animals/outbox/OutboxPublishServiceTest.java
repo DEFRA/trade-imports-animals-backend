@@ -251,9 +251,7 @@ class OutboxPublishServiceTest {
         void shouldLogTheSkipUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
             event.setData(null);
-            when(outboxEventRepository
-                .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
-                .thenReturn(List.of(event));
+            stubPendingEvents(List.of(event));
 
             assertLoggedOnce(
                 OutboxPublishService.class,
@@ -267,10 +265,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldLogThePublishUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
-            when(outboxEventRepository
-                .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
-                .thenReturn(List.of(event));
-            when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            stubRepositoryServing(List.of(event));
 
             assertLoggedOnce(
                 OutboxPublishService.class,
@@ -284,9 +279,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldLogTheSnsFailureWithTheCauseTheReferenceNumberAndTheEventIdAndVersion() {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
-            when(outboxEventRepository
-                .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
-                .thenReturn(List.of(event));
+            stubPendingEvents(List.of(event));
             when(snsClient.publish(any(PublishRequest.class)))
                 .thenThrow(SnsException.builder().message("SNS unavailable").build());
 
@@ -486,13 +479,17 @@ class OutboxPublishServiceTest {
     }
 
     private void stubRepositoryServing(List<OutboxEvent> backlog) {
+        stubPendingEvents(backlog);
+        when(outboxEventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private void stubPendingEvents(List<OutboxEvent> events) {
         when(outboxEventRepository
             .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
-            .thenAnswer(invocation -> backlog.stream()
+            .thenAnswer(invocation -> events.stream()
                 .filter(event -> event.getPublishedAt() == null)
                 .limit(invocation.<Pageable>getArgument(0).getPageSize())
                 .toList());
-        when(outboxEventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private static List<OutboxEvent> backlogOf(int size) {
