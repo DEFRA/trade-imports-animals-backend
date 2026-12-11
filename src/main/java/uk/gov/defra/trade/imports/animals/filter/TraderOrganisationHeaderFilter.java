@@ -32,7 +32,6 @@ import uk.gov.defra.trade.imports.animals.logging.LogFields;
 public class TraderOrganisationHeaderFilter extends OncePerRequestFilter {
 
     public static final String ORGANISATION_ID_HEADER = "Trade-Imports-Organisation-Id";
-    private static final String MDC_TENANT_ID = "tenant.id";
     private static final URI TYPE_BAD_REQUEST =
         URI.create("https://api.cdp.defra.cloud/problems/bad-request");
 
@@ -65,10 +64,10 @@ public class TraderOrganisationHeaderFilter extends OncePerRequestFilter {
         }
 
         try {
-            MDC.put(MDC_TENANT_ID, organisationId);
+            MDC.put(LogFields.TENANT_ID, organisationId);
             chain.doFilter(request, response);
         } finally {
-            MDC.remove(MDC_TENANT_ID);
+            MDC.remove(LogFields.TENANT_ID);
         }
     }
 
