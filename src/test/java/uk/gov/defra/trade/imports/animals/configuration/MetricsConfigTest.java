@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -73,15 +72,11 @@ class MetricsConfigTest {
                         .run(
                             context -> assertThat(context).hasSingleBean(EmfMeterRegistry.class)));
 
-        assertThat(messagesOf(logged)).contains("Publishing metrics to CloudWatch");
-        assertThat(logged)
-            .anySatisfy(
-                line ->
-                    assertThat(keyValues(line))
-                        .containsEntry(
-                            "tenant.message",
-                            "namespace trade-imports-animals-backend, step PT1M"));
-        assertThat(messagesOf(logged)).doesNotContain("Writing metrics to the EMF environment");
+        ILoggingEvent line =
+            assertOneLine(logged, Level.INFO, "Publishing metrics to CloudWatch");
+        assertThat(keyValues(line))
+            .containsEntry(
+                "tenant.message", "namespace trade-imports-animals-backend, step PT1M");
     }
 
     @Test
@@ -100,11 +95,17 @@ class MetricsConfigTest {
                                         assertThat(context)
                                             .hasSingleBean(EmfMeterRegistry.class)));
 
-            assertThat(messagesOf(logged)).contains("Writing metrics to the EMF environment");
-            assertThat(logged)
-                .anySatisfy(
-                    line ->
-                        assertThat(keyValues(line)).containsEntry("tenant.message", "environment Local"));
+            ILoggingEvent line =
+                assertOneLine(
+                    logged.stream()
+                        .filter(
+                            event ->
+                                event.getFormattedMessage()
+                                    .equals("Writing metrics to the EMF environment"))
+                        .toList(),
+                    Level.INFO,
+                    "Writing metrics to the EMF environment");
+            assertThat(keyValues(line)).containsEntry("tenant.message", "environment Local");
             assertThat(EnvironmentConfigurationProvider.getConfig().getEnvironmentOverride())
                 .isEqualTo(Environments.Local);
         } finally {
