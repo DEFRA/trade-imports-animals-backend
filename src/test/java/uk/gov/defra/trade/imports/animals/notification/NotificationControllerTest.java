@@ -570,19 +570,6 @@ class NotificationControllerTest {
         }
 
         @Test
-        void copy_shouldLogOneWarningUnderAFixedMessage_whenTheOrganisationHeaderIsMissing() {
-            List<ILoggingEvent> lines = loggedBy(TraderOrganisationHeaderFilter.class, () ->
-                mockMvc.perform(post("/notifications/{referenceNumber}/copy", REF_1)
-                        .queryParam("concurrencyToken", "0"))
-                    .andExpect(status().isBadRequest()));
-
-            ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused request");
-            assertThat(keyValues(line))
-                .containsEntry("event.reason", "organisation-header-missing")
-                .hasSize(1);
-        }
-
-        @Test
         void copy_shouldReturn404_whenSourceNotFound() throws Exception {
             when(notificationService.copyNotification(eq(REF_1), eq(0L), any(), any(), anyString()))
                 .thenThrow(new NotFoundException("not found"));
@@ -1383,6 +1370,19 @@ class NotificationControllerTest {
                 .andExpect(status().isBadRequest());
 
             verifyNoInteractions(notificationService);
+        }
+
+        @Test
+        void shouldLogOneRefusal_whenOrganisationHeaderMissing() {
+            List<ILoggingEvent> lines = loggedBy(TraderOrganisationHeaderFilter.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/copy", REF_1)
+                        .queryParam("concurrencyToken", "0"))
+                    .andExpect(status().isBadRequest()));
+
+            ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused request");
+            assertThat(keyValues(line))
+                .containsEntry("event.reason", "organisation-header-missing")
+                .hasSize(1);
         }
     }
 }
