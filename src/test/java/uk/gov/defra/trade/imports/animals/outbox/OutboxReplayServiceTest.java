@@ -10,6 +10,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
@@ -215,22 +216,20 @@ class OutboxReplayServiceTest {
             throws JsonProcessingException {
             OutboxEvent v1 = eventOf("evt-1", 1L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
-            doThrow(new JsonProcessingException("bad payload") {})
-                .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
+            JsonProcessingException failure = new JsonProcessingException("bad payload") {};
+            doThrow(failure).when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
 
             List<ILoggingEvent> lines =
                 loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
 
-            ILoggingEvent line = lines.stream()
-                .filter(event -> event.getLevel() == Level.ERROR)
-                .findFirst()
-                .orElseThrow();
-            assertThat(line.getFormattedMessage())
-                .isEqualTo("Outbox event payload is not serializable; manual investigation required");
+            ILoggingEvent line = assertOneLine(
+                lines.stream().filter(event -> event.getLevel() == Level.ERROR).toList(),
+                Level.ERROR,
+                "Outbox event payload is not serializable; manual investigation required");
             assertThat(keyValues(line))
                 .containsEntry("event.reference", REF)
                 .containsEntry("tenant.message", "eventId evt-1, version 1");
-            assertThat(line.getThrowableProxy().getMessage()).contains("bad payload");
+            assertCause(line, failure.getClass(), "bad payload");
         }
 
         @Test
