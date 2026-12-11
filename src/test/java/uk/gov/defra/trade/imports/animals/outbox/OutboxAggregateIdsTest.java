@@ -7,13 +7,13 @@ import org.junit.jupiter.api.Test;
 class OutboxAggregateIdsTest {
 
     @Test
-    void aggregateIdOf_prefixesTheReferenceNumber() {
+    void aggregateIdOf_shouldPrefixTheReferenceNumber() {
         assertThat(OutboxAggregateIds.aggregateIdOf("GBN-AG-26-ABC123"))
             .isEqualTo("Imports.Notification.GBN-AG.GBN-AG-26-ABC123");
     }
 
     @Test
-    void referenceNumberOf_returnsTheBareReferenceForAnAggregateId() {
+    void referenceNumberOf_shouldReturnTheBareReference_whenGivenAnAggregateId() {
         String aggregateId = OutboxAggregateIds.aggregateIdOf("GBN-AG-26-ABC123");
 
         assertThat(OutboxAggregateIds.referenceNumberOf(aggregateId)).isEqualTo("GBN-AG-26-ABC123");
