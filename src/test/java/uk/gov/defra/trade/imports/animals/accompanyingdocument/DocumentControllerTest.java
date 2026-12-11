@@ -20,9 +20,10 @@ import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSess
 import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionFixtures.UPLOAD_ID;
 import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionFixtures.registerUploadRequest;
 import static uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionFixtures.registeredSession;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
@@ -541,12 +542,13 @@ class DocumentControllerTest {
       List<ILoggingEvent> events =
           loggedBy(DocumentController.class, () -> postScanResult(payload));
 
-      assertThat(events).extracting(ILoggingEvent::getFormattedMessage)
-          .containsExactly("Scan result received");
-      assertThat(keyValues(events.getFirst()))
-          .containsEntry(
+      assertOneLineWithFields(
+          events,
+          Level.INFO,
+          "Scan result received",
+          Map.of(
               "tenant.message",
-              "pathSegment pending, correlationId " + CORRELATION_ID + ", uploadStatus ready");
+              "pathSegment pending, correlationId " + CORRELATION_ID + ", uploadStatus ready"));
     }
 
     @Test

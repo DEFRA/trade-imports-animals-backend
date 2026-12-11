@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.utils.TransientMongoFailure.unknownCommitResultOnServerShutdown;
 import static uk.gov.defra.trade.imports.animals.utils.TransientMongoFailure.writeConflictOnOutboxCreation;
@@ -15,6 +13,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.mongodb.MongoException;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
@@ -70,18 +69,23 @@ class CommitRetryingMongoTransactionManagerTest {
         assertThat(warnings).hasSize(probe.commits());
         for (int attempt = 1; attempt <= warnings.size(); attempt++) {
             ILoggingEvent warning = warnings.get(attempt - 1);
-            assertThat(warning.getFormattedMessage()).isEqualTo("Mongo commit result unknown");
-            assertThat(keyValues(warning)).containsEntry("tenant.message", "attempt " + attempt);
-            assertCause(warning, failure.getClass(), failure.getMessage());
+            assertOneLineWithFieldsAndCause(
+                List.of(warning),
+                Level.WARN,
+                "Mongo commit result unknown",
+                Map.of("tenant.message", "attempt " + attempt),
+                failure.getClass(),
+                failure.getMessage());
         }
-        ILoggingEvent error = assertOneLine(
+        assertOneLineWithFieldsAndCause(
             events.stream().filter(event -> event.getLevel() == Level.ERROR).toList(),
             Level.ERROR,
-            "Mongo commit result still unknown");
-        assertThat(keyValues(error)).containsEntry(
-            "tenant.message",
-            "attempts " + probe.commits() + ", retryTimeoutMs " + RETRY_WINDOW_MS);
-        assertCause(error, failure.getClass(), failure.getMessage());
+            "Mongo commit result still unknown",
+            Map.of(
+                "tenant.message",
+                "attempts " + probe.commits() + ", retryTimeoutMs " + RETRY_WINDOW_MS),
+            failure.getClass(),
+            failure.getMessage());
     }
 
     private static final class CommitProbe extends CommitRetryingMongoTransactionManager {

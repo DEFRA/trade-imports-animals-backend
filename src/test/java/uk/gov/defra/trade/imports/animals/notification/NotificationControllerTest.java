@@ -10,8 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -33,6 +32,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -563,10 +563,13 @@ class NotificationControllerTest {
                         .header(ORGANISATION_ID_HEADER, ORG_ID))
                     .andExpect(status().isOk()));
 
-            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Notification copy requested");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", REF_1)
-                .containsEntry("tenant.message", "expectedConcurrencyToken 0");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Notification copy requested",
+                Map.of(
+                    "event.reference", REF_1,
+                    "tenant.message", "expectedConcurrencyToken 0"));
         }
 
         @Test
@@ -1256,23 +1259,27 @@ class NotificationControllerTest {
 
         @Test
         void softDelete_shouldLogTheActorIdAsUserId_whenTheActorCarriesOne() {
-            ILoggingEvent line = softDeleteLineWithActor("{\"id\": \"contact-guid-001\"}");
+            List<ILoggingEvent> lines = softDeleteLinesWithActor("{\"id\": \"contact-guid-001\"}");
 
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", REF_1)
-                .containsEntry("user.id", "contact-guid-001");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Notification soft delete requested",
+                Map.of("event.reference", REF_1, "user.id", "contact-guid-001"));
         }
 
         @Test
         void softDelete_shouldLogNoUserId_whenTheActorCarriesNoId() {
-            ILoggingEvent line = softDeleteLineWithActor("{\"displayName\": \"Jane Farmer\"}");
+            List<ILoggingEvent> lines = softDeleteLinesWithActor("{\"displayName\": \"Jane Farmer\"}");
 
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", REF_1)
-                .doesNotContainKey("user.id");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Notification soft delete requested",
+                Map.of("event.reference", REF_1));
         }
 
-        private ILoggingEvent softDeleteLineWithActor(String actorBody) {
+        private List<ILoggingEvent> softDeleteLinesWithActor(String actorBody) {
             NotificationAggregate deleted = new NotificationAggregate();
             deleted.setReferenceNumber(REF_1);
             when(notificationService.softDeleteNotification(eq(REF_1), any(), any(), anyString()))
@@ -1285,7 +1292,7 @@ class NotificationControllerTest {
                         .content(actorBody))
                     .andExpect(status().isOk()));
 
-            return assertOneLine(lines, Level.INFO, "Notification soft delete requested");
+            return lines;
         }
     }
 
@@ -1304,11 +1311,9 @@ class NotificationControllerTest {
                 mockMvc.perform(request.header(ORGANISATION_ID_HEADER, ORG_ID))
                     .andExpect(status().isOk()));
 
-            ILoggingEvent line = assertOneLine(lines, Level.INFO, message);
-            assertThat(keyValues(line))
-                .containsEntry("user.id", "contact-guid-001")
-                .containsAllEntriesOf(otherFields)
-                .hasSize(otherFields.size() + 1);
+            Map<String, Object> expectedFields = new LinkedHashMap<>(otherFields);
+            expectedFields.put("user.id", "contact-guid-001");
+            assertOneLineWithFields(lines, Level.INFO, message, expectedFields);
         }
 
         static Stream<Arguments> traderWriteRoutesCarryingAnActor() {
@@ -1379,10 +1384,11 @@ class NotificationControllerTest {
                         .queryParam("concurrencyToken", "0"))
                     .andExpect(status().isBadRequest()));
 
-            ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused request");
-            assertThat(keyValues(line))
-                .containsEntry("event.reason", "organisation-header-missing")
-                .hasSize(1);
+            assertOneLineWithFields(
+                lines,
+                Level.WARN,
+                "Refused request",
+                Map.of("event.reason", "organisation-header-missing"));
         }
     }
 }

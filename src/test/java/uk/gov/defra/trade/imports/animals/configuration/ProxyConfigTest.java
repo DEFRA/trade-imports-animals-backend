@@ -11,13 +11,14 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.net.ProxySelector;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
-
 import uk.gov.defra.trade.imports.animals.logging.ExceptionWithoutInput;
+
 class ProxyConfigTest {
 
     private final ProxyConfig proxyConfig = new ProxyConfig();
@@ -95,8 +96,11 @@ class ProxyConfigTest {
 
             assertThat(System.getProperty("http.proxyHost")).isEqualTo("proxy.example");
             assertThat(System.getProperty("https.proxyPort")).isEqualTo("3128");
-            ILoggingEvent event = assertOneLine(events, Level.INFO, "HTTP proxy configured");
-            assertThat(keyValues(event).get("tenant.message")).isEqualTo("host proxy.example, port 3128");
+            assertOneLineWithFields(
+                events,
+                Level.INFO,
+                "HTTP proxy configured",
+                Map.of("tenant.message", "host proxy.example, port 3128"));
         } finally {
             ProxySelector.setDefault(originalSelector);
         }

@@ -2,8 +2,7 @@ package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
 import static uk.gov.defra.trade.imports.animals.utils.TransientMongoFailure.transientNetworkFailureAtCommit;
@@ -15,6 +14,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,16 +72,13 @@ class TransientTransactionRetryInterceptorTest {
         List<ILoggingEvent> events = interceptorLogEventsDuring(
             () -> assertThatThrownBy(proxied(work)::run).isInstanceOf(RuntimeException.class));
 
-        assertThat(events)
-            .filteredOn(event -> event.getLevel() == Level.ERROR)
-            .singleElement()
-            .satisfies(event -> {
-                assertThat(event.getFormattedMessage())
-                    .isEqualTo("Transient Mongo transaction still failing");
-                assertThat(keyValues(event)).containsEntry(
-                    "tenant.message", "attempts " + MAX_ATTEMPTS + ", method " + workRunLabel());
-                assertCause(event, failure.getClass(), failure.getMessage());
-            });
+        assertOneLineWithFieldsAndCause(
+            events.stream().filter(event -> event.getLevel() == Level.ERROR).toList(),
+            Level.ERROR,
+            "Transient Mongo transaction still failing",
+            Map.of("tenant.message", "attempts " + MAX_ATTEMPTS + ", method " + workRunLabel()),
+            failure.getClass(),
+            failure.getMessage());
         assertThat(messagesAt(Level.WARN, events)).hasSize(MAX_ATTEMPTS - 1);
     }
 
@@ -134,14 +131,13 @@ class TransientTransactionRetryInterceptorTest {
         List<ILoggingEvent> events = interceptorLogEventsDuring(() -> results.add(proxied(work).run()));
 
         assertThat(results).containsExactly(RESULT);
-        assertThat(events)
-            .filteredOn(event -> event.getLevel() == Level.WARN)
-            .singleElement()
-            .satisfies(event -> {
-                assertCause(event, failure.getClass(), failure.getMessage());
-                assertThat(keyValues(event)).containsEntry(
-                    "tenant.message", "method " + workRunLabel() + ", attempt 1/" + MAX_ATTEMPTS);
-            });
+        assertOneLineWithFieldsAndCause(
+            events.stream().filter(event -> event.getLevel() == Level.WARN).toList(),
+            Level.WARN,
+            "Retrying transient Mongo transaction",
+            Map.of("tenant.message", "method " + workRunLabel() + ", attempt 1/" + MAX_ATTEMPTS),
+            failure.getClass(),
+            failure.getMessage());
     }
 
     private static String workRunLabel() {

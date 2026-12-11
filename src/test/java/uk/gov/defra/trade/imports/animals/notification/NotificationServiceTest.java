@@ -20,16 +20,15 @@ import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DELETED;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DRAFT;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.SUBMITTED;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedLinesOf;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedLinesOf;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.consignors;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.destinations;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.species;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.transporters;
-import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.LoggedLine;
 
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.LoggedLine;
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -671,6 +670,7 @@ class NotificationServiceTest {
             verify(lockProvider, times(2)).lock(any());
             verify(outboxService).appendEvent(any(), eq(OutboxEventType.NOTIFICATION_EDITED), any(), any());
         }
+
         @Test
         void saveNotification_shouldLogOneWarningNamingTheOperationAndTheRetry_whenFirstLockAttemptFails() {
             String referenceNumber = "GBN-AG-26-RETRY2";
@@ -699,7 +699,6 @@ class NotificationServiceTest {
                     "event.reference", referenceNumber,
                     "tenant.message", "operation NOTIFICATION_EDITED, retry 1/2"));
         }
-
 
         @Test
         void saveNotification_shouldSaveBeforeAppendingOutboxEvent() {
@@ -2771,11 +2770,13 @@ class NotificationServiceTest {
         }
 
         private void assertOnlyAccessDeniedLogged(ThrowingRunnable action) {
-            ILoggingEvent line = assertOneLine(
-                loggedBy(NotificationService.class, action), Level.WARN, "Trader notification access denied");
-            assertThat(keyValues(line)).containsOnly(
-                Map.entry("event.reference", REFERENCE),
-                Map.entry("event.reason", "notification-belongs-to-another-organisation"));
+            assertOneLineWithFields(
+                loggedBy(NotificationService.class, action),
+                Level.WARN,
+                "Trader notification access denied",
+                Map.of(
+                    "event.reference", REFERENCE,
+                    "event.reason", "notification-belongs-to-another-organisation"));
         }
 
         @Test

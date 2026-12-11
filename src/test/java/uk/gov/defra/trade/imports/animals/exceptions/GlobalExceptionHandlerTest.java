@@ -7,7 +7,8 @@ import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.asWrittenByEcsEncoder;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -325,7 +326,6 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().getProperties()).doesNotContainKey("traceId");
     }
 
-    private MethodArgumentTypeMismatchException typeMismatchException(String value) {
     @Test
     void handleValidationException_shouldLogTheStandInAndNoRejectedValue() {
         MethodArgumentNotValidException exception = createValidationException(
@@ -362,6 +362,7 @@ class GlobalExceptionHandlerTest {
         assertThat(asWrittenByEcsEncoder(line).toString()).doesNotContain("rejected-token-value");
     }
 
+    private MethodArgumentTypeMismatchException typeMismatchException(String value) {
         try {
             MethodParameter methodParameter = new MethodParameter(this.getClass().getDeclaredMethod("setUp"), -1);
             return new MethodArgumentTypeMismatchException(
@@ -698,14 +699,15 @@ class GlobalExceptionHandlerTest {
         List<ILoggingEvent> events = loggedAtErrorDuring(
             () -> exceptionHandler.handleOutboxWriteException(exception));
 
-        assertThat(events).singleElement().satisfies(event -> {
-            assertThat(event.getFormattedMessage()).isEqualTo("Outbox write failed");
-            assertThat(keyValues(event))
-                .containsEntry("event.reference", "GBN-AG-26-ABC123")
-                .containsEntry("tenant.message", "version 4, correlationId correlation-abc");
-            assertThat(event.getThrowableProxy().getMessage())
-                .isEqualTo("Duplicate aggregateVersion on outbox insert");
-        });
+        assertOneLineWithFieldsAndCause(
+            events,
+            Level.ERROR,
+            "Outbox write failed",
+            Map.of(
+                "event.reference", "GBN-AG-26-ABC123",
+                "tenant.message", "version 4, correlationId correlation-abc"),
+            OutboxWriteException.class,
+            "Duplicate aggregateVersion on outbox insert");
     }
 
     @Test

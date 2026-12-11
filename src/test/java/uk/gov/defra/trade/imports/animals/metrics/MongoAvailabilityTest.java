@@ -1,8 +1,8 @@
 package uk.gov.defra.trade.imports.animals.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.MongoClusterEvents.connected;
 import static uk.gov.defra.trade.imports.animals.testsupport.MongoClusterEvents.failing;
@@ -13,9 +13,11 @@ import static uk.gov.defra.trade.imports.animals.testsupport.MongoClusterEvents.
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import com.mongodb.MongoSocketOpenException;
 import com.mongodb.ServerAddress;
 import com.mongodb.connection.ServerType;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -121,13 +123,13 @@ class MongoAvailabilityTest {
               report(availability, failing(FIRST), failing(SECOND));
             });
 
-    ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "MongoDB is unavailable, no server accepts writes");
-    assertThat(keyValues(line))
-        .containsEntry(
-            "tenant.message",
-            "failedServers mongo-1:27017,mongo-2:27017");
-    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("refused");
+    assertOneLineWithFieldsAndCause(
+        lines,
+        Level.WARN,
+        "MongoDB is unavailable, no server accepts writes",
+        Map.of("tenant.message", "failedServers mongo-1:27017,mongo-2:27017"),
+        MongoSocketOpenException.class,
+        "refused");
   }
 
   @Test
@@ -142,13 +144,13 @@ class MongoAvailabilityTest {
               report(availability, failing(FIRST), secondary(SECOND));
             });
 
-    ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "MongoDB is unavailable, no server accepts writes");
-    assertThat(keyValues(line))
-        .containsEntry(
-            "tenant.message",
-            "connectedServers mongo-2:27017, failedServers mongo-1:27017");
-    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("refused");
+    assertOneLineWithFieldsAndCause(
+        lines,
+        Level.WARN,
+        "MongoDB is unavailable, no server accepts writes",
+        Map.of("tenant.message", "connectedServers mongo-2:27017, failedServers mongo-1:27017"),
+        MongoSocketOpenException.class,
+        "refused");
   }
 
   @Test
@@ -161,9 +163,11 @@ class MongoAvailabilityTest {
               report(availability, primary(FIRST), primary(SECOND));
             });
 
-    ILoggingEvent line = assertOneLine(lines, Level.INFO, "MongoDB is available");
-    assertThat(keyValues(line))
-        .containsEntry("tenant.message", "servers mongo-1:27017,mongo-2:27017");
+    assertOneLineWithFields(
+        lines,
+        Level.INFO,
+        "MongoDB is available",
+        Map.of("tenant.message", "servers mongo-1:27017,mongo-2:27017"));
   }
 
   @Test
@@ -179,10 +183,11 @@ class MongoAvailabilityTest {
             });
 
     assertThat(availability.state()).isEqualTo(Availability.UNKNOWN);
-    ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "MongoDB availability is unknown until every server is checked");
-    assertThat(keyValues(line))
-        .containsEntry("tenant.message", "servers mongo-1:27017,mongo-2:27017");
+    assertOneLineWithFields(
+        lines,
+        Level.WARN,
+        "MongoDB availability is unknown until every server is checked",
+        Map.of("tenant.message", "servers mongo-1:27017,mongo-2:27017"));
   }
 
   @Test

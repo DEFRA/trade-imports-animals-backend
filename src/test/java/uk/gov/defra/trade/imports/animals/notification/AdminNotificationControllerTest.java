@@ -1,6 +1,5 @@
 package uk.gov.defra.trade.imports.animals.notification;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -13,8 +12,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static uk.gov.defra.trade.imports.animals.filter.AdminSecretFilterRefusal.assertOnlyRefusalLogged;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static uk.gov.defra.trade.imports.animals.filter.AdminSecretFilterRefusal.assertOnlyRefusalLogged;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
 import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.deleteAllNotifications;
@@ -26,6 +25,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -204,11 +204,11 @@ class AdminNotificationControllerTest {
                         .header(HEADER_USER_ID, "user-123"))
                     .andExpect(status().isOk()));
 
-            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Outbox replay requested");
-            assertThat(keyValues(line))
-                .containsOnlyKeys("event.reference", "user.id")
-                .containsEntry("event.reference", REF_1)
-                .containsEntry("user.id", "user-123");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Outbox replay requested",
+                Map.of("event.reference", REF_1, "user.id", "user-123"));
         }
 
         @Test
@@ -276,11 +276,13 @@ class AdminNotificationControllerTest {
                         .content(objectMapper.writeValueAsString(referenceNumbers)))
                     .andExpect(status().isNoContent()));
 
-            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Delete of notifications requested");
-            assertThat(keyValues(line))
-                .containsOnlyKeys("tenant.message", "user.id")
-                .containsEntry("tenant.message", "referenceNumbers " + REF_1 + "," + REF_2)
-                .containsEntry("user.id", "user-123");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Delete of notifications requested",
+                Map.of(
+                    "tenant.message", "referenceNumbers " + REF_1 + "," + REF_2,
+                    "user.id", "user-123"));
         }
 
         @Test
@@ -400,10 +402,11 @@ class AdminNotificationControllerTest {
                         .header(AdminSecretFilter.HEADER_NAME, "not-the-secret"))
                     .andExpect(status().isUnauthorized()));
 
-            ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused privileged request");
-            assertThat(keyValues(line))
-                .containsEntry("event.reason", "admin-secret-mismatch")
-                .hasSize(1);
+            assertOneLineWithFields(
+                lines,
+                Level.WARN,
+                "Refused privileged request",
+                Map.of("event.reason", "admin-secret-mismatch"));
             verifyNoInteractions(notificationService);
         }
 
@@ -426,9 +429,11 @@ class AdminNotificationControllerTest {
                         .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                     .andExpect(status().isOk()));
 
-            ILoggingEvent line =
-                assertOneLine(lines, Level.INFO, "Delete of all notifications requested");
-            assertThat(keyValues(line)).containsOnlyKeys("user.id").containsEntry("user.id", "user-123");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Delete of all notifications requested",
+                Map.of("user.id", "user-123"));
         }
 
         @Test

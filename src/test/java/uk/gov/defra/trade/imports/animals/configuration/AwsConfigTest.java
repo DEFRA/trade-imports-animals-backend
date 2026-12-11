@@ -7,14 +7,14 @@ import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import software.amazon.awssdk.services.sts.StsClient;
@@ -38,8 +38,11 @@ class AwsConfigTest {
 
         List<ILoggingEvent> events = loggedBy(AwsConfig.class, () -> awsConfig.s3Client().close());
 
-        ILoggingEvent event = assertOneLine(events, Level.INFO, "Using S3 endpoint override");
-        assertThat(keyValues(event).get("tenant.message")).isEqualTo("endpoint " + ENDPOINT);
+        assertOneLineWithFields(
+            events,
+            Level.INFO,
+            "Using S3 endpoint override",
+            Map.of("tenant.message", "endpoint " + ENDPOINT));
     }
 
     @Test
@@ -48,8 +51,11 @@ class AwsConfigTest {
 
         List<ILoggingEvent> events = loggedBy(AwsConfig.class, () -> awsConfig.snsClient().close());
 
-        ILoggingEvent event = assertOneLine(events, Level.INFO, "Using SNS endpoint override");
-        assertThat(keyValues(event).get("tenant.message")).isEqualTo("endpoint " + ENDPOINT);
+        assertOneLineWithFields(
+            events,
+            Level.INFO,
+            "Using SNS endpoint override",
+            Map.of("tenant.message", "endpoint " + ENDPOINT));
     }
 
     @Test

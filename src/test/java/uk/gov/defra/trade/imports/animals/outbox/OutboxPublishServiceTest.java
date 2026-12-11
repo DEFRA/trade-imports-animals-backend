@@ -13,7 +13,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assert
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.spi.ILoggingEvent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -259,8 +258,9 @@ class OutboxPublishServiceTest {
                 loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
                 Level.ERROR,
                 "Skipping outbox event with null payload",
-                REFERENCE_NUMBER,
-                "eventId event-1, version 1");
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"));
         }
 
         @Test
@@ -272,16 +272,17 @@ class OutboxPublishServiceTest {
                 loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
                 Level.INFO,
                 "Published outbox event",
-                REFERENCE_NUMBER,
-                "eventId event-1, version 1");
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"));
         }
 
         @Test
         void shouldLogTheSnsFailureWithTheCauseTheReferenceNumberAndTheEventIdAndVersion() {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
             stubPendingEvents(List.of(event));
-            when(snsClient.publish(any(PublishRequest.class)))
-                .thenThrow(SnsException.builder().message("SNS unavailable").build());
+            SnsException failure = (SnsException) SnsException.builder().message("SNS unavailable").build();
+            when(snsClient.publish(any(PublishRequest.class))).thenThrow(failure);
 
             assertOneLineWithFieldsAndCause(
                 loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
@@ -492,7 +493,6 @@ class OutboxPublishServiceTest {
         }
     }
 
-    private void stubRepositoryServing(List<OutboxEvent> backlog) {
     private OutboxPublishService serviceWhoseMapperFailsWith(JsonProcessingException failure)
         throws JsonProcessingException {
         ObjectMapper failingMapper = mock(ObjectMapper.class);
@@ -504,6 +504,7 @@ class OutboxPublishServiceTest {
                 new OutboxConfig.Sns(TOPIC_ARN)));
     }
 
+    private void stubRepositoryServing(List<OutboxEvent> backlog) {
         stubPendingEvents(backlog);
         when(outboxEventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }

@@ -1,10 +1,9 @@
 package uk.gov.defra.trade.imports.animals.outbox;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,10 +28,12 @@ class OutboxEventLogTest {
             Level.INFO,
             () -> OutboxEventLog.about(LOG.atInfo(), event).log("Outbox event published"));
 
-    ILoggingEvent line = CapturedLogs.assertOneLine(lines, Level.INFO, "Outbox event published");
-    assertThat(CapturedLogs.keyValues(line))
-        .containsEntry("event.reference", "GBN-AG-26-ABC123")
-        .containsEntry("tenant.message", "eventId event-1, version 3")
-        .hasSize(2);
+    CapturedLogs.assertOneLineWithFields(
+        lines,
+        Level.INFO,
+        "Outbox event published",
+        Map.of(
+            "event.reference", "GBN-AG-26-ABC123",
+            "tenant.message", "eventId event-1, version 3"));
   }
 }

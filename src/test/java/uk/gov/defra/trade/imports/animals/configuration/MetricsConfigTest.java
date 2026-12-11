@@ -2,7 +2,7 @@ package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
@@ -11,6 +11,7 @@ import io.micrometer.core.annotation.Counted;
 import io.micrometer.core.annotation.Timed;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.boot.ApplicationRunner;
@@ -72,11 +73,11 @@ class MetricsConfigTest {
                         .run(
                             context -> assertThat(context).hasSingleBean(EmfMeterRegistry.class)));
 
-        ILoggingEvent line =
-            assertOneLine(logged, Level.INFO, "Publishing metrics to CloudWatch");
-        assertThat(keyValues(line))
-            .containsEntry(
-                "tenant.message", "namespace trade-imports-animals-backend, step PT1M");
+        assertOneLineWithFields(
+            logged,
+            Level.INFO,
+            "Publishing metrics to CloudWatch",
+            Map.of("tenant.message", "namespace trade-imports-animals-backend, step PT1M"));
     }
 
     @Test
@@ -95,17 +96,16 @@ class MetricsConfigTest {
                                         assertThat(context)
                                             .hasSingleBean(EmfMeterRegistry.class)));
 
-            ILoggingEvent line =
-                assertOneLine(
-                    logged.stream()
-                        .filter(
-                            event ->
-                                event.getFormattedMessage()
-                                    .equals("Writing metrics to the EMF environment"))
-                        .toList(),
-                    Level.INFO,
-                    "Writing metrics to the EMF environment");
-            assertThat(keyValues(line)).containsEntry("tenant.message", "environment Local");
+            assertOneLineWithFields(
+                logged.stream()
+                    .filter(
+                        event ->
+                            event.getFormattedMessage()
+                                .equals("Writing metrics to the EMF environment"))
+                    .toList(),
+                Level.INFO,
+                "Writing metrics to the EMF environment",
+                Map.of("tenant.message", "environment Local"));
             assertThat(EnvironmentConfigurationProvider.getConfig().getEnvironmentOverride())
                 .isEqualTo(Environments.Local);
         } finally {

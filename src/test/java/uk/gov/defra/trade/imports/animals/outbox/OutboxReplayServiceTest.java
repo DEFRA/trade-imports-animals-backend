@@ -10,15 +10,15 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -182,11 +182,14 @@ class OutboxReplayServiceTest {
             List<ILoggingEvent> lines =
                 loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
 
-            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Outbox events replayed");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", REF)
-                .containsEntry("user.id", "user-abc")
-                .containsEntry("tenant.message", "foundCount 2, publishedCount 2");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Outbox events replayed",
+                Map.of(
+                    "event.reference", REF,
+                    "user.id", "user-abc",
+                    "tenant.message", "foundCount 2, publishedCount 2"));
         }
 
         @Test
@@ -201,14 +204,14 @@ class OutboxReplayServiceTest {
             List<ILoggingEvent> lines =
                 loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
 
-            ILoggingEvent line = assertOneLine(
+            assertOneLineWithFields(
                 lines.stream().filter(event -> event.getLevel() != Level.ERROR).toList(),
                 Level.WARN,
-                "Outbox replay failed");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", REF)
-                .containsEntry("user.id", "user-abc")
-                .containsEntry("tenant.message", "foundCount 2, publishedCount 1");
+                "Outbox replay failed",
+                Map.of(
+                    "event.reference", REF,
+                    "user.id", "user-abc",
+                    "tenant.message", "foundCount 2, publishedCount 1"));
         }
 
         @Test
@@ -222,14 +225,15 @@ class OutboxReplayServiceTest {
             List<ILoggingEvent> lines =
                 loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
 
-            ILoggingEvent line = assertOneLine(
+            assertOneLineWithFieldsAndCause(
                 lines.stream().filter(event -> event.getLevel() == Level.ERROR).toList(),
                 Level.ERROR,
-                "Outbox event payload is not serializable; manual investigation required");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", REF)
-                .containsEntry("tenant.message", "eventId evt-1, version 1");
-            assertCause(line, failure.getClass(), "bad payload");
+                "Outbox event payload is not serializable; manual investigation required",
+                Map.of(
+                    "event.reference", REF,
+                    "tenant.message", "eventId evt-1, version 1"),
+                failure.getClass(),
+                "bad payload");
         }
 
         @Test

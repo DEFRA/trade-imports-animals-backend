@@ -6,8 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
@@ -145,10 +144,13 @@ class OutboxServiceTest {
             List<ILoggingEvent> lines = loggedBy(OutboxService.class, () -> outboxService.appendEvent(
                 notificationAggregate, OutboxEventType.NOTIFICATION_SUBMITTED, "trace-001", null));
 
-            ILoggingEvent line = assertOneLine(lines, Level.INFO, "Outbox event written");
-            assertThat(keyValues(line))
-                .containsEntry("event.reference", "GBN-AG-26-ABC123")
-                .containsEntry("tenant.message", "eventId " + savedEvent().getEventId() + ", version 1");
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Outbox event written",
+                Map.of(
+                    "event.reference", "GBN-AG-26-ABC123",
+                    "tenant.message", "eventId " + savedEvent().getEventId() + ", version 1"));
         }
 
         @Test

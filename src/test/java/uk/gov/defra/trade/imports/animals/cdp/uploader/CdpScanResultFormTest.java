@@ -2,7 +2,7 @@ package uk.gov.defra.trade.imports.animals.cdp.uploader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
@@ -184,13 +184,11 @@ class CdpScanResultFormTest {
 
       List<ILoggingEvent> events = logEventsWhileDeserializing(json);
 
-      assertThat(events).singleElement().satisfies(event -> {
-        assertThat(event.getLevel()).isEqualTo(Level.WARN);
-        assertThat(event.getFormattedMessage())
-            .isEqualTo(
-                "Scan result form field is an object with no fileId, so no file entry was recorded");
-        assertThat(keyValues(event)).containsEntry("tenant.message", "fieldName declaration");
-      });
+      assertOneLineWithFields(
+          events,
+          Level.WARN,
+          "Scan result form field is an object with no fileId, so no file entry was recorded",
+          Map.of("tenant.message", "fieldName declaration"));
     }
 
     @Test

@@ -1,9 +1,8 @@
 package uk.gov.defra.trade.imports.animals.configuration.tls;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
@@ -82,9 +81,13 @@ fA==
         List<ILoggingEvent> lines = loggedBy(CertificateLoader.class,
             () -> loaded.add(certificateLoader.loadCustomCertificate()));
 
-        ILoggingEvent line = assertOneLine(lines, Level.INFO, "Successfully loaded certificate");
-        assertThat(keyValues(line)).containsOnly(Map.entry(
-            "tenant.message", "subject " + loaded.getFirst().getSubjectX500Principal().getName()));
+        assertOneLineWithFields(
+            lines,
+            Level.INFO,
+            "Successfully loaded certificate",
+            Map.of(
+                "tenant.message",
+                "subject " + loaded.getFirst().getSubjectX500Principal().getName()));
     }
 
     @Test

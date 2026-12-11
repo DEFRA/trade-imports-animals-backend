@@ -2,7 +2,6 @@ package uk.gov.defra.trade.imports.animals.accompanyingdocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -184,8 +183,9 @@ class DocumentServiceTest {
               () -> documentService.registerUpload("GBN-AG-26-REG001", request)),
           Level.INFO,
           "Registered upload session",
-          "GBN-AG-26-REG001",
-          "uploadId upload-id-reg, correlationId correlation-id-reg");
+          Map.of(
+              "event.reference", "GBN-AG-26-REG001",
+              "tenant.message", "uploadId upload-id-reg, correlationId correlation-id-reg"));
     }
 
     @Test
@@ -203,10 +203,10 @@ class DocumentServiceTest {
                   .isInstanceOf(ConflictException.class)),
           Level.WARN,
           "Refused duplicate upload session",
-          "GBN-AG-26-CNCR00",
-          "uploadId upload-id-dup, correlationId correlation-id-dup");
-
-      assertThat(keyValues(refusal)).containsEntry("event.reason", "upload-session-exists");
+          Map.of(
+              "event.reference", "GBN-AG-26-CNCR00",
+              "tenant.message", "uploadId upload-id-dup, correlationId correlation-id-dup",
+              "event.reason", "upload-session-exists"));
     }
   }
 
@@ -320,12 +320,11 @@ class DocumentServiceTest {
       List<ILoggingEvent> events = loggedBy(DocumentService.class,
           () -> claimed.add(documentService.claimUpload(UPLOAD_ID, request)));
 
-      ILoggingEvent warning = assertOneLine(
+      assertOneLineWithFields(
           events.stream().filter(event -> event.getLevel() == Level.WARN).toList(),
           Level.WARN,
-          "Notification not found, so its new document has no expireAt");
-      assertThat(keyValues(warning))
-          .containsEntry("event.reference", NOTIFICATION_REFERENCE_NUMBER);
+          "Notification not found, so its new document has no expireAt",
+          Map.of("event.reference", NOTIFICATION_REFERENCE_NUMBER));
       assertThat(claimed).singleElement()
           .satisfies(document -> assertThat(document.getExpireAt()).isNull());
     }
@@ -352,8 +351,9 @@ class DocumentServiceTest {
           loggedBy(DocumentService.class, () -> documentService.claimUpload(UPLOAD_ID, request)),
           Level.INFO,
           "Claimed upload",
-          NOTIFICATION_REFERENCE_NUMBER,
-          "uploadId " + UPLOAD_ID + ", correlationId " + CORRELATION_ID);
+          Map.of(
+              "event.reference", NOTIFICATION_REFERENCE_NUMBER,
+              "tenant.message", "uploadId " + UPLOAD_ID + ", correlationId " + CORRELATION_ID));
     }
 
     @Test
@@ -547,9 +547,11 @@ class DocumentServiceTest {
               () -> documentService.handleScanResult(readyPayload(correlationId))),
           Level.INFO,
           "Scan result recorded",
-          "GBN-AG-26-SCN004",
-          "uploadId upload-scan-logged, correlationId corr-scan-logged, "
-              + "scanStatus COMPLETE, documentExisted false");
+          Map.of(
+              "event.reference", "GBN-AG-26-SCN004",
+              "tenant.message",
+                  "uploadId upload-scan-logged, correlationId corr-scan-logged, "
+                      + "scanStatus COMPLETE, documentExisted false"));
     }
 
     @Test
@@ -605,14 +607,13 @@ class DocumentServiceTest {
     void deleteForNotificationReferenceNumbers_shouldLogThatDocumentsAndSessionsAreDeleted() {
       List<String> notificationReferenceNumbers = List.of("GBN-AG-26-000111", "GBN-AG-26-000222");
 
-      ILoggingEvent line = assertOneLine(
+      assertOneLineWithFields(
           loggedBy(DocumentService.class,
               () -> documentService.deleteForNotificationReferenceNumbers(
                   notificationReferenceNumbers)),
           Level.INFO,
-          "Deleting accompanying documents and upload sessions for notifications");
-
-      assertThat(keyValues(line)).containsEntry("tenant.message", "notificationCount 2");
+          "Deleting accompanying documents and upload sessions for notifications",
+          Map.of("tenant.message", "notificationCount 2"));
     }
 
     @Test
@@ -636,14 +637,12 @@ class DocumentServiceTest {
       when(accompanyingDocumentRepository.findByUploadId("upload-id-del"))
           .thenReturn(Optional.of(document));
 
-      ILoggingEvent line = assertOneLine(
+      assertOneLineWithFields(
           loggedBy(DocumentService.class,
               () -> documentService.deleteByUploadId("upload-id-del")),
           Level.INFO,
-          "Deleted AccompanyingDocument and its session");
-
-      assertThat(keyValues(line))
-          .containsOnly(entry("tenant.message",
+          "Deleted AccompanyingDocument and its session",
+          Map.of("tenant.message",
               "uploadId upload-id-del, correlationId correlation-id-del"));
     }
   }
