@@ -103,7 +103,7 @@ public class DocumentService {
             document.getUploadId(),
             document.getCorrelationId(),
             "scanStatus", document.getScanStatus(),
-            "document", documentExisted ? "already existed" : "created by this callback")
+            "documentExisted", documentExisted)
         .log("Scan result recorded");
   }
 
