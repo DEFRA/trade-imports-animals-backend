@@ -40,8 +40,8 @@ import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 class OutboxPublishServiceTest {
 
     private static final String TOPIC_ARN = "arn:aws:sns:eu-west-2:000000000000:test-topic.fifo";
-    private static final String BARE_REFERENCE = "GBN-AG-26-ABC123";
-    private static final String AGGREGATE_ID = OutboxAggregateIds.aggregateIdOf(BARE_REFERENCE);
+    private static final String REFERENCE_NUMBER = "GBN-AG-26-ABC123";
+    private static final String AGGREGATE_ID = OutboxAggregateIds.aggregateIdOf(REFERENCE_NUMBER);
 
     @Mock
     private OutboxEventRepository outboxEventRepository;
@@ -248,7 +248,7 @@ class OutboxPublishServiceTest {
         }
 
         @Test
-        void shouldLogTheSkipUnderAFixedMessageWithTheBareReferenceAndTheEventIdAndVersion() {
+        void shouldLogTheSkipUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
             event.setData(null);
             when(outboxEventRepository
@@ -260,12 +260,12 @@ class OutboxPublishServiceTest {
                 () -> outboxPublishService.publishUnpublishedEvents(),
                 Level.ERROR,
                 "Skipping outbox event with null payload",
-                BARE_REFERENCE,
+                REFERENCE_NUMBER,
                 "eventId event-1, version 1");
         }
 
         @Test
-        void shouldLogThePublishUnderAFixedMessageWithTheBareReferenceAndTheEventIdAndVersion() {
+        void shouldLogThePublishUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
@@ -277,12 +277,12 @@ class OutboxPublishServiceTest {
                 () -> outboxPublishService.publishUnpublishedEvents(),
                 Level.INFO,
                 "Published outbox event",
-                BARE_REFERENCE,
+                REFERENCE_NUMBER,
                 "eventId event-1, version 1");
         }
 
         @Test
-        void shouldLogTheSnsFailureWithTheCauseTheBareReferenceAndTheEventIdAndVersion() {
+        void shouldLogTheSnsFailureWithTheCauseTheReferenceNumberAndTheEventIdAndVersion() {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
@@ -295,7 +295,7 @@ class OutboxPublishServiceTest {
                 () -> outboxPublishService.publishUnpublishedEvents(),
                 Level.ERROR,
                 "Failed to publish outbox event",
-                BARE_REFERENCE,
+                REFERENCE_NUMBER,
                 "eventId event-1, version 1");
             assertThat(line.getThrowableProxy().getMessage()).contains("SNS unavailable");
         }
