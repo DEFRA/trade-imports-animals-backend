@@ -78,7 +78,7 @@ class AwsConfigTest {
     }
 
     @Test
-    void getWebIdentityToken_whenStsIssuesAToken_returnsItAndLogsWhenItWasIssued() {
+    void getWebIdentityToken_whenStsIssuesAToken_returnsItAndLogsOneLineWithNoTenantMessage() {
         StsClient stsClient = mock(StsClient.class);
         when(stsClient.getWebIdentityToken(any(GetWebIdentityTokenRequest.class)))
             .thenReturn(GetWebIdentityTokenResponse.builder().webIdentityToken("token-1").build());
@@ -89,8 +89,7 @@ class AwsConfigTest {
             List<ILoggingEvent> events = loggedBy(
                 AwsConfig.class, () -> tokens.add(awsConfig.getWebIdentityToken()));
 
-            ILoggingEvent event = assertOneLine(events, Level.INFO, "STS WebIdentityToken issued");
-            assertThat(keyValues(event).get("tenant.message").toString()).startsWith("issuedAt ");
+            assertOneLineWithFields(events, Level.INFO, "STS WebIdentityToken issued", Map.of());
         }
 
         assertThat(tokens).containsExactly("token-1");
