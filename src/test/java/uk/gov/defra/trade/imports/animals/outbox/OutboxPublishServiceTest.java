@@ -287,9 +287,30 @@ class OutboxPublishServiceTest {
                 loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
                 Level.ERROR,
                 "Failed to publish outbox event",
-                REFERENCE_NUMBER,
-                "eventId event-1, version 1");
-            assertThat(line.getThrowableProxy().getMessage()).contains("SNS unavailable");
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"),
+                SnsException.class,
+                failure.getMessage());
+        }
+
+        @Test
+        void shouldLogTheSerializationFailureWithTheCauseTheReferenceNumberAndTheEventIdAndVersion()
+            throws Exception {
+            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
+            stubPendingEvents(List.of(event));
+            JsonProcessingException failure = new JsonProcessingException("not serializable") {};
+            OutboxPublishService service = serviceWhoseMapperFailsWith(failure);
+
+            assertOneLineWithFieldsAndCause(
+                loggedBy(OutboxPublishService.class, service::publishUnpublishedEvents),
+                Level.ERROR,
+                "Outbox event payload is not serializable; manual investigation required",
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"),
+                failure.getClass(),
+                "not serializable");
         }
 
         @Test
@@ -330,14 +351,8 @@ class OutboxPublishServiceTest {
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
-            ObjectMapper failingMapper = mock(ObjectMapper.class);
-            when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new JsonProcessingException("not serializable") {});
-            OutboxPublishService service = new OutboxPublishService(
-                outboxEventRepository, snsClient, failingMapper,
-                new OutboxConfig(
-                    new OutboxConfig.Poller(2000, 10, 500, null, null, true),
-                    new OutboxConfig.Sns(TOPIC_ARN)));
+            OutboxPublishService service =
+                serviceWhoseMapperFailsWith(new JsonProcessingException("not serializable") {});
 
             // When
             int published = service.publishUnpublishedEvents();
@@ -478,6 +493,17 @@ class OutboxPublishServiceTest {
     }
 
     private void stubRepositoryServing(List<OutboxEvent> backlog) {
+    private OutboxPublishService serviceWhoseMapperFailsWith(JsonProcessingException failure)
+        throws JsonProcessingException {
+        ObjectMapper failingMapper = mock(ObjectMapper.class);
+        when(failingMapper.writeValueAsString(any())).thenThrow(failure);
+        return new OutboxPublishService(
+            outboxEventRepository, snsClient, failingMapper,
+            new OutboxConfig(
+                new OutboxConfig.Poller(2000, 10, 500, null, null, true),
+                new OutboxConfig.Sns(TOPIC_ARN)));
+    }
+
         stubPendingEvents(backlog);
         when(outboxEventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
