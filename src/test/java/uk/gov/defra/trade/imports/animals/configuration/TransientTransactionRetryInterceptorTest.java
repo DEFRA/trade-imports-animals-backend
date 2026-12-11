@@ -2,6 +2,7 @@ package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
@@ -21,6 +22,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.ClassUtils;
 import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 
 class TransientTransactionRetryInterceptorTest {
@@ -64,7 +66,8 @@ class TransientTransactionRetryInterceptorTest {
 
     @Test
     void invoke_shouldLogAnErrorNamingTheAttemptCount_whenTheRetriesAreExhausted() {
-        CountingWork work = new CountingWork(Integer.MAX_VALUE, writeConflictAtCommit());
+        RuntimeException failure = writeConflictAtCommit();
+        CountingWork work = new CountingWork(Integer.MAX_VALUE, failure);
 
         List<ILoggingEvent> events = interceptorLogEventsDuring(
             () -> assertThatThrownBy(proxied(work)::run).isInstanceOf(RuntimeException.class));
@@ -75,9 +78,9 @@ class TransientTransactionRetryInterceptorTest {
             .satisfies(event -> {
                 assertThat(event.getFormattedMessage())
                     .isEqualTo("Transient Mongo transaction still failing");
-                assertThat(keyValues(event).get("tenant.message").toString())
-                    .contains("attempts " + MAX_ATTEMPTS);
-                assertThat(event.getThrowableProxy()).isNotNull();
+                assertThat(keyValues(event)).containsEntry(
+                    "tenant.message", "attempts " + MAX_ATTEMPTS + ", method " + workRunLabel());
+                assertCause(event, failure.getClass(), failure.getMessage());
             });
         assertThat(messagesAt(Level.WARN, events)).hasSize(MAX_ATTEMPTS - 1);
     }
@@ -123,7 +126,8 @@ class TransientTransactionRetryInterceptorTest {
 
     @Test
     void invoke_shouldLogTheFailureAsTheCauseAndNameOnlyTheMethodAndAttempt_whenTheFailureCarriesNoServerResponse() {
-        CountingWork work = new CountingWork(1, transientNetworkFailureAtCommit());
+        RuntimeException failure = transientNetworkFailureAtCommit();
+        CountingWork work = new CountingWork(1, failure);
 
         List<String> results = new ArrayList<>();
 
@@ -134,12 +138,18 @@ class TransientTransactionRetryInterceptorTest {
             .filteredOn(event -> event.getLevel() == Level.WARN)
             .singleElement()
             .satisfies(event -> {
-                assertThat(event.getThrowableProxy().getCause().getMessage()).isEqualTo("Connection reset by peer");
-                assertThat(keyValues(event).get("tenant.message").toString())
-                    .startsWith("method ")
-                    .endsWith("attempt 1/" + MAX_ATTEMPTS)
-                    .doesNotContain("Connection reset by peer");
+                assertCause(event, failure.getClass(), failure.getMessage());
+                assertThat(keyValues(event)).containsEntry(
+                    "tenant.message", "method " + workRunLabel() + ", attempt 1/" + MAX_ATTEMPTS);
             });
+    }
+
+    private static String workRunLabel() {
+        try {
+            return ClassUtils.getQualifiedMethodName(Work.class.getMethod("run"));
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Work proxied(Work target) {
