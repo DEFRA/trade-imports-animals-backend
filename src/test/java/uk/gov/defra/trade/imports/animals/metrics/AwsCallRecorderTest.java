@@ -3,12 +3,11 @@ package uk.gov.defra.trade.imports.animals.metrics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.SNS_PUBLISH;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.durationSampleCount;
+import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureLineFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureTotal;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.totalDurationMillis;
 
@@ -17,6 +16,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
@@ -104,14 +104,11 @@ class AwsCallRecorderTest {
 
     assertThat(failureTotal(meterRegistry, SNS_PUBLISH)).isEqualTo(1);
     assertThat(durationSampleCount(meterRegistry, SNS_PUBLISH)).isZero();
-    ILoggingEvent line =
-        assertOneLine(
-            lines, Level.WARN, "External call failure with no start time recorded");
-    assertThat(keyValues(line))
-        .containsEntry("event.action", "sns/publish")
-        .containsEntry("event.outcome", "failure")
-        .doesNotContainKey("event.duration");
-    assertCause(line, SnsException.class, "Topic does not exist");
+    assertOneLineWithFields(
+        lines,
+        Level.WARN,
+        "External call failure with no start time recorded",
+        failureLineFields("sns/publish", CAUSE));
   }
 
   private static ExecutionAttributes attributesFor(String action) {
