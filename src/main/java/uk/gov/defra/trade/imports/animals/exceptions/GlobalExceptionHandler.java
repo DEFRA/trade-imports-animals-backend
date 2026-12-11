@@ -50,8 +50,6 @@ public class GlobalExceptionHandler {
         URI.create("https://api.cdp.defra.cloud/problems/not-found");
     private static final URI TYPE_CONFLICT =
         URI.create("https://api.cdp.defra.cloud/problems/conflict");
-    private static final URI TYPE_STALE_CONCURRENCY_TOKEN =
-        URI.create("https://api.cdp.defra.cloud/problems/stale-concurrency-token");
     private static final URI TYPE_INTERNAL_ERROR =
         URI.create("https://api.cdp.defra.cloud/problems/internal-error");
 
@@ -189,7 +187,7 @@ public class GlobalExceptionHandler {
 
         ProblemDetail problemDetail = ProblemDetailsFactory.problemDetail(
             HttpStatus.CONFLICT,
-            TYPE_STALE_CONCURRENCY_TOKEN,
+            URI.create("https://api.cdp.defra.cloud/problems/stale-concurrency-token"),
             "Stale Concurrency Token",
             "The record was modified by another request; refresh and try again.");
         problemDetail.setProperty("code", "STALE_CONCURRENCY_TOKEN");
