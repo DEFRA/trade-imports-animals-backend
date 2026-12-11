@@ -75,9 +75,11 @@ class ProxyConfigTest {
         List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
 
         assertThat(System.getProperty("http.proxyHost")).isNull();
-        ILoggingEvent event = assertOneLine(events, Level.WARN, "Invalid HTTP_PROXY format");
-        assertThat(keyValues(event).get("tenant.message"))
-            .isEqualTo("proxy http://proxy.example, expected http://host:port");
+        assertOneLineWithFields(
+            events,
+            Level.WARN,
+            "Invalid HTTP_PROXY format, expected http://host:port",
+            Map.of("tenant.message", "proxy http://proxy.example"));
     }
 
     @Test
