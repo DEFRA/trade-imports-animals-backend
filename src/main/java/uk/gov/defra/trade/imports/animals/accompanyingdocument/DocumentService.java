@@ -25,9 +25,6 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 @Slf4j
 public class DocumentService {
 
-  private static final String UPLOAD_ID = "uploadId";
-  private static final String CORRELATION_ID = "correlationId";
-
   private final AccompanyingDocumentRepository accompanyingDocumentRepository;
   private final UploadSessionRepository uploadSessionRepository;
   private final NotificationRepository notificationRepository;
@@ -77,9 +74,11 @@ public class DocumentService {
     document.setClaimed(true);
 
     AccompanyingDocument claimed = accompanyingDocumentRepository.save(document);
-    LogFields.withTenantMessage(
-            LogFields.withReference(log.atInfo(), session.getNotificationReferenceNumber()),
-            NamedValuesText.of(UPLOAD_ID, uploadId, CORRELATION_ID, session.getCorrelationId()))
+    UploadLogContext.of(
+            log.atInfo(),
+            session.getNotificationReferenceNumber(),
+            uploadId,
+            session.getCorrelationId())
         .log("Claimed upload");
     return claimed;
   }
@@ -98,13 +97,13 @@ public class DocumentService {
     document.setScanStatus(resolveScanStatus(payload));
 
     accompanyingDocumentRepository.save(document);
-    LogFields.withTenantMessage(
-            LogFields.withReference(log.atInfo(), document.getNotificationReferenceNumber()),
-            NamedValuesText.of(
-                UPLOAD_ID, document.getUploadId(),
-                CORRELATION_ID, document.getCorrelationId(),
-                "scanStatus", document.getScanStatus(),
-                "document", documentExisted ? "already existed" : "created by this callback"))
+    UploadLogContext.of(
+            log.atInfo(),
+            document.getNotificationReferenceNumber(),
+            document.getUploadId(),
+            document.getCorrelationId(),
+            "scanStatus", document.getScanStatus(),
+            "document", documentExisted ? "already existed" : "created by this callback")
         .log("Scan result recorded");
   }
 
@@ -113,9 +112,11 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     accompanyingDocumentRepository.delete(document);
     uploadSessionRepository.findByUploadId(uploadId).ifPresent(uploadSessionRepository::delete);
-    LogFields.withTenantMessage(
-            LogFields.withReference(log.atInfo(), document.getNotificationReferenceNumber()),
-            NamedValuesText.of(UPLOAD_ID, uploadId, CORRELATION_ID, document.getCorrelationId()))
+    UploadLogContext.of(
+            log.atInfo(),
+            document.getNotificationReferenceNumber(),
+            uploadId,
+            document.getCorrelationId())
         .log("Deleted AccompanyingDocument and its session");
   }
 
@@ -214,17 +215,19 @@ public class DocumentService {
   private UploadSession saveSession(UploadSession session) {
     try {
       UploadSession saved = uploadSessionRepository.save(session);
-      LogFields.withTenantMessage(
-              LogFields.withReference(log.atInfo(), session.getNotificationReferenceNumber()),
-              NamedValuesText.of(
-                  UPLOAD_ID, session.getUploadId(), CORRELATION_ID, session.getCorrelationId()))
+      UploadLogContext.of(
+              log.atInfo(),
+              session.getNotificationReferenceNumber(),
+              session.getUploadId(),
+              session.getCorrelationId())
           .log("Registered upload session");
       return saved;
     } catch (DuplicateKeyException _) {
-      LogFields.withTenantMessage(
-              LogFields.withReference(log.atWarn(), session.getNotificationReferenceNumber()),
-              NamedValuesText.of(
-                  UPLOAD_ID, session.getUploadId(), CORRELATION_ID, session.getCorrelationId()))
+      UploadLogContext.of(
+              log.atWarn(),
+              session.getNotificationReferenceNumber(),
+              session.getUploadId(),
+              session.getCorrelationId())
           .log("Duplicate uploadId or correlationId");
       throw new ConflictException(
           "An upload session already exists for uploadId " + session.getUploadId()
