@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.asWrittenByEcsEncoder;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 
@@ -325,6 +326,42 @@ class GlobalExceptionHandlerTest {
     }
 
     private MethodArgumentTypeMismatchException typeMismatchException(String value) {
+    @Test
+    void handleValidationException_shouldLogTheStandInAndNoRejectedValue() {
+        MethodArgumentNotValidException exception = createValidationException(
+            new FieldError(
+                "notification", "origin", "rejected-origin-value", false, null, null, "must not be null"));
+
+        ILoggingEvent line = assertOneLineWithFieldsAndCause(
+            loggedBy(GlobalExceptionHandler.class, Level.WARN,
+                () -> exceptionHandler.handleValidationException(exception)),
+            Level.WARN,
+            "Validation error",
+            Map.of(),
+            ExceptionWithoutInput.class,
+            "Exception whose message can quote its input: "
+                + MethodArgumentNotValidException.class.getName());
+
+        assertThat(asWrittenByEcsEncoder(line).toString()).doesNotContain("rejected-origin-value");
+    }
+
+    @Test
+    void handleRequestParameterTypeMismatch_shouldLogTheStandInAndNoValue() {
+        MethodArgumentTypeMismatchException exception = typeMismatchException("rejected-token-value");
+
+        ILoggingEvent line = assertOneLineWithFieldsAndCause(
+            loggedBy(GlobalExceptionHandler.class, Level.WARN,
+                () -> exceptionHandler.handleRequestParameterTypeMismatch(exception)),
+            Level.WARN,
+            "Request parameter type mismatch",
+            Map.of(),
+            ExceptionWithoutInput.class,
+            "Exception whose message can quote its input: "
+                + MethodArgumentTypeMismatchException.class.getName());
+
+        assertThat(asWrittenByEcsEncoder(line).toString()).doesNotContain("rejected-token-value");
+    }
+
         try {
             MethodParameter methodParameter = new MethodParameter(this.getClass().getDeclaredMethod("setUp"), -1);
             return new MethodArgumentTypeMismatchException(

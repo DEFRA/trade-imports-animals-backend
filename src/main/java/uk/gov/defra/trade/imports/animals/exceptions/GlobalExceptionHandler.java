@@ -60,7 +60,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleValidationException(MethodArgumentNotValidException ex) {
-        log.warn("Validation error", ex);
+        log.warn("Validation error", ExceptionWithoutInput.standingInFor(ex));
 
         Map<String, List<String>> errors = new LinkedHashMap<>();
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
@@ -116,7 +116,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ProblemDetail> handleRequestParameterTypeMismatch(
         MethodArgumentTypeMismatchException ex) {
-        log.warn("Request parameter type mismatch", ex);
+        log.warn("Request parameter type mismatch", ExceptionWithoutInput.standingInFor(ex));
         return validationProblem(
             Map.of(ex.getName(), List.of("Request parameter has an invalid value")));
     }
