@@ -143,7 +143,10 @@ public class ExternalCallRecorder {
             .addKeyValue(LogFields.EVENT_ACTION, action)
             .addKeyValue(LogFields.EVENT_OUTCOME, outcome);
     if (cause != null) {
-      line.setCause(cause);
+      line.addKeyValue(LogFields.ERROR_TYPE, cause.getClass().getName());
+      if (cause.getMessage() != null) {
+        line.addKeyValue(LogFields.ERROR_MESSAGE, cause.getMessage());
+      }
     }
     return line;
   }

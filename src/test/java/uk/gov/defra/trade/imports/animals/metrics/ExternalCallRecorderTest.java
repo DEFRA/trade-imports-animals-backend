@@ -1,8 +1,8 @@
 package uk.gov.defra.trade.imports.animals.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.S3_GET_OBJECT;
@@ -10,6 +10,7 @@ import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.durationSampleCount;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureSampleCount;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureTotal;
+import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.timedFailureLineFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.totalDurationMillis;
 
 import ch.qos.logback.classic.Level;
@@ -17,6 +18,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
@@ -68,7 +70,7 @@ class ExternalCallRecorderTest {
   }
 
   @Test
-  void recordFailure_shouldLogOneWarnLineWithTheThrowableAndNoErrorKeyValues() {
+  void recordFailure_shouldLogOneWarnLineWithTheCausesClassAndMessageAndNoStackTrace() {
     IllegalStateException cause = new IllegalStateException("The bucket does not exist");
 
     List<ILoggingEvent> lines =
@@ -76,13 +78,32 @@ class ExternalCallRecorderTest {
             ExternalCallRecorder.class,
             () -> recorder.recordFailure(S3_GET_OBJECT, Duration.ofMillis(4), cause));
 
-    ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "External call failed");
-    assertThat(keyValues(line))
-        .containsEntry("event.action", "s3/get-object")
-        .containsEntry("event.outcome", "failure")
-        .doesNotContainKeys("error.type", "error.message");
-    assertCause(line, IllegalStateException.class, "The bucket does not exist");
+    assertOneLineWithFields(
+        lines,
+        Level.WARN,
+        "External call failed",
+        timedFailureLineFields("s3/get-object", Duration.ofMillis(4), cause));
+  }
+
+  @Test
+  void recordFailure_shouldLeaveOutTheErrorMessage_whenTheCauseHasNone() {
+    List<ILoggingEvent> lines =
+        loggedBy(
+            ExternalCallRecorder.class,
+            () ->
+                recorder.recordFailure(
+                    S3_GET_OBJECT, Duration.ofMillis(4), new IllegalStateException()));
+
+    assertOneLineWithFields(
+        lines,
+        Level.WARN,
+        "External call failed",
+        Map.of(
+            "event.category", "external-call",
+            "event.action", "s3/get-object",
+            "event.outcome", "failure",
+            "event.duration", 4_000_000L,
+            "error.type", "java.lang.IllegalStateException"));
   }
 
   @Test
