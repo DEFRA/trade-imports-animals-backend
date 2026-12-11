@@ -25,7 +25,8 @@ const repeatedTopLevelKeysOf = (text) => {
 
 const lineLabelOf = (text) => {
   try {
-    return JSON.parse(text).message
+    const { message } = JSON.parse(text)
+    return typeof message === 'string' ? message : text
   } catch {
     return text
   }
