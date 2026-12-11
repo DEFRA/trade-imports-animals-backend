@@ -358,10 +358,8 @@ class AdminNotificationControllerTest {
         void deleteAll_shouldAnswerWithHowManyWereDeleted() throws Exception {
             when(notificationService.deleteAll(new AuditContext("trace-abc", "user-123"))).thenReturn(4231);
 
-            mockMvc.perform(delete("/notifications/all")
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
+            mockMvc.perform(deleteAllNotifications(traceIdHeader)
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.notificationsDeleted").value(4231));
 
@@ -372,10 +370,8 @@ class AdminNotificationControllerTest {
         void deleteAll_shouldAnswerWithZero_whenThereWasNothingToDelete() throws Exception {
             when(notificationService.deleteAll(any(AuditContext.class))).thenReturn(0);
 
-            mockMvc.perform(delete("/notifications/all")
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
+            mockMvc.perform(deleteAllNotifications(traceIdHeader)
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.notificationsDeleted").value(0));
         }
@@ -384,18 +380,14 @@ class AdminNotificationControllerTest {
         void deleteAll_shouldNotRequireTheOrganisationHeader() throws Exception {
             when(notificationService.deleteAll(any(AuditContext.class))).thenReturn(1);
 
-            mockMvc.perform(delete("/notifications/all")
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
+            mockMvc.perform(deleteAllNotifications(traceIdHeader)
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isOk());
         }
 
         @Test
         void deleteAll_shouldReturn401_whenAdminSecretIsMissing() throws Exception {
-            mockMvc.perform(delete("/notifications/all")
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
+            mockMvc.perform(deleteAllNotifications(traceIdHeader))
                 .andExpect(status().isUnauthorized());
 
             verifyNoInteractions(notificationService);
@@ -404,10 +396,8 @@ class AdminNotificationControllerTest {
         @Test
         void deleteAll_shouldReturn401_whenAdminSecretDoesNotMatch() {
             List<ILoggingEvent> lines = loggedBy(AdminSecretFilter.class, () ->
-                mockMvc.perform(delete("/notifications/all")
-                        .header(AdminSecretFilter.HEADER_NAME, "not-the-secret")
-                        .header(traceIdHeader, "trace-abc")
-                        .header(HEADER_USER_ID, "user-123"))
+                mockMvc.perform(deleteAllNotifications(traceIdHeader)
+                        .header(AdminSecretFilter.HEADER_NAME, "not-the-secret"))
                     .andExpect(status().isUnauthorized()));
 
             ILoggingEvent line = assertOneLine(lines, Level.WARN, "Refused privileged request");
@@ -421,9 +411,7 @@ class AdminNotificationControllerTest {
         void deleteAll_shouldLogOneRefusal_whenAdminSecretHeaderIsAbsent() {
             assertOnlyRefusalLogged(
                 AdminSecretFilter.class,
-                () -> mockMvc.perform(delete("/notifications/all")
-                        .header(traceIdHeader, "trace-abc")
-                        .header(HEADER_USER_ID, "user-123"))
+                () -> mockMvc.perform(deleteAllNotifications(traceIdHeader))
                     .andExpect(status().isUnauthorized()),
                 "admin-secret-header-absent");
             verifyNoInteractions(notificationService);
@@ -434,10 +422,8 @@ class AdminNotificationControllerTest {
             when(notificationService.deleteAll(any(AuditContext.class))).thenReturn(1);
 
             List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
-                mockMvc.perform(delete("/notifications/all")
-                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                        .header(traceIdHeader, "trace-abc")
-                        .header(HEADER_USER_ID, "user-123"))
+                mockMvc.perform(deleteAllNotifications(traceIdHeader)
+                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                     .andExpect(status().isOk()));
 
             ILoggingEvent line =
