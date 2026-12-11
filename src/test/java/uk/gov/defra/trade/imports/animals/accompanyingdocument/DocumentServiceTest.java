@@ -9,9 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertLoggedOnce;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
 
@@ -180,9 +178,10 @@ class DocumentServiceTest {
       RegisterUploadRequest request =
           new RegisterUploadRequest("upload-id-reg", "correlation-id-reg");
 
-      assertLoggedOnce(
-          DocumentService.class,
-          () -> documentService.registerUpload("GBN-AG-26-REG001", request),
+      assertOneLineWithFields(
+          loggedBy(
+              DocumentService.class,
+              () -> documentService.registerUpload("GBN-AG-26-REG001", request)),
           Level.INFO,
           "Registered upload session",
           "GBN-AG-26-REG001",
@@ -196,11 +195,12 @@ class DocumentServiceTest {
       RegisterUploadRequest request =
           new RegisterUploadRequest("upload-id-dup", "correlation-id-dup");
 
-      ILoggingEvent refusal = assertLoggedOnce(
-          DocumentService.class,
-          () -> assertThatThrownBy(
-              () -> documentService.registerUpload("GBN-AG-26-CNCR00", request))
-              .isInstanceOf(ConflictException.class),
+      assertOneLineWithFields(
+          loggedBy(
+              DocumentService.class,
+              () -> assertThatThrownBy(
+                  () -> documentService.registerUpload("GBN-AG-26-CNCR00", request))
+                  .isInstanceOf(ConflictException.class)),
           Level.WARN,
           "Refused duplicate upload session",
           "GBN-AG-26-CNCR00",
@@ -348,9 +348,8 @@ class DocumentServiceTest {
       documentAlreadyStoredThenSaveReturnsIt(scanned());
       ClaimUploadRequest request = claimRequest();
 
-      assertLoggedOnce(
-          DocumentService.class,
-          () -> documentService.claimUpload(UPLOAD_ID, request),
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> documentService.claimUpload(UPLOAD_ID, request)),
           Level.INFO,
           "Claimed upload",
           NOTIFICATION_REFERENCE_NUMBER,
@@ -542,9 +541,10 @@ class DocumentServiceTest {
       notificationExpiresAt("GBN-AG-26-SCN004", EXPIRE_AT);
       noDocumentYetThenSaveReturnsIt(correlationId);
 
-      assertLoggedOnce(
-          DocumentService.class,
-          () -> documentService.handleScanResult(readyPayload(correlationId)),
+      assertOneLineWithFields(
+          loggedBy(
+              DocumentService.class,
+              () -> documentService.handleScanResult(readyPayload(correlationId))),
           Level.INFO,
           "Scan result recorded",
           "GBN-AG-26-SCN004",

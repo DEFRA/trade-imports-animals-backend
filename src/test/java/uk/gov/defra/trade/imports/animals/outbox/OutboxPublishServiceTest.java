@@ -8,7 +8,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertLoggedOnce;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -253,9 +255,8 @@ class OutboxPublishServiceTest {
             event.setData(null);
             stubPendingEvents(List.of(event));
 
-            assertLoggedOnce(
-                OutboxPublishService.class,
-                () -> outboxPublishService.publishUnpublishedEvents(),
+            assertOneLineWithFields(
+                loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
                 Level.ERROR,
                 "Skipping outbox event with null payload",
                 REFERENCE_NUMBER,
@@ -267,9 +268,8 @@ class OutboxPublishServiceTest {
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
             stubRepositoryServing(List.of(event));
 
-            assertLoggedOnce(
-                OutboxPublishService.class,
-                () -> outboxPublishService.publishUnpublishedEvents(),
+            assertOneLineWithFields(
+                loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
                 Level.INFO,
                 "Published outbox event",
                 REFERENCE_NUMBER,
@@ -283,9 +283,8 @@ class OutboxPublishServiceTest {
             when(snsClient.publish(any(PublishRequest.class)))
                 .thenThrow(SnsException.builder().message("SNS unavailable").build());
 
-            ILoggingEvent line = assertLoggedOnce(
-                OutboxPublishService.class,
-                () -> outboxPublishService.publishUnpublishedEvents(),
+            assertOneLineWithFieldsAndCause(
+                loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
                 Level.ERROR,
                 "Failed to publish outbox event",
                 REFERENCE_NUMBER,
