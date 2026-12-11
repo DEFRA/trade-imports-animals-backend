@@ -4,16 +4,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.KeyValuePair;
+import uk.gov.defra.trade.imports.animals.logging.EcsEventEncoder;
 
 public final class CapturedLogs {
+
+  private static final ObjectMapper JSON = new ObjectMapper();
 
   private CapturedLogs() {}
 
@@ -129,5 +137,19 @@ public final class CapturedLogs {
       pairs.forEach(pair -> keyValues.put(pair.key, pair.value));
     }
     return keyValues;
+  }
+
+  public static JsonNode asWrittenByEcsEncoder(ILoggingEvent event) {
+    EcsEventEncoder encoder = new EcsEventEncoder();
+    encoder.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+    encoder.setServiceName("trade-imports-animals-backend");
+    encoder.start();
+    try {
+      return JSON.readTree(encoder.encode(event));
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    } finally {
+      encoder.stop();
+    }
   }
 }
