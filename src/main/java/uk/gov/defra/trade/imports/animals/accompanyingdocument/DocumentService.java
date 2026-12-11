@@ -112,11 +112,7 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     accompanyingDocumentRepository.delete(document);
     uploadSessionRepository.findByUploadId(uploadId).ifPresent(uploadSessionRepository::delete);
-    UploadLogContext.of(
-            log.atInfo(),
-            document.getNotificationReferenceNumber(),
-            uploadId,
-            document.getCorrelationId())
+    UploadLogContext.of(log.atInfo(), null, uploadId, document.getCorrelationId())
         .log("Deleted AccompanyingDocument and its session");
   }
 
