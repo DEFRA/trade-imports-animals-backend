@@ -358,7 +358,6 @@ public class NotificationService {
                         LogFields.withReference(log.atWarn(), OutboxAggregateIds.referenceNumberOf(aggregateId)),
                         NamedValuesText.of(
                             "operation", operationLabel,
-                            "correlationId", correlationId,
                             "retry", attempt + "/" + MAX_LOCK_RETRIES))
                     .log("Outbox lock busy");
                 try {
