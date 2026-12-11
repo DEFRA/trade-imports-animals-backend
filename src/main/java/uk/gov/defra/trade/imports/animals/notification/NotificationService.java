@@ -44,7 +44,6 @@ import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
 @Slf4j
 public class NotificationService {
 
-    private static final String NOTIFICATION_COUNT = "notificationCount";
     private static final String CANNOT_FIND_NOTIFICATION_WITH_REFERENCE_NUMBER = "Cannot find notification with reference number: ";
     private static final Duration LOCK_AT_MOST_FOR = Duration.ofSeconds(10);
     private static final int MAX_LOCK_RETRIES = 2;
@@ -199,7 +198,7 @@ public class NotificationService {
                 .orElseGet(() -> Page.empty(pageable));
             LogFields.withTenantMessage(
                     LogFields.withReference(log.atDebug(), trimmedReferenceNumber),
-                    NamedValuesText.of(NOTIFICATION_COUNT, matched.getNumberOfElements()))
+                    NamedValuesText.of("notificationCount", matched.getNumberOfElements()))
                 .log("Found notifications for reference");
             return NotificationPageResponse.from(matched);
         }
@@ -211,7 +210,7 @@ public class NotificationService {
             dashboardStatuses, organisationId, pageable);
         LogFields.withTenantMessage(
                 log.atDebug(), NamedValuesText.of(
-                    NOTIFICATION_COUNT, result.getNumberOfElements(),
+                    "notificationCount", result.getNumberOfElements(),
                     "page", result.getNumber() + 1,
                     "totalPages", result.getTotalPages()))
             .log("Found notifications on page");
@@ -457,7 +456,7 @@ public class NotificationService {
                 "Cannot find notifications with reference numbers: " + String.join(", ", missing));
         }
         LogFields.withTenantMessage(
-                log.atInfo(), NamedValuesText.of(NOTIFICATION_COUNT, found.size(), "referenceNumbers", referenceNumbers))
+                log.atInfo(), NamedValuesText.of("notificationCount", found.size(), "referenceNumbers", referenceNumbers))
             .log("Deleting notifications");
         deleteNotificationsAndDocuments(referenceNumbers);
         createNotificationAuditRecord(referenceNumbers, auditContext, Result.SUCCESS);
@@ -476,7 +475,7 @@ public class NotificationService {
     public int deleteAll(AuditContext auditContext) {
         int numberOfNotifications = Math.toIntExact(notificationRepository.count());
         LogFields.withTenantMessage(
-                log.atInfo(), NamedValuesText.of(NOTIFICATION_COUNT, numberOfNotifications))
+                log.atInfo(), NamedValuesText.of("notificationCount", numberOfNotifications))
             .log("Deleting all notifications");
         notificationRepository.deleteAll();
         documentService.deleteAll();
