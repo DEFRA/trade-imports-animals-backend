@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOnlyRefusalLogged;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
@@ -413,6 +414,18 @@ class AdminNotificationControllerTest {
             assertThat(keyValues(line))
                 .containsEntry("event.reason", "admin-secret-mismatch")
                 .hasSize(1);
+            verifyNoInteractions(notificationService);
+        }
+
+        @Test
+        void deleteAll_shouldLogOneRefusal_whenAdminSecretHeaderIsAbsent() {
+            assertOnlyRefusalLogged(
+                AdminSecretFilter.class,
+                () -> mockMvc.perform(delete("/notifications/all")
+                        .header(traceIdHeader, "trace-abc")
+                        .header(HEADER_USER_ID, "user-123"))
+                    .andExpect(status().isUnauthorized()),
+                "admin-secret-header-absent");
             verifyNoInteractions(notificationService);
         }
 
