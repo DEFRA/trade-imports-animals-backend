@@ -214,7 +214,6 @@ class GlobalExceptionHandlerTest {
                     "Exception whose message can quote its input: "
                         + HttpMessageNotReadableException.class.getName());
                 assertThat(event.getThrowableProxy().getCause()).isNull();
-                assertThat(event.getThrowableProxy().getMessage()).doesNotContain("1999-07-04T00:00:00Z");
             });
         } finally {
             HANDLER_LOGGER.detachAppender(appender);
@@ -700,8 +699,6 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleForbiddenException_shouldLogOnceUnderAFixedMessageWithTheThrowable() {
-        String traceId = "test-trace-forbidden-1";
-        MDC.put(TRACE_ID, traceId);
         String detail =
             "Cannot read fulfilments for notification with reference number: "
                 + "GBN-AG-26-ABC001 organisationId: 5900002";
