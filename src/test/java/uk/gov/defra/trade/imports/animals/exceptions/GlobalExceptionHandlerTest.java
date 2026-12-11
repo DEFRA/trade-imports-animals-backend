@@ -242,10 +242,6 @@ class GlobalExceptionHandlerTest {
         );
     }
 
-    /**
-     * An instant where a date-only {@code LocalDate} is required, carrying the kind of Jackson
-     * message the handler logs but must not echo back to the caller.
-     */
     private static HttpMessageNotReadableException unreadableRequestBodyException() {
         String parserMessage = "JSON parse error: Cannot deserialize value of type "
             + "`java.time.LocalDate` from String \"1999-07-04T00:00:00Z\": Failed to deserialize "
