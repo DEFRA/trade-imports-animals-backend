@@ -13,7 +13,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.logged
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
 
-import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.time.Instant;
@@ -41,6 +40,7 @@ import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.animals.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceTest {
