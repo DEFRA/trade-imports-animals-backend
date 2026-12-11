@@ -96,7 +96,7 @@ class MongoCallRecorderTest {
     assertThat(totalDurationMillis(meterRegistry, mongodb("insert"))).isEqualTo(3);
     assertThat(failureTotal(meterRegistry, mongodb("insert"))).isEqualTo(1);
     ILoggingEvent line =
-        assertOneLine(lines, Level.WARN, "External call completed");
+        assertOneLine(lines, Level.WARN, "External call failed");
     assertThat(keyValues(line))
         .containsEntry("event.action", "mongodb/insert")
         .doesNotContainKeys("error.type", "error.message");
@@ -135,7 +135,7 @@ class MongoCallRecorderTest {
     assertThat(failureTotal(meterRegistry, mongodb(commandName))).isEqualTo(1);
     ILoggingEvent line =
         assertOneLine(
-            lines, Level.WARN, "External call completed");
+            lines, Level.WARN, "External call failed");
     assertThat(keyValues(line))
         .containsEntry("event.outcome", "failure")
         .doesNotContainKeys("error.type", "error.message");
