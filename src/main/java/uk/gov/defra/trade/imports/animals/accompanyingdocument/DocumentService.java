@@ -228,7 +228,8 @@ public class DocumentService {
               session.getNotificationReferenceNumber(),
               session.getUploadId(),
               session.getCorrelationId())
-          .log("Duplicate uploadId or correlationId");
+          .addKeyValue(LogFields.EVENT_REASON, "upload-session-exists")
+          .log("Refused duplicate upload session");
       throw new ConflictException(
           "An upload session already exists for uploadId " + session.getUploadId()
               + " or correlationId " + session.getCorrelationId());
