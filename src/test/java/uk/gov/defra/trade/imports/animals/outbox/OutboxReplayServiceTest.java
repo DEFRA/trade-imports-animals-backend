@@ -174,8 +174,8 @@ class OutboxReplayServiceTest {
 
         @Test
         void replay_shouldLogTheReplayWithTheUserTheReferenceAndTheEventCount() {
-            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
-            OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
+            OutboxEvent v1 = eventOf("evt-1", 1L);
+            OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
 
             List<ILoggingEvent> lines =
