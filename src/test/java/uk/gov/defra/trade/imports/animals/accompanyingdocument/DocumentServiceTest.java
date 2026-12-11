@@ -2,16 +2,18 @@ package uk.gov.defra.trade.imports.animals.accompanyingdocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertLoggedOnce;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -171,6 +173,41 @@ class DocumentServiceTest {
           .isInstanceOf(ConflictException.class)
           .hasMessageContaining("upload-id-dup");
     }
+
+    @Test
+    void registerUpload_shouldLogTheSessionWithItsReferenceAndIdentifiers() {
+      sessionSaveReturnsWhatItWasGiven();
+      RegisterUploadRequest request =
+          new RegisterUploadRequest("upload-id-reg", "correlation-id-reg");
+
+      assertLoggedOnce(
+          DocumentService.class,
+          () -> documentService.registerUpload("GBN-AG-26-REG001", request),
+          Level.INFO,
+          "Registered upload session",
+          "GBN-AG-26-REG001",
+          "uploadId upload-id-reg, correlationId correlation-id-reg");
+    }
+
+    @Test
+    void registerUpload_shouldLogOneRefusal_whenTheIdentifiersAreAlreadyRegistered() {
+      when(uploadSessionRepository.save(any(UploadSession.class)))
+          .thenThrow(new DuplicateKeyException("duplicate key: uploadId"));
+      RegisterUploadRequest request =
+          new RegisterUploadRequest("upload-id-dup", "correlation-id-dup");
+
+      ILoggingEvent refusal = assertLoggedOnce(
+          DocumentService.class,
+          () -> assertThatThrownBy(
+              () -> documentService.registerUpload("GBN-AG-26-CNCR00", request))
+              .isInstanceOf(ConflictException.class),
+          Level.WARN,
+          "Refused duplicate upload session",
+          "GBN-AG-26-CNCR00",
+          "uploadId upload-id-dup, correlationId correlation-id-dup");
+
+      assertThat(keyValues(refusal)).containsEntry("event.reason", "upload-session-exists");
+    }
   }
 
   @Nested
@@ -301,6 +338,21 @@ class DocumentServiceTest {
       assertThat(claimed.getScanStatus()).isEqualTo(ScanStatus.COMPLETE);
       assertThat(claimed.isClaimed()).isTrue();
       verify(accompanyingDocumentRepository, times(1)).save(any(AccompanyingDocument.class));
+    }
+
+    @Test
+    void claimUpload_shouldLogTheClaimWithItsReferenceAndIdentifiers() {
+      sessionIsOpen();
+      documentAlreadyStoredThenSaveReturnsIt(scanned());
+      ClaimUploadRequest request = claimRequest();
+
+      assertLoggedOnce(
+          DocumentService.class,
+          () -> documentService.claimUpload(UPLOAD_ID, request),
+          Level.INFO,
+          "Claimed upload",
+          NOTIFICATION_REFERENCE_NUMBER,
+          "uploadId " + UPLOAD_ID + ", correlationId " + CORRELATION_ID);
     }
 
     @Test
@@ -482,6 +534,23 @@ class DocumentServiceTest {
     }
 
     @Test
+    void handleScanResult_shouldLogTheResultWithItsReferenceIdentifiersAndOutcome() {
+      String correlationId = "corr-scan-logged";
+      scanSessionIsOpen("GBN-AG-26-SCN004", "upload-scan-logged", correlationId);
+      notificationExpiresAt("GBN-AG-26-SCN004", EXPIRE_AT);
+      noDocumentYetThenSaveReturnsIt(correlationId);
+
+      assertLoggedOnce(
+          DocumentService.class,
+          () -> documentService.handleScanResult(readyPayload(correlationId)),
+          Level.INFO,
+          "Scan result recorded",
+          "GBN-AG-26-SCN004",
+          "uploadId upload-scan-logged, correlationId corr-scan-logged, "
+              + "scanStatus COMPLETE, documentExisted false");
+    }
+
+    @Test
     void handleScanResult_shouldGiveANewDocumentItsNotificationsExpireAt() {
       String correlationId = "corr-scan-expiry";
       scanSessionIsOpen("GBN-AG-26-SCN002", "upload-scan-expiry", correlationId);
@@ -534,11 +603,14 @@ class DocumentServiceTest {
     void deleteForNotificationReferenceNumbers_shouldLogThatDocumentsAndSessionsAreDeleted() {
       List<String> notificationReferenceNumbers = List.of("GBN-AG-26-000111", "GBN-AG-26-000222");
 
-      List<String> messages = messagesOf(loggedBy(DocumentService.class,
-          () -> documentService.deleteForNotificationReferenceNumbers(notificationReferenceNumbers)));
-
-      assertThat(messages).containsExactly(
+      ILoggingEvent line = assertOneLine(
+          loggedBy(DocumentService.class,
+              () -> documentService.deleteForNotificationReferenceNumbers(
+                  notificationReferenceNumbers)),
+          Level.INFO,
           "Deleting accompanying documents and upload sessions for notifications");
+
+      assertThat(keyValues(line)).containsEntry("tenant.message", "notificationCount 2");
     }
 
     @Test
@@ -546,6 +618,31 @@ class DocumentServiceTest {
       assertThatThrownBy(() -> documentService.deleteForNotificationReferenceNumbers(null))
           .isInstanceOf(NullPointerException.class)
           .hasMessageContaining("notificationReferenceNumbers must not be null");
+    }
+  }
+
+  @Nested
+  class DeleteByUploadId {
+
+    @Test
+    void deleteByUploadId_shouldLogTheDeletionWithItsIdentifiers() {
+      AccompanyingDocument document = AccompanyingDocument.builder()
+          .notificationReferenceNumber("GBN-AG-26-DEL001")
+          .uploadId("upload-id-del")
+          .correlationId("correlation-id-del")
+          .build();
+      when(accompanyingDocumentRepository.findByUploadId("upload-id-del"))
+          .thenReturn(Optional.of(document));
+
+      ILoggingEvent line = assertOneLine(
+          loggedBy(DocumentService.class,
+              () -> documentService.deleteByUploadId("upload-id-del")),
+          Level.INFO,
+          "Deleted AccompanyingDocument and its session");
+
+      assertThat(keyValues(line))
+          .containsOnly(entry("tenant.message",
+              "uploadId upload-id-del, correlationId correlation-id-del"));
     }
   }
 
