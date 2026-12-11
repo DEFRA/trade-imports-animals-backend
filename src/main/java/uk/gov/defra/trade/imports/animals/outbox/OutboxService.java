@@ -19,8 +19,6 @@ import org.springframework.stereotype.Service;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
-import uk.gov.defra.trade.imports.animals.logging.LogFields;
-import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.outbox.gbnag.GbnAgEventDataMapper;
@@ -115,10 +113,7 @@ public class OutboxService {
                 aggregateId, nextVersion, correlationId, e);
         }
 
-        LogFields.withTenantMessage(
-                LogFields.withReference(log.atInfo(), notificationAggregate.getReferenceNumber()),
-                NamedValuesText.of("version", nextVersion, "correlationId", correlationId))
-            .log("Outbox event written");
+        OutboxEventLog.about(log.atInfo(), event).log("Outbox event written");
     }
 
     private Integer computeVersionId(String aggregateId, OutboxEventType eventType) {

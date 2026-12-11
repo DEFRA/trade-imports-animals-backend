@@ -136,7 +136,7 @@ class OutboxServiceTest {
         }
 
         @Test
-        void appendEvent_shouldLogTheBareReferenceWithTheVersionAndCorrelationIdUnderAFixedMessage() {
+        void appendEvent_shouldLogTheBareReferenceWithTheEventIdAndVersionUnderAFixedMessage() {
             NotificationAggregate notificationAggregate =
                 aggregateFor("GBN-AG-26-ABC123", NotificationStatus.SUBMITTED);
             stubNoPriorEvents("GBN-AG-26-ABC123");
@@ -148,7 +148,7 @@ class OutboxServiceTest {
             ILoggingEvent line = assertOneLine(lines, Level.INFO, "Outbox event written");
             assertThat(keyValues(line))
                 .containsEntry("event.reference", "GBN-AG-26-ABC123")
-                .containsEntry("tenant.message", "version 1, correlationId trace-001");
+                .containsEntry("tenant.message", "eventId " + savedEvent().getEventId() + ", version 1");
         }
 
         @Test
