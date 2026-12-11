@@ -3,6 +3,7 @@ package uk.gov.defra.trade.imports.animals.metrics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
@@ -108,7 +109,9 @@ class AwsCallRecorderTest {
             lines, Level.WARN, "External call failure with no start time recorded");
     assertThat(keyValues(line))
         .containsEntry("event.action", "sns/publish")
+        .containsEntry("event.outcome", "failure")
         .doesNotContainKey("event.duration");
+    assertCause(line, SnsException.class, "Topic does not exist");
   }
 
   private static ExecutionAttributes attributesFor(String action) {
