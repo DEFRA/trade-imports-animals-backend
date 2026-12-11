@@ -23,7 +23,7 @@ const repeatedTopLevelKeysOf = (text) => {
   return keys.filter((key, index) => keys.indexOf(key) !== index)
 }
 
-const messageOf = (text) => {
+const lineLabelOf = (text) => {
   try {
     return JSON.parse(text).message
   } catch {
@@ -78,7 +78,9 @@ export const checkLogs = (files, service) => {
       }
       checked += 1
       for (const problem of problemsOfLine(processLine, text)) {
-        problems.push(`${source}:${index + 1} "${messageOf(text)}": ${problem}`)
+        problems.push(
+          `${source}:${index + 1} "${lineLabelOf(text)}": ${problem}`
+        )
       }
     })
   }
