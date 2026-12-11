@@ -2,10 +2,10 @@ package uk.gov.defra.trade.imports.animals.filter;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static uk.gov.defra.trade.imports.animals.filter.AdminSecretFilterRefusal.assertOnlyRefusalLogged;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
-import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOnlyRefusalLogged;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.deleteAllNotifications;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
