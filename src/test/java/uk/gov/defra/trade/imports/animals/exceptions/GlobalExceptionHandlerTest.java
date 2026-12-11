@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 
 import ch.qos.logback.classic.Level;
@@ -209,10 +210,8 @@ class GlobalExceptionHandlerTest {
             assertThat(appender.list).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
                 assertThat(event.getFormattedMessage()).isEqualTo("Unreadable request body");
-                assertThat(event.getThrowableProxy().getClassName())
-                    .isEqualTo(ExceptionWithoutInput.class.getName());
-                assertThat(event.getThrowableProxy().getMessage())
-                    .isEqualTo("Exception whose message can quote its input: "
+                assertCause(event, ExceptionWithoutInput.class,
+                    "Exception whose message can quote its input: "
                         + HttpMessageNotReadableException.class.getName());
                 assertThat(event.getThrowableProxy().getCause()).isNull();
                 assertThat(event.getThrowableProxy().getMessage()).doesNotContain("1999-07-04T00:00:00Z");

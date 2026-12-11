@@ -2,6 +2,7 @@ package uk.gov.defra.trade.imports.animals.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
@@ -99,10 +100,7 @@ class MongoCallRecorderTest {
     assertThat(keyValues(line))
         .containsEntry("event.action", "mongodb/insert")
         .doesNotContainKeys("error.type", "error.message");
-    assertThat(line.getThrowableProxy()).isNotNull();
-    assertThat(line.getThrowableProxy().getClassName())
-        .isEqualTo("com.mongodb.MongoSocketReadException");
-    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("closed");
+    assertCause(line, MongoSocketReadException.class, "closed");
   }
 
   @Test
@@ -141,10 +139,7 @@ class MongoCallRecorderTest {
     assertThat(keyValues(line))
         .containsEntry("event.outcome", "failure")
         .doesNotContainKeys("error.type", "error.message");
-    assertThat(line.getThrowableProxy()).isNotNull();
-    assertThat(line.getThrowableProxy().getClassName())
-        .isEqualTo(MongoReplyWriteException.class.getName());
-    assertThat(line.getThrowableProxy().getMessage()).isEqualTo(errorMessage);
+    assertCause(line, MongoReplyWriteException.class, errorMessage);
   }
 
   @ParameterizedTest

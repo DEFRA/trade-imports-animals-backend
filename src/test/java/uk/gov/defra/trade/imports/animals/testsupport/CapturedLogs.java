@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,6 +86,14 @@ public final class CapturedLogs {
     assertThat(event.getLevel()).isEqualTo(level);
     assertThat(event.getFormattedMessage()).isEqualTo(formattedMessage);
     return event;
+  }
+
+  public static void assertCause(
+      ILoggingEvent event, Class<? extends Throwable> type, String message) {
+    IThrowableProxy cause = event.getThrowableProxy();
+    assertThat(cause).isNotNull();
+    assertThat(cause.getClassName()).isEqualTo(type.getName());
+    assertThat(cause.getMessage()).isEqualTo(message);
   }
 
   public static List<String> messagesOf(List<ILoggingEvent> events) {

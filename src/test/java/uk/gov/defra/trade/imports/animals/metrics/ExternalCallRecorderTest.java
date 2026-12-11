@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.animals.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
@@ -81,10 +82,7 @@ class ExternalCallRecorderTest {
         .containsEntry("event.action", "s3/get-object")
         .containsEntry("event.outcome", "failure")
         .doesNotContainKeys("error.type", "error.message");
-    assertThat(line.getThrowableProxy()).isNotNull();
-    assertThat(line.getThrowableProxy().getClassName())
-        .isEqualTo("java.lang.IllegalStateException");
-    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("The bucket does not exist");
+    assertCause(line, IllegalStateException.class, "The bucket does not exist");
   }
 
   @Test
