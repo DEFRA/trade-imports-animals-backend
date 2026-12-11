@@ -173,7 +173,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldLogTheReplayWithTheUserTheReferenceAndTheEventCount() {
+        void replay_shouldLogTheReplayWithTheUserTheReferenceAndTheFoundAndPublishedCounts() {
             OutboxEvent v1 = eventOf("evt-1", 1L);
             OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
@@ -185,7 +185,7 @@ class OutboxReplayServiceTest {
             assertThat(keyValues(line))
                 .containsEntry("event.reference", REF)
                 .containsEntry("user.id", "user-abc")
-                .containsEntry("tenant.message", "eventCount 2");
+                .containsEntry("tenant.message", "foundCount 2, publishedCount 2");
         }
 
         @Test

@@ -35,25 +35,36 @@ public class OutboxReplayService {
         }
 
         String topicArn = outboxConfig.sns().topicArn();
-        boolean failed = false;
+        int publishedCount = 0;
         for (OutboxEvent event : events) {
             try {
                 outboxPublishService.publishToSns(event, topicArn);
+                publishedCount++;
             } catch (JsonProcessingException e) {
                 OutboxEventLog.about(log.atError(), event)
                     .setCause(e)
                     .log("Outbox event payload is not serializable; manual investigation required");
-                failed = true;
                 break;
             }
         }
 
-        writeAuditRecord(referenceNumber, events.size(), auditContext, failed ? Result.FAILURE : Result.SUCCESS);
-        LogFields.withTenantMessage(
-                LogFields.withReference(log.atInfo(), referenceNumber), NamedValuesText.of("eventCount", events.size()))
-            .addKeyValue(LogFields.USER_ID, auditContext.userId())
-            .log("Outbox events replayed");
+        Result result = publishedCount == events.size() ? Result.SUCCESS : Result.FAILURE;
+        writeAuditRecord(referenceNumber, events.size(), auditContext, result);
+        logReplayOutcome(referenceNumber, auditContext, events.size(), publishedCount, result);
         return events.size();
+    }
+
+    private void logReplayOutcome(
+        String referenceNumber,
+        AuditContext auditContext,
+        int foundCount,
+        int publishedCount,
+        Result result) {
+        LogFields.withTenantMessage(
+                LogFields.withReference(result == Result.SUCCESS ? log.atInfo() : log.atWarn(), referenceNumber),
+                NamedValuesText.of("foundCount", foundCount, "publishedCount", publishedCount))
+            .addKeyValue(LogFields.USER_ID, auditContext.userId())
+            .log(result == Result.SUCCESS ? "Outbox events replayed" : "Outbox replay failed");
     }
 
     private void writeAuditRecord(String referenceNumber, int count, AuditContext auditContext, Result result) {
