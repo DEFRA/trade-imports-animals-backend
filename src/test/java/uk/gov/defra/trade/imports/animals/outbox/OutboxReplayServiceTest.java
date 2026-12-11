@@ -189,7 +189,29 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldLogTheNotSerialisableEventWithTheCauseAndTheBareReference()
+        void replay_shouldLogTheFailedReplayWithTheFoundAndPublishedCounts()
+            throws JsonProcessingException {
+            OutboxEvent v1 = eventOf("evt-1", 1L);
+            OutboxEvent v2 = eventOf("evt-2", 2L);
+            when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
+            lenient().doThrow(new JsonProcessingException("bad payload") {})
+                .when(outboxPublishService).publishToSns(v2, TOPIC_ARN);
+
+            List<ILoggingEvent> lines =
+                loggedBy(OutboxReplayService.class, () -> outboxReplayService.replay(REF, AUDIT_CTX));
+
+            ILoggingEvent line = assertOneLine(
+                lines.stream().filter(event -> event.getLevel() != Level.ERROR).toList(),
+                Level.WARN,
+                "Outbox replay failed");
+            assertThat(keyValues(line))
+                .containsEntry("event.reference", REF)
+                .containsEntry("user.id", "user-abc")
+                .containsEntry("tenant.message", "foundCount 2, publishedCount 1");
+        }
+
+        @Test
+        void replay_shouldLogTheNotSerializableEventWithTheCauseAndTheBareReference()
             throws JsonProcessingException {
             OutboxEvent v1 = eventOf("evt-1", 1L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
