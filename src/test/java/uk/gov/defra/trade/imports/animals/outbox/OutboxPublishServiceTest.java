@@ -249,7 +249,7 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldLogTheSkipUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
-            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
             event.setData(null);
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
@@ -266,7 +266,7 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldLogThePublishUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
-            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -283,7 +283,7 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldLogTheSnsFailureWithTheCauseTheReferenceNumberAndTheEventIdAndVersion() {
-            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, REFERENCE_NUMBER, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
