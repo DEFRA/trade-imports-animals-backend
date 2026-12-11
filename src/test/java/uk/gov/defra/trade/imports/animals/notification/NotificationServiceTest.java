@@ -671,6 +671,35 @@ class NotificationServiceTest {
             verify(lockProvider, times(2)).lock(any());
             verify(outboxService).appendEvent(any(), eq(OutboxEventType.NOTIFICATION_EDITED), any(), any());
         }
+        @Test
+        void saveNotification_shouldLogOneWarningNamingTheOperationAndTheRetry_whenFirstLockAttemptFails() {
+            String referenceNumber = "GBN-AG-26-RETRY2";
+            NotificationAggregate existing = NotificationAggregate.builder()
+                .referenceNumber(referenceNumber)
+                .status(DRAFT)
+                .notification(Notification.builder().build())
+                .build();
+            when(notificationRepository.findByReferenceNumberAndOrganisationId(referenceNumber, ORG_ID))
+                .thenReturn(Optional.of(existing));
+            when(notificationRepository.save(any(NotificationAggregate.class))).thenReturn(existing);
+            when(lockProvider.lock(any()))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(mock(SimpleLock.class)));
+            NotificationDto dto = NotificationDto.builder()
+                .referenceNumber(referenceNumber).concurrencyToken(0L).build();
+
+            List<ILoggingEvent> events = loggedBy(NotificationService.class,
+                () -> notificationService.saveNotification(dto, "trace-retry", null, ORG_ID));
+
+            assertOneLineWithFields(
+                events.stream().filter(event -> event.getLevel() == Level.WARN).toList(),
+                Level.WARN,
+                "Outbox lock busy",
+                Map.of(
+                    "event.reference", referenceNumber,
+                    "tenant.message", "operation NOTIFICATION_EDITED, retry 1/2"));
+        }
+
 
         @Test
         void saveNotification_shouldSaveBeforeAppendingOutboxEvent() {
