@@ -12,8 +12,6 @@ public final class OutboxAggregateIds {
     }
 
     public static String referenceNumberOf(String aggregateId) {
-        return aggregateId.startsWith(AGGREGATE_ID_PREFIX)
-            ? aggregateId.substring(AGGREGATE_ID_PREFIX.length())
-            : aggregateId;
+        return aggregateId.substring(AGGREGATE_ID_PREFIX.length());
     }
 }

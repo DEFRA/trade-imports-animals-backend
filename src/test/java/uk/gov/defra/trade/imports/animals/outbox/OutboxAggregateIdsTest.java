@@ -18,9 +18,4 @@ class OutboxAggregateIdsTest {
 
         assertThat(OutboxAggregateIds.referenceNumberOf(aggregateId)).isEqualTo("GBN-AG-26-ABC123");
     }
-
-    @Test
-    void referenceNumberOf_returnsTheValueUnchangedWhenItHasNoPrefix() {
-        assertThat(OutboxAggregateIds.referenceNumberOf("GBN-AG-26-ABC123")).isEqualTo("GBN-AG-26-ABC123");
-    }
 }

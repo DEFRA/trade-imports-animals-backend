@@ -67,7 +67,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldPublishFullEnvelopeWithMessageAttributes_andSetPublishedAt() throws Exception {
             // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -84,7 +84,7 @@ class OutboxPublishServiceTest {
             verify(snsClient).publish(captor.capture());
             PublishRequest request = captor.getValue();
             assertThat(request.topicArn()).isEqualTo(TOPIC_ARN);
-            assertThat(request.messageGroupId()).isEqualTo("agg-a");
+            assertThat(request.messageGroupId()).isEqualTo(OutboxAggregateIds.aggregateIdOf("agg-a"));
             assertThat(request.messageDeduplicationId()).isEqualTo("event-1");
             assertPublishedEnvelope(request.message(), event);
             assertThat(request.messageAttributes().get(OutboxPublishService.ATTR_EVENT_TYPE).stringValue())
@@ -99,7 +99,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldSetPublishedAtForSavedEventButIgnoredForSentEvent() throws Exception {
             // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -120,7 +120,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldUseMillisecondPrecisionForPublishedAt() {
             // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -136,7 +136,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldPublishBeforePersistingPublishedAt() {
             // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -169,8 +169,8 @@ class OutboxPublishServiceTest {
         @Test
         void shouldPublishInRepositoryOrder_andStopOnFirstFailure() {
             // Given
-            OutboxEvent v1 = unpublishedEvent("agg-a", 1L, "ref-a", "trace-a");
-            OutboxEvent v2 = unpublishedEvent("agg-a", 2L, "ref-a", "trace-b");
+            OutboxEvent v1 = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-a", "trace-a");
+            OutboxEvent v2 = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 2L, "ref-a", "trace-b");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(v1, v2));
@@ -191,8 +191,8 @@ class OutboxPublishServiceTest {
         @Test
         void shouldPublishEventsInAggregateVersionOrder_whenAllSucceed() {
             // Given
-            OutboxEvent v1 = unpublishedEvent("agg-a", 1L, "ref-a", "trace-a");
-            OutboxEvent v2 = unpublishedEvent("agg-a", 2L, "ref-a", "trace-b");
+            OutboxEvent v1 = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-a", "trace-a");
+            OutboxEvent v2 = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 2L, "ref-a", "trace-b");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(v1, v2));
@@ -232,7 +232,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldSkipEventWithNullData() {
             // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-001", "trace-001");
             event.setData(null);
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
@@ -305,7 +305,7 @@ class OutboxPublishServiceTest {
             // Given
             OutboxEvent event = OutboxEvent.builder()
                 .eventId("event-1")
-                .aggregateId("agg-a")
+                .aggregateId(OutboxAggregateIds.aggregateIdOf("agg-a"))
                 .aggregateVersion(1L)
                 .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
                 .data(Map.of("referenceNumber", "ref-001"))
@@ -334,7 +334,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldStopBatchOnSerializationFailure_withoutCallingSns() throws Exception {
             // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -365,7 +365,7 @@ class OutboxPublishServiceTest {
                 new OutboxConfig(
                     new OutboxConfig.Poller(2000, 10, 500, null, null, true),
                     new OutboxConfig.Sns("arn:aws:sns:eu-west-2:000000000000:no-suffix")));
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -378,7 +378,7 @@ class OutboxPublishServiceTest {
             ArgumentCaptor<PublishRequest> captor = ArgumentCaptor.forClass(PublishRequest.class);
             verify(snsClient).publish(captor.capture());
             PublishRequest request = captor.getValue();
-            assertThat(request.messageGroupId()).isEqualTo("agg-a");
+            assertThat(request.messageGroupId()).isEqualTo(OutboxAggregateIds.aggregateIdOf("agg-a"));
             assertThat(request.messageDeduplicationId()).isEqualTo("event-1");
         }
 
@@ -441,10 +441,10 @@ class OutboxPublishServiceTest {
         @Test
         void shouldPublishOldestFirst_whenAggregateIdsSortAgainstWriteOrder() {
             // Given — the older event belongs to the higher-sorting aggregate id
-            OutboxEvent older = unpublishedEvent("agg-z", 1L, "ref-z", "trace-z");
+            OutboxEvent older = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-z"), 1L, "ref-z", "trace-z");
             older.setEventId("event-older");
             older.setTimestamp(Instant.parse("2026-01-15T10:00:00Z"));
-            OutboxEvent newer = unpublishedEvent("agg-a", 1L, "ref-a", "trace-a");
+            OutboxEvent newer = unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), 1L, "ref-a", "trace-a");
             newer.setEventId("event-newer");
             newer.setTimestamp(Instant.parse("2026-01-15T10:00:05Z"));
             when(outboxEventRepository
@@ -464,7 +464,7 @@ class OutboxPublishServiceTest {
                 .containsExactly("event-older", "event-newer");
             assertThat(captor.getAllValues())
                 .extracting(PublishRequest::messageGroupId)
-                .containsExactly("agg-z", "agg-a");
+                .containsExactly(OutboxAggregateIds.aggregateIdOf("agg-z"), OutboxAggregateIds.aggregateIdOf("agg-a"));
         }
 
         @Test
@@ -498,7 +498,7 @@ class OutboxPublishServiceTest {
     private static List<OutboxEvent> backlogOf(int size) {
         return IntStream.rangeClosed(1, size)
             .mapToObj(version ->
-                unpublishedEvent("agg-a", version, "ref-" + version, "trace-" + version))
+                unpublishedEvent(OutboxAggregateIds.aggregateIdOf("agg-a"), version, "ref-" + version, "trace-" + version))
             .toList();
     }
 
