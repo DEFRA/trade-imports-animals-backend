@@ -6,8 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.asWrittenByEcsEncoder;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertCause;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertLogsStandInFor;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
@@ -42,7 +44,6 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import uk.gov.defra.trade.imports.animals.logging.ExceptionWithoutInput;
 
 class GlobalExceptionHandlerTest {
 
@@ -212,10 +213,7 @@ class GlobalExceptionHandlerTest {
             assertThat(appender.list).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
                 assertThat(event.getFormattedMessage()).isEqualTo("Unreadable request body");
-                assertCause(event, ExceptionWithoutInput.class,
-                    "Exception whose message can quote its input: "
-                        + HttpMessageNotReadableException.class.getName());
-                assertThat(event.getThrowableProxy().getCause()).isNull();
+                assertLogsStandInFor(event, HttpMessageNotReadableException.class);
             });
         } finally {
             HANDLER_LOGGER.detachAppender(appender);
@@ -332,16 +330,14 @@ class GlobalExceptionHandlerTest {
             new FieldError(
                 "notification", "origin", "rejected-origin-value", false, null, null, "must not be null"));
 
-        ILoggingEvent line = assertOneLineWithFieldsAndCause(
+        ILoggingEvent line = assertOneLine(
             loggedBy(GlobalExceptionHandler.class, Level.WARN,
                 () -> exceptionHandler.handleValidationException(exception)),
             Level.WARN,
-            "Validation error",
-            Map.of(),
-            ExceptionWithoutInput.class,
-            "Exception whose message can quote its input: "
-                + MethodArgumentNotValidException.class.getName());
+            "Validation error");
 
+        assertThat(keyValues(line)).isEmpty();
+        assertLogsStandInFor(line, MethodArgumentNotValidException.class);
         assertThat(asWrittenByEcsEncoder(line).toString()).doesNotContain("rejected-origin-value");
     }
 
@@ -349,16 +345,14 @@ class GlobalExceptionHandlerTest {
     void handleRequestParameterTypeMismatch_shouldLogTheStandInAndNoValue() {
         MethodArgumentTypeMismatchException exception = typeMismatchException("rejected-token-value");
 
-        ILoggingEvent line = assertOneLineWithFieldsAndCause(
+        ILoggingEvent line = assertOneLine(
             loggedBy(GlobalExceptionHandler.class, Level.WARN,
                 () -> exceptionHandler.handleRequestParameterTypeMismatch(exception)),
             Level.WARN,
-            "Request parameter type mismatch",
-            Map.of(),
-            ExceptionWithoutInput.class,
-            "Exception whose message can quote its input: "
-                + MethodArgumentTypeMismatchException.class.getName());
+            "Request parameter type mismatch");
 
+        assertThat(keyValues(line)).isEmpty();
+        assertLogsStandInFor(line, MethodArgumentTypeMismatchException.class);
         assertThat(asWrittenByEcsEncoder(line).toString()).doesNotContain("rejected-token-value");
     }
 
