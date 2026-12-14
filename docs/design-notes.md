@@ -124,7 +124,9 @@ The transactional outbox and its SNS relay (the `outbox` block in `application.y
 - `TransientTransactionRetryInterceptorTest` drives the interceptor through a real `ProxyFactory` proxy rather than a stubbed invocation, so each retry goes through the same `MethodInvocation` plumbing it meets in the application context.
 - `SUBMISSION_EVENT_WIRE_VALUES` is derived from `OutboxEventType.SUBMISSION_EVENTS` rather than listed again, so the set the version count queries on cannot drift from the set the enum declares.
 - `CommitRetryingMongoTransactionManager` re-commits a transaction whose commit result is unknown, within the window it is configured with. Its unit test sizes that window in whole seconds rather than tens of milliseconds, so one scheduling stall on a loaded machine cannot exhaust the window before the first retry.
-- `versionId` is absent on created, edited and deleted events because the schema mints `V1` on first submission. A notification edited before it has ever been submitted would otherwise emit `versionId: 0`, a value the schema's semantics never produce.
+- `versionId` is absent on created, edited and deleted events because the schema mints `V1` on first submission. A notification edited before it has ever been submitted would otherwise emit `versionId` `"0"`, a value the schema's semantics never produce.
+- The submission count is an integer the whole way through `appendEvent` and the GBN-AG mapper chain, and becomes a string in `ExchangedDocument.from`, the one boundary that is the wire: the contract types the field as a string, following UN/CEFACT's own typing of `unece:versionId`.
+- Every event names the release of trade-imports-schemas it conforms to. `outbox.schemas.release-tag` is the one place that release is named, so adopting a later one, or pointing an environment at a prerelease tag, changes one configured value; `OutboxConfig.Schemas` builds the raw-content URL from it and `OutboxEventType` carries only each event's schema file name.
 
 ## GBN-AG event mapping
 

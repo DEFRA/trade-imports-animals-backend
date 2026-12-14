@@ -158,6 +158,10 @@ outbox:
     enabled: true
   sns:
     topic-arn: ${OUTBOX_SNS_TOPIC_ARN:}
+  schemas:
+    # The trade-imports-schemas release every published event names. Adopting a later
+    # release, or pointing a test environment at a prerelease tag, changes only this value.
+    release-tag: ${OUTBOX_SCHEMAS_RELEASE_TAG:release-gbn-ag-20261214-01}
 
 # Application info (exposed via /info endpoint)
 info:

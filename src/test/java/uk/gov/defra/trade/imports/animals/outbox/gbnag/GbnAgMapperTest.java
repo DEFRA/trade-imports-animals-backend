@@ -73,8 +73,16 @@ class GbnAgMapperTest {
             assertThat(doc.identifier()).isEqualTo("GBN-AG-26-7K8M2P");
             assertThat(doc.traderAssignedId()).isEqualTo("Imports456_GB");
             assertThat(doc.notificationStatusCode()).isEqualTo("SUBMITTED");
-            assertThat(doc.versionId()).isEqualTo(1);
+            assertThat(doc.versionId()).isEqualTo("1");
             assertThat(doc.issueDateTime()).isEqualTo("2026-05-21T10:15:00Z");
+        }
+
+        @Test
+        void shouldSendTheDocumentRevisionNumberAsAJsonString() {
+            JsonNode exchangedDocument = new ObjectMapper().valueToTree(result.exchangedDocument());
+
+            assertThat(exchangedDocument.get("versionId").isTextual()).isTrue();
+            assertThat(exchangedDocument.get("versionId").textValue()).isEqualTo("1");
         }
 
         @Test
