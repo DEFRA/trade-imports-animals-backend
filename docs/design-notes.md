@@ -140,9 +140,10 @@ The `PURPOSE`, `INTERNAL_MARKET_PURPOSE` and `GOODS_CERTIFIED_AS` clauses carry 
 
 The event carries no `exchangedDocument.issuer`: the contact address page is out of the journey.
 
+`applicableClassification` carries no `urlId`, and that is the contract rather than a gap: a commodity code comes from Defra MDM, which serves no dereferenceable list, so nothing names one. See "MDM-sourced value spaces" in `schemas/README.md` in trade-imports-schemas.
+
 Open gaps, where the event leaves a field empty until the source data or a decision exists:
 
 - Party `identifier` and `partyRoleCode` are not set.
-- `applicableClassification` `urlId` values are not set.
 - Address `countryName` is not set: the notification holds only the country code.
 - The final destination has no name or address: nothing collected says which address belongs to the holding.
