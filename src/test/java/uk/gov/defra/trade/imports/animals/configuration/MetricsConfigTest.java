@@ -67,6 +67,7 @@ class MetricsConfigTest {
         List<ILoggingEvent> logged =
             loggedBy(
                 MetricsConfig.class,
+                Level.INFO,
                 () ->
                     contextRunner
                         .withPropertyValues("aws.emf.enabled=true")
