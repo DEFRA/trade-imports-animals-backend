@@ -51,7 +51,7 @@ class EcsLoggingIT extends IntegrationBase {
                     .andExpect(status().isOk());
         }
 
-        JsonNode logJson = documentUploadsRequestedLine(console);
+        JsonNode logJson = console.firstJsonLineWithMessage("Document uploads requested");
 
         assertThat(logJson.has("@timestamp")).isTrue();
         assertThat(logJson.has("log.level")).isTrue();
@@ -100,7 +100,8 @@ class EcsLoggingIT extends IntegrationBase {
                     .andExpect(status().isOk());
         }
 
-        assertThat(documentUploadsRequestedLine(console).has("trace")).isFalse();
+        assertThat(console.firstJsonLineWithMessage("Document uploads requested").has("trace"))
+                .isFalse();
     }
 
     @Nested
@@ -147,13 +148,6 @@ class EcsLoggingIT extends IntegrationBase {
             logger.setLevel(configuredLevel);
         }
         return console;
-    }
-
-    private static JsonNode documentUploadsRequestedLine(CapturedConsole console) {
-        return console.jsonLines().stream()
-            .filter(line -> "Document uploads requested".equals(line.path("message").asText()))
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("No console line says Document uploads requested"));
     }
 
     @FunctionalInterface

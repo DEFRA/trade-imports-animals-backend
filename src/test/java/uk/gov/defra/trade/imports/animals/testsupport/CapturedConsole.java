@@ -37,6 +37,13 @@ public final class CapturedConsole implements AutoCloseable {
         .toList();
   }
 
+  public JsonNode firstJsonLineWithMessage(String message) {
+    return jsonLines().stream()
+        .filter(line -> line.path("message").asText().equals(message))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("No console line says " + message));
+  }
+
   private static JsonNode parse(String line) {
     try {
       return JSON.readTree(line);
