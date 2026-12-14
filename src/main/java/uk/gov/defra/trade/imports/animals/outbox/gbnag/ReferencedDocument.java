@@ -18,15 +18,16 @@ public record ReferencedDocument(
     static final String GBN_AG_DOCUMENT_TYPES = "https://refdata.tbc.defra.gov.uk/gbn-ag-document-types";
 
     /**
-     * The transport document for the arrival leg. Only the reference is collected, so its UNTDID
-     * 1001 type is inferred from how the consignment travels.
+     * The transport document for the arrival leg, coded from the GBN-AG document-type codelist.
+     * Only the reference is collected, so the type is inferred from how the consignment travels.
      */
     @SuppressWarnings("java:S1168")
     static List<ReferencedDocument> transportDocument(String reference, MeansOfTransport meansOfTransport) {
         if (reference == null || reference.isBlank()) {
             return null;
         }
-        return List.of(new ReferencedDocument(transportDocumentTypeCode(meansOfTransport), null, null, reference, null));
+        return List.of(new ReferencedDocument(
+            transportDocumentTypeCode(meansOfTransport), GBN_AG_DOCUMENT_TYPES, null, reference, null));
     }
 
     /**

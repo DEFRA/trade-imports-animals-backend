@@ -208,13 +208,13 @@ class GbnAgMapperTest {
         }
 
         @Test
-        void shouldMapTransportDocumentReferenceWithTypeInferredFromMeansOfTransport() {
+        void shouldMapTransportDocumentReferenceWithTypeInferredFromMeansOfTransportAndCodedFromTheDocumentTypeCodelist() {
             LogisticsTransportMovement movement =
                 result.specifiedConsignment().mainCarriageLogisticsTransportMovement().getFirst();
             assertThat(movement.transportContractRelatedReferencedDocument()).singleElement().satisfies(doc -> {
                 assertThat(doc.identifier()).isEqualTo("CMR-2026-884721");
                 assertThat(doc.typeCode()).isEqualTo("730");
-                assertThat(doc.urlId()).isNull();
+                assertThat(doc.urlId()).isEqualTo("https://refdata.tbc.defra.gov.uk/gbn-ag-document-types");
                 assertThat(doc.relationshipTypeCode()).isNull();
                 assertThat(doc.issueDateTime()).isNull();
             });
