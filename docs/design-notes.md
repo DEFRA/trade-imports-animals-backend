@@ -136,14 +136,13 @@ Only `ExchangedDocument`, `ReferencedDocument`, `TradeCountry` and `TradeCountry
 
 Document type codes follow `schemas/codelists/gbn-ag-document-types.json` in trade-imports-schemas.
 
-The `PURPOSE`, `INTERNAL_MARKET_PURPOSE` and `GOODS_CERTIFIED_AS` clauses carry CAPITAL_CASE codes from `gbn-ag-purposes.json`, `gbn-ag-internal-market-purposes.json` and `gbn-ag-goods-certified-as.json` in trade-imports-schemas, each with its list's `urlId`. The frontend stores its own keys, so `Clause` translates them when the event is built and stored notifications keep the keys. A stored key with no code in `Clause` is sent unchanged and logged at warn, so the value still reaches PIMS and the missing code shows in the logs; a value added to a frontend list needs its code added to the schemas list and to `Clause`. Animal identifiers carry the `animal_identifier_types` list's `urlId`.
+The `PURPOSE`, `INTERNAL_MARKET_PURPOSE` and `GOODS_CERTIFIED_AS` clauses carry CAPITAL_CASE codes from `gbn-ag-purposes.json`, `gbn-ag-internal-market-purposes.json` and `gbn-ag-goods-certified-as.json` in trade-imports-schemas, each with its list's `urlId`. The frontend stores its own keys, so `Clause` translates them when the event is built and stored notifications keep the keys. `carrier.partyTypeCode` works the same way: `TradeParty` translates the stored transporter type to its `operator_activity_type` code, `Commercial` to `COMMERCIAL_TRANSPORTER` and `Private` to `PRIVATE_TRANSPORTER`. A stored value its list has no code for is sent unchanged and logged at warn by `CodedJourneyAnswer`, so the value still reaches PIMS and the missing code shows in the logs; a value added to a frontend list needs its code added to the record that translates it, and, for the three clause lists, to the list in trade-imports-schemas as well. `operator_activity_type` is TRACES-hosted, so no list in trade-imports-schemas holds the transporter types. Animal identifiers carry the `animal_identifier_types` list's `urlId`.
 
 The event carries no `exchangedDocument.issuer`: the contact address page is out of the journey.
 
 Open gaps, where the event leaves a field empty until the source data or a decision exists:
 
 - Party `identifier` and `partyRoleCode` are not set.
-- `carrier.partyTypeCode` passes the transporter type through unchanged; the `operator_activity_type` codelist mapping is unconfirmed.
 - `applicableClassification` `urlId` values are not set.
 - Address `countryName` is not set: the notification holds only the country code.
 - The final destination has no name or address: nothing collected says which address belongs to the holding.

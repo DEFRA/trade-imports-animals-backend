@@ -26,6 +26,7 @@ public record GbnAgEventData(
             MODEL_VALUE,
             TYPE_VALUE,
             ExchangedDocument.from(notificationAggregate, versionId, claimedScannedDocuments),
-            SpecifiedConsignment.from(notificationAggregate.requireNotification()));
+            SpecifiedConsignment.from(
+                notificationAggregate.requireNotification(), notificationAggregate.getReferenceNumber()));
     }
 }

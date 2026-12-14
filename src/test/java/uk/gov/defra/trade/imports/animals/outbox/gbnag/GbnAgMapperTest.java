@@ -170,7 +170,7 @@ class GbnAgMapperTest {
             assertThat(carrier.identifier()).isEqualTo("UK-TR-123456");
             assertThat(carrier.urlId()).isEqualTo("https://refdata.tbc.defra.gov.uk/uk_transporter_authorisation");
             assertThat(carrier.partyTypeCode()).singleElement().satisfies(code -> {
-                assertThat(code.value()).isEqualTo("COMMERCIAL");
+                assertThat(code.value()).isEqualTo("COMMERCIAL_TRANSPORTER");
                 assertThat(code.urlId()).isEqualTo("https://traces-codelists.ec.europa.eu/operator_activity_type");
             });
         }
@@ -455,6 +455,45 @@ class GbnAgMapperTest {
             .build();
         return mapper.toGbnAgEventData(notificationAggregate, 1, List.of())
             .exchangedDocument().firstSignatoryAuthentication().includedClause();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Commercial,COMMERCIAL_TRANSPORTER",
+        "Private,PRIVATE_TRANSPORTER"
+    })
+    void shouldSendEachTransporterTypeAsItsOperatorActivityTypeCode(String transporterType, String code) {
+        TradeParty carrier = carrierOf(transporterType);
+
+        assertThat(carrier.partyTypeCode()).containsExactly(
+            CodedValue.of(code, "https://traces-codelists.ec.europa.eu/operator_activity_type"));
+    }
+
+    @Test
+    void shouldSendATransporterTypeUnchangedWithItsListUrl_whenItsListHasNoCodeForIt() {
+        TradeParty carrier = carrierOf("Chartered");
+
+        assertThat(carrier.partyTypeCode()).containsExactly(
+            CodedValue.of("Chartered", "https://traces-codelists.ec.europa.eu/operator_activity_type"));
+    }
+
+    @Test
+    void shouldLeaveOutThePartyTypeCode_whenTheTransporterHasNoType() {
+        TradeParty carrier = carrierOf(null);
+
+        assertThat(carrier.partyTypeCode()).isNull();
+    }
+
+    private TradeParty carrierOf(String transporterType) {
+        NotificationAggregate notificationAggregate = NotificationAggregate.builder()
+            .referenceNumber("GBN-AG-26-TRP001")
+            .notification(Notification.builder()
+                .transport(Transport.builder()
+                    .transporter(Transporter.builder().name("Acme Transport Ltd").type(transporterType).build())
+                    .build())
+                .build())
+            .build();
+        return mapper.toGbnAgEventData(notificationAggregate, 1, List.of()).specifiedConsignment().carrier();
     }
 
     @ParameterizedTest
@@ -1395,7 +1434,7 @@ class GbnAgMapperTest {
                         .name("Acme Transport Ltd")
                         .address(simpleAddress("1 Haulage Way", "GB"))
                         .approvalNumber("UK-TR-123456")
-                        .type("COMMERCIAL")
+                        .type("Commercial")
                         .build())
                     .build())
                 .build())
