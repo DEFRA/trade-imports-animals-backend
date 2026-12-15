@@ -3,6 +3,20 @@ import { join } from 'node:path'
 
 import { checkLogs } from './check-logs.js'
 
+/**
+ * Names the service a log-check package belongs to.
+ *
+ * @param {string} packageName - the package's name, ending in `-log-check`
+ * @returns {string} the package name without that ending
+ */
+export const serviceNameOf = (packageName) =>
+  packageName.replace(/-log-check$/, '')
+
+export const SERVICE_NAME = serviceNameOf(
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    .name
+)
+
 const logFilesIn = (directory) =>
   readdirSync(directory)
     .filter((name) => name.endsWith('.log'))
@@ -24,7 +38,7 @@ export const checkLogDirectory = (directory) => {
     return { exitCode: 1, messages: [`No log directory at ${directory}`] }
   }
   const { checked, problems } = checkLogs(logFilesIn(directory), {
-    serviceName: 'trade-imports-animals-backend',
+    serviceName: SERVICE_NAME,
     serviceVersion: 'test'
   })
   if (checked === 0) {
