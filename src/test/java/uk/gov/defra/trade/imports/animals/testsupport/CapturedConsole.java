@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 
 public final class CapturedConsole implements AutoCloseable {
 
@@ -37,11 +38,19 @@ public final class CapturedConsole implements AutoCloseable {
         .toList();
   }
 
-  public JsonNode firstJsonLineWithMessage(String message) {
-    return jsonLines().stream()
-        .filter(line -> line.path("message").asText().equals(message))
+  public JsonNode firstJsonLine(Predicate<JsonNode> matches) {
+    List<JsonNode> lines = jsonLines();
+    return lines.stream()
+        .filter(matches)
         .findFirst()
-        .orElseThrow(() -> new AssertionError("No console line says " + message));
+        .orElseThrow(
+            () ->
+                new AssertionError(
+                    "None of the " + lines.size() + " captured console JSON lines matches"));
+  }
+
+  public JsonNode firstJsonLineWithMessage(String message) {
+    return firstJsonLine(line -> line.path("message").asText().equals(message));
   }
 
   private static JsonNode parse(String line) {
