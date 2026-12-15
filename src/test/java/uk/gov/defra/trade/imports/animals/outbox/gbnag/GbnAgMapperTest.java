@@ -918,13 +918,13 @@ class GbnAgMapperTest {
     }
 
     @Test
-    void shouldCarryAParrotsBirdBreedOntoTheIdentifierList() {
+    void shouldCarryAParrotsDescriptionOntoTheIdentifierList() {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-PAR001",
             Species.builder().value("7890").text("Psittaciformes")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
                     .answer("MICROCHIP", "826003200654321")
                     .answer("LEG_RING", "GB2026-001234")
-                    .answer("BIRD_BREED", "African grey")
+                    .answer("DESCRIPTION", "African grey with red tail feathers")
                     .build()))
                 .build());
 
@@ -935,7 +935,7 @@ class GbnAgMapperTest {
             .containsExactly(
                 tuple("MICROCHIP", "826003200654321"),
                 tuple("LEG_RING", "GB2026-001234"),
-                tuple("BIRD_BREED", "African grey"));
+                tuple("DESCRIPTION", "African grey with red tail feathers"));
     }
 
     @Test
