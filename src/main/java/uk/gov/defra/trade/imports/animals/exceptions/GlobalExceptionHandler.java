@@ -34,12 +34,7 @@ import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 @Slf4j
 public class GlobalExceptionHandler {
 
-    private static final String PROPERTY_ERRORS = "errors";
-    private static final String TITLE_VALIDATION_ERROR = "Validation Error";
     private static final String TITLE_INTERNAL_ERROR = "Internal Server Error";
-    private static final String DETAIL_VALIDATION_ERROR = "Validation failed for one or more fields";
-    private static final URI TYPE_VALIDATION_ERROR =
-        URI.create("https://api.cdp.defra.cloud/problems/validation-error");
     private static final URI TYPE_MALFORMED_REQUEST =
         URI.create("https://api.cdp.defra.cloud/problems/malformed-request");
     private static final URI TYPE_BAD_REQUEST =
@@ -122,10 +117,10 @@ public class GlobalExceptionHandler {
     private ResponseEntity<ProblemDetail> validationProblem(Map<String, List<String>> errors) {
         ProblemDetail problemDetail = ProblemDetailsFactory.problemDetail(
             HttpStatus.BAD_REQUEST,
-            TYPE_VALIDATION_ERROR,
-            TITLE_VALIDATION_ERROR,
-            DETAIL_VALIDATION_ERROR);
-        problemDetail.setProperty(PROPERTY_ERRORS, errors);
+            URI.create("https://api.cdp.defra.cloud/problems/validation-error"),
+            "Validation Error",
+            "Validation failed for one or more fields");
+        problemDetail.setProperty("errors", errors);
         return problemEntity(HttpStatus.BAD_REQUEST, problemDetail);
     }
 
