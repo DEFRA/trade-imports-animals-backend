@@ -14,8 +14,8 @@ public record TradeParty(
     List<DefinedContact> definedContact
 ) {
 
-    private static final String OPERATOR_ACTIVITY_TYPE =
-        "https://traces-codelists.ec.europa.eu/operator_activity_type";
+    private static final String TRANSPORTER_TYPES =
+        "https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types";
     private static final String UK_TRANSPORTER_AUTHORISATION =
         "https://refdata.tbc.defra.gov.uk/uk_transporter_authorisation";
 
@@ -56,11 +56,11 @@ public record TradeParty(
             return null;
         }
         String published = CodedJourneyAnswer.publishedValue(
-            "TRANSPORTER_TYPE", transporterType, operatorActivityTypeCode(transporterType), referenceNumber);
-        return List.of(CodedValue.of(published, OPERATOR_ACTIVITY_TYPE));
+            "TRANSPORTER_TYPE", transporterType, transporterTypeCode(transporterType), referenceNumber);
+        return List.of(CodedValue.of(published, TRANSPORTER_TYPES));
     }
 
-    private static String operatorActivityTypeCode(String transporterType) {
+    private static String transporterTypeCode(String transporterType) {
         return switch (transporterType) {
             case "Commercial" -> "COMMERCIAL_TRANSPORTER";
             case "Private" -> "PRIVATE_TRANSPORTER";

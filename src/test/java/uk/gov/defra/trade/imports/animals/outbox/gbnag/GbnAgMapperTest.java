@@ -171,7 +171,7 @@ class GbnAgMapperTest {
             assertThat(carrier.urlId()).isEqualTo("https://refdata.tbc.defra.gov.uk/uk_transporter_authorisation");
             assertThat(carrier.partyTypeCode()).singleElement().satisfies(code -> {
                 assertThat(code.value()).isEqualTo("COMMERCIAL_TRANSPORTER");
-                assertThat(code.urlId()).isEqualTo("https://traces-codelists.ec.europa.eu/operator_activity_type");
+                assertThat(code.urlId()).isEqualTo("https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types");
             });
         }
 
@@ -466,7 +466,7 @@ class GbnAgMapperTest {
         TradeParty carrier = carrierOf(transporterType);
 
         assertThat(carrier.partyTypeCode()).containsExactly(
-            CodedValue.of(code, "https://traces-codelists.ec.europa.eu/operator_activity_type"));
+            CodedValue.of(code, "https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types"));
     }
 
     @Test
@@ -474,7 +474,7 @@ class GbnAgMapperTest {
         TradeParty carrier = carrierOf("Chartered");
 
         assertThat(carrier.partyTypeCode()).containsExactly(
-            CodedValue.of("Chartered", "https://traces-codelists.ec.europa.eu/operator_activity_type"));
+            CodedValue.of("Chartered", "https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types"));
     }
 
     @Test
