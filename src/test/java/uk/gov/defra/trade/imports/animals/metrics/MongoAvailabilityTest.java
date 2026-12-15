@@ -1,8 +1,10 @@
 package uk.gov.defra.trade.imports.animals.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.MongoClusterEvents.connected;
 import static uk.gov.defra.trade.imports.animals.testsupport.MongoClusterEvents.failing;
@@ -151,6 +153,27 @@ class MongoAvailabilityTest {
         Map.of("tenant.message", "connectedServers mongo-2:27017, failedServers mongo-1:27017"),
         MongoSocketOpenException.class,
         "refused");
+  }
+
+  @Test
+  void clusterDescriptionChanged_shouldWarnOnceNamingTheConnectedServersWithNoFailure_whenEveryServerIsASecondary() {
+    report(availability, primary(FIRST), primary(SECOND));
+
+    List<ILoggingEvent> lines =
+        loggedBy(
+            MongoAvailability.class,
+            () -> {
+              report(availability, secondary(FIRST), secondary(SECOND));
+              report(availability, secondary(FIRST), secondary(SECOND));
+            });
+
+    assertThat(availability.state()).isEqualTo(Availability.UNAVAILABLE);
+    ILoggingEvent line =
+        assertOneLine(lines, Level.WARN, "MongoDB is unavailable, no server accepts writes");
+    assertThat(keyValues(line))
+        .containsOnly(
+            Map.entry("tenant.message", "connectedServers mongo-1:27017,mongo-2:27017"));
+    assertThat(line.getThrowableProxy()).isNull();
   }
 
   @Test
