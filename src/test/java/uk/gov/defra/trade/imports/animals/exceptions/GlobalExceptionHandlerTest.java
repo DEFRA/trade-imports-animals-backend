@@ -210,11 +210,9 @@ class GlobalExceptionHandlerTest {
         try {
             exceptionHandler.handleUnreadableRequestBody(exception);
 
-            assertThat(appender.list).singleElement().satisfies(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getFormattedMessage()).isEqualTo("Unreadable request body");
-                assertLogsStandInFor(event, HttpMessageNotReadableException.class);
-            });
+            ILoggingEvent line = assertOneLine(appender.list, Level.WARN, "Unreadable request body");
+            assertThat(keyValues(line)).isEmpty();
+            assertLogsStandInFor(line, HttpMessageNotReadableException.class);
         } finally {
             HANDLER_LOGGER.detachAppender(appender);
         }
@@ -705,16 +703,14 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleException_shouldLogUnderAFixedMessageWithTheThrowableAndNoRepeatedMessage() {
+    void handleException_shouldLogOneErrorWithAFixedMessageAndTheThrowable() {
         RuntimeException exception = new RuntimeException("boom");
 
         List<ILoggingEvent> events = loggedAtErrorDuring(
             () -> exceptionHandler.handleException(exception));
 
-        assertThat(events).singleElement().satisfies(event -> {
-            assertThat(event.getFormattedMessage()).isEqualTo("Unexpected error");
-            assertThat(event.getThrowableProxy().getMessage()).isEqualTo("boom");
-        });
+        assertOneLineWithFieldsAndCause(
+            events, Level.ERROR, "Unexpected error", Map.of(), RuntimeException.class, "boom");
     }
 
     private static List<ILoggingEvent> loggedAtErrorDuring(Runnable action) {
@@ -742,10 +738,8 @@ class GlobalExceptionHandlerTest {
         try {
             exceptionHandler.handleForbiddenException(new ForbiddenException(detail));
 
-            assertThat(appender.list).singleElement().satisfies(event -> {
-                assertThat(event.getFormattedMessage()).isEqualTo("Forbidden");
-                assertThat(event.getThrowableProxy().getMessage()).isEqualTo(detail);
-            });
+            assertOneLineWithFieldsAndCause(
+                appender.list, Level.WARN, "Forbidden", Map.of(), ForbiddenException.class, detail);
         } finally {
             HANDLER_LOGGER.detachAppender(appender);
         }
@@ -767,6 +761,105 @@ class GlobalExceptionHandlerTest {
             p -> assertThat(p).isNull(),
             p -> assertThat(p).doesNotContainKey("traceId")
         );
+    }
+
+    @Test
+    void handleConstraintViolationException_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
+        ConstraintViolationException exception = new ConstraintViolationException(
+            "findAll.page: must be greater than or equal to 1", Set.of());
+
+        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleConstraintViolationException(exception));
+
+        assertOneLineWithFieldsAndCause(
+            lines,
+            Level.WARN,
+            "Constraint violation",
+            Map.of(),
+            ConstraintViolationException.class,
+            exception.getMessage());
+    }
+
+    @Test
+    void handleMissingRequestParameter_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
+        MissingServletRequestParameterException exception =
+            new MissingServletRequestParameterException("concurrencyToken", "Long");
+
+        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleMissingRequestParameter(exception));
+
+        assertOneLineWithFieldsAndCause(
+            lines,
+            Level.WARN,
+            "Missing request parameter",
+            Map.of(),
+            MissingServletRequestParameterException.class,
+            exception.getMessage());
+    }
+
+    @Test
+    void handleBadRequestException_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
+        BadRequestException exception =
+            new BadRequestException("Scan callback missing required correlationId in metadata");
+
+        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleBadRequestException(exception));
+
+        assertOneLineWithFieldsAndCause(
+            lines,
+            Level.WARN,
+            "Bad request",
+            Map.of(),
+            BadRequestException.class,
+            "Scan callback missing required correlationId in metadata");
+    }
+
+    @Test
+    void handleNotFoundException_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
+        NotFoundException exception = new NotFoundException("Notification with id 12345 not found");
+
+        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleNotFoundException(exception));
+
+        assertOneLineWithFieldsAndCause(
+            lines,
+            Level.WARN,
+            "Resource not found",
+            Map.of(),
+            NotFoundException.class,
+            "Notification with id 12345 not found");
+    }
+
+    @Test
+    void handleConflictException_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
+        ConflictException exception = new ConflictException("Notification already exists");
+
+        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleConflictException(exception));
+
+        assertOneLineWithFieldsAndCause(
+            lines,
+            Level.WARN,
+            "Resource conflict",
+            Map.of(),
+            ConflictException.class,
+            "Notification already exists");
+    }
+
+    @Test
+    void handleOptimisticLockingFailure_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
+        OptimisticLockingFailureException exception = new OptimisticLockingFailureException("stale");
+
+        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleOptimisticLockingFailure(exception));
+
+        assertOneLineWithFieldsAndCause(
+            lines,
+            Level.WARN,
+            "Stale-concurrencyToken conflict",
+            Map.of(),
+            OptimisticLockingFailureException.class,
+            "stale");
     }
 
     private MethodArgumentNotValidException createValidationException(FieldError... fieldErrors) {
