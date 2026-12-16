@@ -121,6 +121,9 @@ On CDP all egress except the database goes through the platform proxy named by `
 The transactional outbox and its SNS relay (the `outbox` block in `application.yml`) carry out ADR-EUDP-001.
 
 - `appendEvent` reads the claimed, scan-complete documents itself rather than taking them from its caller, so the documents an event lists are the ones committed with it. The callers in `NotificationService.writeWithOutbox` are `@Transactional` and hold the outbox lock across the append, so a claim or a scan result landing alongside a submit either joins that event or waits for the next one.
+- A request without the tracing header gets a generated correlation id at the outbox write, so every stored event carries one and tracing still works.
+- The SNS message attributes omit any attribute whose value is null or blank, because SNS refuses an empty `String` attribute. The poller and the replay share that rule through `OutboxPublishService`.
+- A replay that fails to publish an event stops at that event, records one failed replay in the audit trail and answers with an error, so the admin page shows its replay error.
 - `TransientTransactionRetryInterceptorTest` drives the interceptor through a real `ProxyFactory` proxy rather than a stubbed invocation, so each retry goes through the same `MethodInvocation` plumbing it meets in the application context.
 - `SUBMISSION_EVENT_WIRE_VALUES` is derived from `OutboxEventType.SUBMISSION_EVENTS` rather than listed again, so the set the version count queries on cannot drift from the set the enum declares.
 - `CommitRetryingMongoTransactionManager` re-commits a transaction whose commit result is unknown, within the window it is configured with. Its unit test sizes that window in whole seconds rather than tens of milliseconds, so one scheduling stall on a loaded machine cannot exhaust the window before the first retry.
