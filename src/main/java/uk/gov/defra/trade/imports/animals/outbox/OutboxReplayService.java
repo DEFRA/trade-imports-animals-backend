@@ -40,12 +40,12 @@ public class OutboxReplayService {
             try {
                 outboxPublishService.publishToSns(event, topicArn);
             } catch (JsonProcessingException e) {
-                logReplayFailure("Outbox event payload is not serializable", referenceNumber, event);
+                logReplayFailure("Outbox event payload is not serializable", referenceNumber, event, e);
                 failure = new TradeImportsAnimalsBackendException(
                     "Outbox event payload is not serializable: " + event.getEventId(), e);
                 break;
             } catch (SnsException e) {
-                logReplayFailure("Failed to publish outbox event to SNS", referenceNumber, event);
+                logReplayFailure("Failed to publish outbox event to SNS", referenceNumber, event, e);
                 failure = e;
                 break;
             }
@@ -61,10 +61,11 @@ public class OutboxReplayService {
         return events.size();
     }
 
-    private void logReplayFailure(String reason, String referenceNumber, OutboxEvent event) {
+    private void logReplayFailure(
+        String reason, String referenceNumber, OutboxEvent event, Throwable cause) {
         log.error("{}: referenceNumber={} eventId={} aggregateId={} version={}",
             reason, referenceNumber, event.getEventId(), event.getAggregateId(),
-            event.getAggregateVersion());
+            event.getAggregateVersion(), cause);
     }
 
     private void writeAuditRecord(String referenceNumber, int count, AuditContext auditContext, Result result) {

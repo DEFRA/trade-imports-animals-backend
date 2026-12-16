@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -263,20 +262,6 @@ class OutboxPollerIT extends OutboxIntegrationBase {
         } finally {
             inFlight.forEach(this::deleteMessage);
         }
-    }
-
-    private static OutboxEvent unpublishedEvent(
-        String aggregateId, String eventId, Instant timestamp) {
-        return OutboxEvent.builder()
-            .eventId(eventId)
-            .aggregateId(aggregateId)
-            .aggregateType("Notification")
-            .subType("GBN-AG")
-            .aggregateVersion(1L)
-            .eventType("uk.gov.defra.imports.notification.NotificationCreated")
-            .timestamp(timestamp)
-            .data(Map.of("referenceNumber", eventId))
-            .build();
     }
 
     private String aggregateIdOf(Message message) throws Exception {

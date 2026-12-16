@@ -209,21 +209,30 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
     }
 
     protected OutboxEvent seedUnpublishedEventWithBlankAttributes(String referenceNumber) {
-        return outboxEventRepository.save(OutboxEvent.builder()
-            .eventId(UUID.randomUUID().toString())
-            .aggregateId(OutboxService.buildAggregateId(referenceNumber))
+        OutboxEvent event = unpublishedEvent(
+            OutboxService.buildAggregateId(referenceNumber),
+            UUID.randomUUID().toString(),
+            Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        event.setMetadata(OutboxEventMetadata.builder()
+            .correlationId("")
+            .schemaVersion(" ")
+            .schemaUrl(null)
+            .build());
+        return outboxEventRepository.save(event);
+    }
+
+    protected static OutboxEvent unpublishedEvent(
+        String aggregateId, String eventId, Instant timestamp) {
+        return OutboxEvent.builder()
+            .eventId(eventId)
+            .aggregateId(aggregateId)
             .aggregateType("Notification")
             .subType("GBN-AG")
             .aggregateVersion(1L)
             .eventType(OutboxEventType.NOTIFICATION_CREATED.value())
-            .timestamp(Instant.now().truncatedTo(ChronoUnit.MILLIS))
-            .data(Map.of("referenceNumber", referenceNumber))
-            .metadata(OutboxEventMetadata.builder()
-                .correlationId("")
-                .schemaVersion(" ")
-                .schemaUrl(null)
-                .build())
-            .build());
+            .timestamp(timestamp)
+            .data(Map.of("referenceNumber", eventId))
+            .build();
     }
 
     protected void assertOnlyEventTypeAttributeDelivered(Message message) throws Exception {

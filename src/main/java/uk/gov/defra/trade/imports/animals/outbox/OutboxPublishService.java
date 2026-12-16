@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.annotation.Timed;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -126,19 +126,33 @@ public class OutboxPublishService {
         values.put(ATTR_SCHEMA_VERSION, metadata != null ? metadata.getSchemaVersion() : null);
         values.put(ATTR_SCHEMA_URL, metadata != null ? metadata.getSchemaUrl() : null);
 
-        Map<String, MessageAttributeValue> attributes = new LinkedHashMap<>();
-        List<String> omitted = new ArrayList<>();
-        values.forEach((name, value) -> {
-            if (value == null || value.isBlank()) {
-                omitted.add(name);
-            } else {
-                attributes.put(name, stringAttribute(value));
+        Map<String, String> nonBlankValues = nonBlankEntries(values);
+        logOmittedAttributes(event, values.keySet(), nonBlankValues.keySet());
+        return stringAttributes(nonBlankValues);
+    }
+
+    private static Map<String, String> nonBlankEntries(Map<String, String> values) {
+        Map<String, String> nonBlank = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (entry.getValue() != null && !entry.getValue().isBlank()) {
+                nonBlank.put(entry.getKey(), entry.getValue());
             }
-        });
+        }
+        return nonBlank;
+    }
+
+    private static void logOmittedAttributes(
+        OutboxEvent event, Collection<String> allNames, Collection<String> keptNames) {
+        List<String> omitted = allNames.stream().filter(name -> !keptNames.contains(name)).toList();
         if (!omitted.isEmpty()) {
             log.warn("Omitting blank SNS message attributes {}: eventId={} aggregateId={} version={}",
                 omitted, event.getEventId(), event.getAggregateId(), event.getAggregateVersion());
         }
+    }
+
+    private static Map<String, MessageAttributeValue> stringAttributes(Map<String, String> values) {
+        Map<String, MessageAttributeValue> attributes = new LinkedHashMap<>();
+        values.forEach((name, value) -> attributes.put(name, stringAttribute(value)));
         return attributes;
     }
 

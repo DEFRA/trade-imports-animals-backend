@@ -248,24 +248,14 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldPublishWithOnlyEventTypeAttribute_whenMetadataIsNull() {
-            // Given
-            OutboxEvent event = OutboxEvent.builder()
-                .eventId("event-1")
-                .aggregateId("agg-a")
-                .aggregateVersion(1L)
-                .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
-                .data(Map.of("referenceNumber", "ref-001"))
-                .metadata(null)
-                .build();
+            OutboxEvent event = eventWithoutMetadata();
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(1);
             ArgumentCaptor<PublishRequest> captor = ArgumentCaptor.forClass(PublishRequest.class);
             verify(snsClient).publish(captor.capture());
@@ -508,6 +498,17 @@ class OutboxPublishServiceTest {
                 .schemaVersion("1")
                 .schemaUrl(OutboxEventType.NOTIFICATION_SUBMITTED.schemaUrl())
                 .build())
+            .build();
+    }
+
+    private static OutboxEvent eventWithoutMetadata() {
+        return OutboxEvent.builder()
+            .eventId("event-1")
+            .aggregateId("agg-a")
+            .aggregateVersion(1L)
+            .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
+            .data(Map.of("referenceNumber", "ref-001"))
+            .metadata(null)
             .build();
     }
 

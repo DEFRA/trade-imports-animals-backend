@@ -50,7 +50,7 @@ public class OutboxService {
 
     @Timed("service.appendEvent.time")
     public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String requestCorrelationId, Actor actor) {
-        String correlationId = correlationIdOf(requestCorrelationId);
+        String effectiveCorrelationId = correlationIdOf(requestCorrelationId);
         String aggregateId = buildAggregateId(notificationAggregate.getReferenceNumber());
 
         Optional<OutboxEvent> latestEvent = outboxEventRepository
@@ -99,7 +99,7 @@ public class OutboxService {
             .organisationId(notificationAggregate.getOrganisationId())
             .data(data)
             .metadata(OutboxEventMetadata.builder()
-                .correlationId(correlationId)
+                .correlationId(effectiveCorrelationId)
                 .schemaVersion(SCHEMA_VERSION)
                 .schemaUrl(eventType.schemaUrl())
                 .build())
@@ -112,11 +112,11 @@ public class OutboxService {
         } catch (DuplicateKeyException e) {
             throw new OutboxWriteException(
                 "Duplicate aggregateVersion on outbox insert",
-                aggregateId, nextVersion, correlationId, e);
+                aggregateId, nextVersion, effectiveCorrelationId, e);
         }
 
         log.info("Outbox event written: aggregateId={} version={} correlationId={}",
-            aggregateId, nextVersion, correlationId);
+            aggregateId, nextVersion, effectiveCorrelationId);
     }
 
     private static String correlationIdOf(String requestCorrelationId) {
