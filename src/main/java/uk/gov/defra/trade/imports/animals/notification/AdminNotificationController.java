@@ -78,6 +78,7 @@ public class AdminNotificationController {
         content = @Content(schema = @Schema(implementation = ReplayResponse.class)))
     @ApiResponse(responseCode = "404", description = "No outbox events found for this notification", content = @Content)
     @ApiResponse(responseCode = "401", description = "Unauthorised", content = @Content)
+    @ApiResponse(responseCode = "500", description = "An event could not be published; the replay is recorded as failed", content = @Content)
     @Timed("controller.replayOutboxEvents.time")
     public ResponseEntity<ReplayResponse> replay(
         @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber,

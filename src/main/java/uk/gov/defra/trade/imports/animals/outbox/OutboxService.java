@@ -49,7 +49,8 @@ public class OutboxService {
     private final DocumentService documentService;
 
     @Timed("service.appendEvent.time")
-    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String correlationId, Actor actor) {
+    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String requestCorrelationId, Actor actor) {
+        String correlationId = correlationIdOf(requestCorrelationId);
         String aggregateId = buildAggregateId(notificationAggregate.getReferenceNumber());
 
         Optional<OutboxEvent> latestEvent = outboxEventRepository
@@ -116,6 +117,15 @@ public class OutboxService {
 
         log.info("Outbox event written: aggregateId={} version={} correlationId={}",
             aggregateId, nextVersion, correlationId);
+    }
+
+    private static String correlationIdOf(String requestCorrelationId) {
+        if (requestCorrelationId != null && !requestCorrelationId.isBlank()) {
+            return requestCorrelationId;
+        }
+        String generated = UUID.randomUUID().toString();
+        log.debug("No request correlation id; generated correlationId={}", generated);
+        return generated;
     }
 
     private Integer computeVersionId(String aggregateId, OutboxEventType eventType) {

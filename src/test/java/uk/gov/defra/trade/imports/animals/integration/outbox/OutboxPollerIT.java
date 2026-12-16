@@ -14,6 +14,7 @@ import software.amazon.awssdk.services.sqs.model.Message;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
+import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxPublishService;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
@@ -67,6 +68,35 @@ class OutboxPollerIT extends OutboxIntegrationBase {
         assertThat(attributes.get("correlationId").get("Value").asText())
             .isEqualTo(TRACE_PREFIX + "001");
         assertThat(attributes.get("schemaVersion").get("Value").asText()).isEqualTo("1");
+    }
+
+    @Test
+    void publishUnpublishedEvents_shouldDeliverStoredEventWithBlankAttributes() throws Exception {
+        OutboxEvent seeded = seedUnpublishedEventWithBlankAttributes("GBN-AG-26-BLANK1");
+
+        assertThat(outboxPublishService.publishUnpublishedEvents()).isEqualTo(1);
+
+        assertThat(outboxEventRepository.findById(seeded.getEventId()).orElseThrow().getPublishedAt())
+            .isNotNull();
+        assertOnlyEventTypeAttributeDelivered(awaitSqsMessage());
+    }
+
+    @Test
+    void publishUnpublishedEvents_shouldDeliverEventWithGeneratedCorrelationId_whenRequestHasNoTracingHeader()
+        throws Exception {
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT)
+            .bodyValue(SaveNotificationDto.of(minimalNotificationDto()))
+            .exchange().expectStatus().isOk();
+
+        OutboxEvent stored = outboxEventRepository.findAll().getFirst();
+        assertThat(stored.getMetadata().getCorrelationId()).isNotBlank();
+
+        assertThat(outboxPublishService.publishUnpublishedEvents()).isEqualTo(1);
+
+        JsonNode attributes = objectMapper.readTree(awaitSqsMessage().body()).get("MessageAttributes");
+        assertThat(attributes.get("correlationId").get("Value").asText())
+            .isEqualTo(stored.getMetadata().getCorrelationId());
     }
 
     @Test

@@ -70,6 +70,26 @@ class ReplayIT extends OutboxIntegrationBase {
     }
 
     @Test
+    void replay_shouldRepublishStoredEventWithBlankAttributes() throws Exception {
+        String referenceNumber = "GBN-AG-26-BLANK2";
+        seedUnpublishedEventWithBlankAttributes(referenceNumber);
+
+        ReplayResponse response = webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/replay", referenceNumber)
+            .header(ADMIN_SECRET_HEADER, VALID_ADMIN_SECRET)
+            .header(traceIdHeader, "trace-replay-blank")
+            .header("User-Id", "user-replay-blank")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody(ReplayResponse.class)
+            .returnResult().getResponseBody();
+
+        assertThat(response).isNotNull();
+        assertThat(response.eventsReplayed()).isEqualTo(1);
+        assertOnlyEventTypeAttributeDelivered(awaitSqsMessage());
+    }
+
+    @Test
     void replay_shouldNotMutateOutboxPublishedAt() {
         // Given — submit a notification so an outbox event exists, then publish it normally
         String referenceNumber = createAndSubmitNotification("trace-replay-002");

@@ -7,12 +7,14 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import software.amazon.awssdk.services.sns.model.SnsException;
 import uk.gov.defra.trade.imports.animals.audit.Action;
 import uk.gov.defra.trade.imports.animals.audit.Audit;
 import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.audit.Result;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.animals.exceptions.TradeImportsAnimalsBackendException;
 import uk.gov.defra.trade.imports.animals.notification.AuditContext;
 
 @Service
@@ -33,24 +35,36 @@ public class OutboxReplayService {
         }
 
         String topicArn = outboxConfig.sns().topicArn();
-        boolean failed = false;
+        RuntimeException failure = null;
         for (OutboxEvent event : events) {
             try {
                 outboxPublishService.publishToSns(event, topicArn);
             } catch (JsonProcessingException e) {
-                log.error(
-                    "Outbox event payload is not serializable; manual investigation required: "
-                        + "eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion(), e);
-                failed = true;
+                logReplayFailure("Outbox event payload is not serializable", referenceNumber, event);
+                failure = new TradeImportsAnimalsBackendException(
+                    "Outbox event payload is not serializable: " + event.getEventId(), e);
+                break;
+            } catch (SnsException e) {
+                logReplayFailure("Failed to publish outbox event to SNS", referenceNumber, event);
+                failure = e;
                 break;
             }
         }
 
-        writeAuditRecord(referenceNumber, events.size(), auditContext, failed ? Result.FAILURE : Result.SUCCESS);
+        writeAuditRecord(referenceNumber, events.size(), auditContext,
+            failure == null ? Result.SUCCESS : Result.FAILURE);
+        if (failure != null) {
+            throw failure;
+        }
         log.info("Replayed {} event(s) for referenceNumber={} by userId={}",
             events.size(), referenceNumber, auditContext.userId());
         return events.size();
+    }
+
+    private void logReplayFailure(String reason, String referenceNumber, OutboxEvent event) {
+        log.error("{}: referenceNumber={} eventId={} aggregateId={} version={}",
+            reason, referenceNumber, event.getEventId(), event.getAggregateId(),
+            event.getAggregateVersion());
     }
 
     private void writeAuditRecord(String referenceNumber, int count, AuditContext auditContext, Result result) {

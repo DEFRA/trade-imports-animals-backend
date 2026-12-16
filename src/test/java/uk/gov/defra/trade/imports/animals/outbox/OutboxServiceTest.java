@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -128,6 +129,37 @@ class OutboxServiceTest {
             assertThat(saved.getStatusChanges()).hasSize(1);
             assertThat(saved.getStatusChanges().getFirst().getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
             assertThat(saved.getStatusChanges().getFirst().getActor()).isNull();
+        }
+
+        @Test
+        void appendEvent_shouldGenerateDistinctCorrelationIds_whenNoneOrBlankIsSupplied() {
+            NotificationAggregate notificationAggregate =
+                aggregateFor("GBN-AG-26-ABC123", NotificationStatus.SUBMITTED);
+            stubNoPriorEvents("GBN-AG-26-ABC123");
+            stubSaveEchoesItsArgument();
+
+            outboxService.appendEvent(notificationAggregate, OutboxEventType.NOTIFICATION_SUBMITTED, null, null);
+            outboxService.appendEvent(notificationAggregate, OutboxEventType.NOTIFICATION_SUBMITTED, "  ", null);
+
+            ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+            verify(outboxEventRepository, times(2)).save(captor.capture());
+            List<String> correlationIds = captor.getAllValues().stream()
+                .map(event -> event.getMetadata().getCorrelationId())
+                .toList();
+            assertThat(correlationIds).allSatisfy(id -> assertThat(id).isNotBlank());
+            assertThat(correlationIds).doesNotHaveDuplicates();
+        }
+
+        @Test
+        void appendEvent_shouldStoreSuppliedCorrelationIdUnchanged() {
+            NotificationAggregate notificationAggregate =
+                aggregateFor("GBN-AG-26-ABC123", NotificationStatus.SUBMITTED);
+            stubNoPriorEvents("GBN-AG-26-ABC123");
+            stubSaveEchoesItsArgument();
+
+            outboxService.appendEvent(notificationAggregate, OutboxEventType.NOTIFICATION_SUBMITTED, "request-id-9", null);
+
+            assertThat(savedEvent().getMetadata().getCorrelationId()).isEqualTo("request-id-9");
         }
 
         @Test

@@ -11,6 +11,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +30,9 @@ import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.audit.Result;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.animals.exceptions.TradeImportsAnimalsBackendException;
 import uk.gov.defra.trade.imports.animals.notification.AuditContext;
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxReplayServiceTest {
@@ -110,66 +114,107 @@ class OutboxReplayServiceTest {
         @Test
         void replay_shouldStopPublishingAndStillWriteAuditRecord_whenFirstEventIsNotSerializable()
             throws JsonProcessingException {
-            // Given — two events; the first throws JsonProcessingException
             OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
             OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
-            doThrow(new JsonProcessingException("bad payload") {})
-                .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+            JsonProcessingException badPayload = new JsonProcessingException("bad payload") {};
+            doThrow(badPayload).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
 
-            // When
-            int result = outboxReplayService.replay(REF, AUDIT_CTX);
+            assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
+                .isInstanceOf(TradeImportsAnimalsBackendException.class)
+                .hasCause(badPayload);
 
-            // Then — loop breaks after the failed event; v2 is never attempted
             verify(outboxPublishService).publishToSns(v1, TOPIC_ARN);
             verify(outboxPublishService, never()).publishToSns(eq(v2), any());
-
-            // Audit record is written with FAILURE result and full event count
             ArgumentCaptor<Audit> captor = ArgumentCaptor.forClass(Audit.class);
             verify(auditRepository).save(captor.capture());
             assertThat(captor.getValue().getResult()).isEqualTo(Result.FAILURE);
             assertThat(captor.getValue().getNumberOfEvents()).isEqualTo(2);
-
-            // Return value reflects the total number of events found, not just those published
-            assertThat(result).isEqualTo(2);
         }
 
         @Test
         void replay_shouldStopPublishingAndWriteFailureAuditRecord_whenLaterEventIsNotSerializable()
             throws JsonProcessingException {
-            // Given — two events; the second throws JsonProcessingException
             OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
             OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
-            // lenient: strict stubbing would complain that v1 is called without a matching stub
             lenient().doThrow(new JsonProcessingException("bad payload") {})
                 .when(outboxPublishService).publishToSns(eq(v2), eq(TOPIC_ARN));
 
-            // When
-            outboxReplayService.replay(REF, AUDIT_CTX);
+            assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
+                .isInstanceOf(TradeImportsAnimalsBackendException.class);
 
-            // Then — v1 published successfully; v2 fails and breaks the loop
             InOrder order = inOrder(outboxPublishService);
             order.verify(outboxPublishService).publishToSns(v1, TOPIC_ARN);
             order.verify(outboxPublishService).publishToSns(v2, TOPIC_ARN);
 
-            // Audit record is written with FAILURE result
             ArgumentCaptor<Audit> captor = ArgumentCaptor.forClass(Audit.class);
             verify(auditRepository).save(captor.capture());
             assertThat(captor.getValue().getResult()).isEqualTo(Result.FAILURE);
         }
 
         @Test
-        void replay_shouldPropagateException_whenSnsPublishFails() throws JsonProcessingException {
+        void replay_shouldStopAtFailingEventRecordFailureAndRethrow_whenSnsPublishFails()
+            throws JsonProcessingException {
             OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
+            OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
+            when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
+            SnsException refused = (SnsException) SnsException.builder().message("SNS unavailable").build();
+            doThrow(refused).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+
+            assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX)).isSameAs(refused);
+
+            verify(outboxPublishService, never()).publishToSns(eq(v2), any());
+            ArgumentCaptor<Audit> captor = ArgumentCaptor.forClass(Audit.class);
+            verify(auditRepository).save(captor.capture());
+            assertThat(captor.getValue().getResult()).isEqualTo(Result.FAILURE);
+            assertThat(captor.getValue().getNumberOfEvents()).isEqualTo(2);
+            assertThat(captor.getValue().getTraceId()).isEqualTo("trace-001");
+        }
+
+        @Test
+        void replay_shouldLogEventIdsOnce_whenSnsPublishFails() throws JsonProcessingException {
+            OutboxEvent v1 = OutboxEvent.builder()
+                .eventId("evt-1").aggregateId("agg-1").aggregateVersion(7L).build();
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
             doThrow(SnsException.builder().message("SNS unavailable").build())
                 .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
 
-            assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
-                .isInstanceOf(SnsException.class);
+            List<ILoggingEvent> lines = CapturedLogs.loggedBy(OutboxReplayService.class,
+                () -> assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
+                    .isInstanceOf(SnsException.class));
 
-            verify(auditRepository, never()).save(any());
+            assertThat(CapturedLogs.messagesAt(Level.ERROR, lines)).containsExactly(
+                "Failed to publish outbox event to SNS: referenceNumber=" + REF
+                    + " eventId=evt-1 aggregateId=agg-1 version=7");
+        }
+
+        @Test
+        void replay_shouldLogEventIdsOnce_whenPayloadIsNotSerializable() throws JsonProcessingException {
+            OutboxEvent v1 = OutboxEvent.builder()
+                .eventId("evt-1").aggregateId("agg-1").aggregateVersion(7L).build();
+            when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
+            doThrow(new JsonProcessingException("bad payload") {})
+                .when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
+
+            List<ILoggingEvent> lines = CapturedLogs.loggedBy(OutboxReplayService.class,
+                () -> assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
+                    .isInstanceOf(TradeImportsAnimalsBackendException.class));
+
+            assertThat(CapturedLogs.messagesAt(Level.ERROR, lines)).containsExactly(
+                "Outbox event payload is not serializable: referenceNumber=" + REF
+                    + " eventId=evt-1 aggregateId=agg-1 version=7");
+        }
+
+        @Test
+        void replay_shouldLogNoError_whenEveryEventIsPublished() {
+            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
+            when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
+
+            List<ILoggingEvent> lines = CapturedLogs.loggedBy(OutboxReplayService.class,
+                () -> outboxReplayService.replay(REF, AUDIT_CTX));
+
+            assertThat(CapturedLogs.messagesAt(Level.ERROR, lines)).isEmpty();
         }
     }
 }

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.annotation.Timed;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -118,20 +120,32 @@ public class OutboxPublishService {
 
     static Map<String, MessageAttributeValue> buildMessageAttributes(OutboxEvent event) {
         OutboxEventMetadata metadata = event.getMetadata();
-        String correlationId = metadata != null ? metadata.getCorrelationId() : "";
-        String schemaVersion = metadata != null ? metadata.getSchemaVersion() : "";
-        String schemaUrl = metadata != null ? metadata.getSchemaUrl() : "";
-        return Map.of(
-            ATTR_EVENT_TYPE, stringAttribute(event.getEventType()),
-            ATTR_CORRELATION_ID, stringAttribute(correlationId),
-            ATTR_SCHEMA_VERSION, stringAttribute(schemaVersion),
-            ATTR_SCHEMA_URL, stringAttribute(schemaUrl));
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put(ATTR_EVENT_TYPE, event.getEventType());
+        values.put(ATTR_CORRELATION_ID, metadata != null ? metadata.getCorrelationId() : null);
+        values.put(ATTR_SCHEMA_VERSION, metadata != null ? metadata.getSchemaVersion() : null);
+        values.put(ATTR_SCHEMA_URL, metadata != null ? metadata.getSchemaUrl() : null);
+
+        Map<String, MessageAttributeValue> attributes = new LinkedHashMap<>();
+        List<String> omitted = new ArrayList<>();
+        values.forEach((name, value) -> {
+            if (value == null || value.isBlank()) {
+                omitted.add(name);
+            } else {
+                attributes.put(name, stringAttribute(value));
+            }
+        });
+        if (!omitted.isEmpty()) {
+            log.warn("Omitting blank SNS message attributes {}: eventId={} aggregateId={} version={}",
+                omitted, event.getEventId(), event.getAggregateId(), event.getAggregateVersion());
+        }
+        return attributes;
     }
 
     private static MessageAttributeValue stringAttribute(String value) {
         return MessageAttributeValue.builder()
             .dataType("String")
-            .stringValue(value != null ? value : "")
+            .stringValue(value)
             .build();
     }
 }
