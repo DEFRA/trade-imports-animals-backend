@@ -14,10 +14,11 @@ public record TradeParty(
     List<DefinedContact> definedContact
 ) {
 
-    private static final String OPERATOR_ACTIVITY_TYPE =
-        "https://traces-codelists.ec.europa.eu/operator_activity_type";
+    private static final String TRANSPORTER_TYPES =
+        "https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types";
     private static final String UK_TRANSPORTER_AUTHORISATION =
         "https://refdata.tbc.defra.gov.uk/uk_transporter_authorisation";
+
     static TradeParty from(ConsignmentParty party) {
         if (party == null) {
             return null;
@@ -35,20 +36,35 @@ public record TradeParty(
         return List.of(new DefinedContact(null, party.getEmail(), party.getPhone()));
     }
 
-    static TradeParty from(Transporter transporter) {
+    static TradeParty from(Transporter transporter, String referenceNumber) {
         if (transporter == null) {
             return null;
         }
-        List<CodedValue> partyTypeCode = transporter.getType() != null
-            ? List.of(CodedValue.of(transporter.getType(), OPERATOR_ACTIVITY_TYPE))
-            : null;
         return new TradeParty(
             transporter.getApprovalNumber(),
             transporter.getApprovalNumber() != null ? UK_TRANSPORTER_AUTHORISATION : null,
             transporter.getName(),
             null,
-            partyTypeCode,
+            partyTypeCodeFrom(transporter.getType(), referenceNumber),
             TradeAddress.from(transporter.getAddress()),
             null);
+    }
+
+    @SuppressWarnings("java:S1168")
+    private static List<CodedValue> partyTypeCodeFrom(String transporterType, String referenceNumber) {
+        if (transporterType == null) {
+            return null;
+        }
+        String published = CodedJourneyAnswer.publishedValue(
+            "TRANSPORTER_TYPE", transporterType, transporterTypeCode(transporterType), referenceNumber);
+        return List.of(CodedValue.of(published, TRANSPORTER_TYPES));
+    }
+
+    private static String transporterTypeCode(String transporterType) {
+        return switch (transporterType) {
+            case "Commercial" -> "COMMERCIAL_TRANSPORTER";
+            case "Private" -> "PRIVATE_TRANSPORTER";
+            default -> null;
+        };
     }
 }

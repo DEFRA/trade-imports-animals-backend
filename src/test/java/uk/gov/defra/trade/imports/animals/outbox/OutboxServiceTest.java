@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfig;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -62,7 +63,8 @@ class OutboxServiceTest {
         ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
         outboxService = new OutboxService(
             outboxEventRepository, objectMapper, new GbnAgEventDataMapper(),
-            new DocumentService(accompanyingDocumentRepository, uploadSessionRepository, notificationRepository));
+            new DocumentService(accompanyingDocumentRepository, uploadSessionRepository, notificationRepository),
+            outboxConfig());
     }
 
     private NotificationAggregate aggregateFor(String referenceNumber, NotificationStatus status) {
@@ -120,8 +122,11 @@ class OutboxServiceTest {
             assertThat(saved.getSubType()).isEqualTo("GBN-AG");
             assertThat(saved.getEventType()).isEqualTo("uk.gov.defra.imports.notification.NotificationSubmitted");
             assertThat(saved.getMetadata().getCorrelationId()).isEqualTo("trace-001");
-            assertThat(saved.getMetadata().getSchemaVersion()).isEqualTo("1");
-            assertThat(saved.getMetadata().getSchemaUrl()).isEqualTo(OutboxEventType.NOTIFICATION_SUBMITTED.schemaUrl());
+            assertThat(saved.getMetadata().getSchemaVersion()).isEqualTo("1.0.0");
+            assertThat(saved.getMetadata().getSchemaUri()).isEqualTo(
+                "https://raw.githubusercontent.com/DEFRA/trade-imports-schemas/"
+                    + "release-gbn-ag-20261217-01/schemas/profiles/imports/gb/events/"
+                    + "gbn-ag-event-notification-submitted-v1.schema.json");
             assertThat(saved.getEventId()).isNotNull();
             assertThat(saved.getTimestamp()).isNotNull();
             assertThat(saved.getActor()).isNull();
@@ -465,35 +470,35 @@ class OutboxServiceTest {
         void versionId_shouldBeOne_forFirstNotificationSubmitted() {
             stubSubmissionCount(0);
             Map<String, Object> doc = exchangedDocumentFor(OutboxEventType.NOTIFICATION_SUBMITTED, NotificationStatus.SUBMITTED);
-            assertThat(doc.get("versionId")).isEqualTo(1);
+            assertThat(doc.get("versionId")).isEqualTo("1");
         }
 
         @Test
         void versionId_shouldIncrementForNotificationSubmissionAmended() {
             stubSubmissionCount(1);
             Map<String, Object> doc = exchangedDocumentFor(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED, NotificationStatus.SUBMITTED);
-            assertThat(doc.get("versionId")).isEqualTo(2);
+            assertThat(doc.get("versionId")).isEqualTo("2");
         }
 
         @Test
         void versionId_shouldCarryForward_forNotificationAmendmentRequested() {
             stubSubmissionCount(1);
             Map<String, Object> doc = exchangedDocumentFor(OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED, NotificationStatus.AMEND);
-            assertThat(doc.get("versionId")).isEqualTo(1);
+            assertThat(doc.get("versionId")).isEqualTo("1");
         }
 
         @Test
         void versionId_shouldCarryForward_forNotificationAmendmentCancelled() {
             stubSubmissionCount(1);
             Map<String, Object> doc = exchangedDocumentFor(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED, NotificationStatus.SUBMITTED);
-            assertThat(doc.get("versionId")).isEqualTo(1);
+            assertThat(doc.get("versionId")).isEqualTo("1");
         }
 
         @Test
         void versionId_shouldCarryForward_forNotificationSubmissionDeleted() {
             stubSubmissionCount(2);
             Map<String, Object> doc = exchangedDocumentFor(OutboxEventType.NOTIFICATION_SUBMISSION_DELETED, NotificationStatus.DELETED);
-            assertThat(doc.get("versionId")).isEqualTo(2);
+            assertThat(doc.get("versionId")).isEqualTo("2");
         }
     }
 
