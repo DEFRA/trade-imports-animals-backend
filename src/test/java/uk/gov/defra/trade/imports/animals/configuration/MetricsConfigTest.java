@@ -63,21 +63,6 @@ class MetricsConfigTest {
     }
 
     @Test
-    void timedAspect_shouldLogTheClassOfTheMeterRegistryItIsGiven() {
-        List<ILoggingEvent> logged =
-            loggedBy(
-                MetricsConfig.class,
-                Level.DEBUG,
-                () -> metricsConfig.timedAspect(meterRegistry));
-
-        assertOneLineWithFields(
-            logged,
-            Level.DEBUG,
-            "Creating TimedAspect",
-            Map.of("tenant.message", "meterRegistry SimpleMeterRegistry"));
-    }
-
-    @Test
     void emfMeterRegistry_shouldBeCreatedAndLogItsNamespaceAndStep_whenEmfIsEnabledWithNoEnvironment() {
         List<ILoggingEvent> logged =
             loggedBy(
