@@ -15,7 +15,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.logged
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 
 import java.lang.reflect.Method;
 import java.net.URI;
@@ -711,18 +710,12 @@ class GlobalExceptionHandlerTest {
         String detail =
             "Cannot read fulfilments for notification with reference number: "
                 + "GBN-AG-26-ABC001 organisationId: 5900002";
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        HANDLER_LOGGER.addAppender(appender);
-        HANDLER_LOGGER.setLevel(Level.WARN);
-        try {
-            exceptionHandler.handleForbiddenException(new ForbiddenException(detail));
 
-            assertOneLineWithFieldsAndCause(
-                appender.list, Level.WARN, "Forbidden", Map.of(), ForbiddenException.class, detail);
-        } finally {
-            HANDLER_LOGGER.detachAppender(appender);
-        }
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleForbiddenException(new ForbiddenException(detail)));
+
+        assertOneLineWithFieldsAndCause(
+            events, Level.WARN, "Forbidden", Map.of(), ForbiddenException.class, detail);
     }
 
     @Test
