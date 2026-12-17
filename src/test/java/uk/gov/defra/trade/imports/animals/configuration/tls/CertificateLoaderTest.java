@@ -1,12 +1,13 @@
 package uk.gov.defra.trade.imports.animals.configuration.tls;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -97,7 +98,13 @@ fA==
         List<ILoggingEvent> lines =
             loggedBy(CertificateLoader.class, certificateLoader::loadCustomCertificate);
 
-        assertOneLine(lines, Level.ERROR, "Failed to parse the custom certificate; continuing without it");
+        assertOneLineWithFieldsAndCause(
+            lines,
+            Level.ERROR,
+            "Failed to parse the custom certificate; continuing without it",
+            Map.of(),
+            CertificateException.class,
+            "Could not parse certificate: java.io.IOException: Empty input");
     }
 
     @Test
@@ -107,7 +114,7 @@ fA==
         List<ILoggingEvent> lines =
             loggedBy(CertificateLoader.class, certificateLoader::loadCustomCertificate);
 
-        assertOneLine(lines, Level.INFO, "No custom certificates to load");
+        assertOneLineWithFields(lines, Level.INFO, "No custom certificates to load", Map.of());
     }
 
     private static CertificateLoader validCertificateLoader() {
