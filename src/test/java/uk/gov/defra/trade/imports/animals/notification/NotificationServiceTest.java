@@ -2757,16 +2757,28 @@ class NotificationServiceTest {
 
         private static final String REFERENCE = "GBN-AG-26-DENY01";
 
-        private void givenOutsideTheOrganisation(boolean referenceExists) {
+        private void givenTheNotificationBelongsToAnotherOrganisation() {
             when(notificationRepository.findByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
                 .thenReturn(Optional.empty());
-            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(referenceExists);
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(true);
         }
 
-        private void givenNoFulfilmentsForTheOrganisation(boolean referenceExists) {
+        private void givenTheNotificationReferenceIsUnknown() {
+            when(notificationRepository.findByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(false);
+        }
+
+        private void givenTheFulfilmentsBelongToAnotherOrganisation() {
             when(notificationRepository.findFulfilmentFieldsByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
                 .thenReturn(Optional.empty());
-            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(referenceExists);
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(true);
+        }
+
+        private void givenTheFulfilmentsReferenceIsUnknown() {
+            when(notificationRepository.findFulfilmentFieldsByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(false);
         }
 
         private void assertOnlyAccessDeniedLogged(ThrowingRunnable action) {
@@ -2781,7 +2793,7 @@ class NotificationServiceTest {
 
         @Test
         void findFulfilmentsView_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
-            givenNoFulfilmentsForTheOrganisation(true);
+            givenTheFulfilmentsBelongToAnotherOrganisation();
 
             assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
                 () -> notificationService.findFulfilmentsView(REFERENCE, ORG_ID))
@@ -2790,7 +2802,7 @@ class NotificationServiceTest {
 
         @Test
         void findFulfilmentsView_shouldLogNothing_whenReferenceNumberUnknown() {
-            givenNoFulfilmentsForTheOrganisation(false);
+            givenTheFulfilmentsReferenceIsUnknown();
 
             List<ILoggingEvent> lines = loggedBy(NotificationService.class, () -> assertThatThrownBy(
                 () -> notificationService.findFulfilmentsView(REFERENCE, ORG_ID))
@@ -2801,7 +2813,7 @@ class NotificationServiceTest {
 
         @Test
         void requireTraderAccess_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
-            givenOutsideTheOrganisation(true);
+            givenTheNotificationBelongsToAnotherOrganisation();
 
             assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
                 () -> notificationService.requireTraderAccess(REFERENCE, ORG_ID))
@@ -2810,7 +2822,7 @@ class NotificationServiceTest {
 
         @Test
         void submitNotification_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
-            givenOutsideTheOrganisation(true);
+            givenTheNotificationBelongsToAnotherOrganisation();
 
             assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
                 () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID))
@@ -2819,7 +2831,7 @@ class NotificationServiceTest {
 
         @Test
         void requireTraderAccess_shouldLogNothing_whenReferenceNumberUnknown() {
-            givenOutsideTheOrganisation(false);
+            givenTheNotificationReferenceIsUnknown();
 
             List<ILoggingEvent> lines = loggedBy(NotificationService.class, () -> assertThatThrownBy(
                 () -> notificationService.requireTraderAccess(REFERENCE, ORG_ID))
