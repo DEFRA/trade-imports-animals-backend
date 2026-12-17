@@ -203,19 +203,12 @@ class GlobalExceptionHandlerTest {
     @Test
     void handleUnreadableRequestBody_shouldLogTheStandInWithoutTheParserMessage() {
         HttpMessageNotReadableException exception = unreadableRequestBodyException();
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        HANDLER_LOGGER.addAppender(appender);
-        HANDLER_LOGGER.setLevel(Level.WARN);
-        try {
-            exceptionHandler.handleUnreadableRequestBody(exception);
+        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+            () -> exceptionHandler.handleUnreadableRequestBody(exception));
 
-            ILoggingEvent line = assertOneLine(appender.list, Level.WARN, "Unreadable request body");
-            assertThat(keyValues(line)).isEmpty();
-            assertLogsStandInFor(line, HttpMessageNotReadableException.class);
-        } finally {
-            HANDLER_LOGGER.detachAppender(appender);
-        }
+        ILoggingEvent line = assertOneLine(lines, Level.WARN, "Unreadable request body");
+        assertThat(keyValues(line)).isEmpty();
+        assertLogsStandInFor(line, HttpMessageNotReadableException.class);
     }
 
     @Test
@@ -688,7 +681,7 @@ class GlobalExceptionHandlerTest {
             "correlation-abc",
             new IllegalStateException("duplicate key"));
 
-        List<ILoggingEvent> events = loggedAtErrorDuring(
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.ERROR,
             () -> exceptionHandler.handleOutboxWriteException(exception));
 
         assertOneLineWithFieldsAndCause(
@@ -706,24 +699,11 @@ class GlobalExceptionHandlerTest {
     void handleException_shouldLogOneErrorWithAFixedMessageAndTheThrowable() {
         RuntimeException exception = new RuntimeException("boom");
 
-        List<ILoggingEvent> events = loggedAtErrorDuring(
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.ERROR,
             () -> exceptionHandler.handleException(exception));
 
         assertOneLineWithFieldsAndCause(
             events, Level.ERROR, "Unexpected error", Map.of(), RuntimeException.class, "boom");
-    }
-
-    private static List<ILoggingEvent> loggedAtErrorDuring(Runnable action) {
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        HANDLER_LOGGER.addAppender(appender);
-        HANDLER_LOGGER.setLevel(Level.ERROR);
-        try {
-            action.run();
-            return appender.list;
-        } finally {
-            HANDLER_LOGGER.detachAppender(appender);
-        }
     }
 
     @Test
