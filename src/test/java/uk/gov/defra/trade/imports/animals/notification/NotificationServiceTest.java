@@ -2808,6 +2808,16 @@ class NotificationServiceTest {
                     "event.reason", "notification-belongs-to-another-organisation"));
         }
 
+        private void assertOnlyNotFoundLogged(ThrowingRunnable action) {
+            assertOneLineWithFields(
+                loggedBy(NotificationService.class, action),
+                Level.WARN,
+                "Trader notification not found",
+                Map.of(
+                    "event.reference", REFERENCE,
+                    "event.reason", "notification-not-found"));
+        }
+
         @Test
         void findFulfilmentsView_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
             givenTheFulfilmentsBelongToAnotherOrganisation();
@@ -2818,14 +2828,12 @@ class NotificationServiceTest {
         }
 
         @Test
-        void findFulfilmentsView_shouldLogNothing_whenReferenceNumberUnknown() {
+        void findFulfilmentsView_shouldLogTheReference_whenReferenceNumberUnknown() {
             givenTheFulfilmentsReferenceIsUnknown();
 
-            List<ILoggingEvent> lines = loggedBy(NotificationService.class, () -> assertThatThrownBy(
+            assertOnlyNotFoundLogged(() -> assertThatThrownBy(
                 () -> notificationService.findFulfilmentsView(REFERENCE, ORG_ID))
                 .isInstanceOf(NotFoundException.class));
-
-            assertThat(lines).isEmpty();
         }
 
         @Test
@@ -2847,14 +2855,21 @@ class NotificationServiceTest {
         }
 
         @Test
-        void requireTraderAccess_shouldLogNothing_whenReferenceNumberUnknown() {
+        void requireTraderAccess_shouldLogTheReference_whenReferenceNumberUnknown() {
             givenTheNotificationReferenceIsUnknown();
 
-            List<ILoggingEvent> lines = loggedBy(NotificationService.class, () -> assertThatThrownBy(
+            assertOnlyNotFoundLogged(() -> assertThatThrownBy(
                 () -> notificationService.requireTraderAccess(REFERENCE, ORG_ID))
                 .isInstanceOf(NotFoundException.class));
+        }
 
-            assertThat(lines).isEmpty();
+        @Test
+        void submitNotification_shouldLogTheReference_whenReferenceNumberUnknown() {
+            givenTheNotificationReferenceIsUnknown();
+
+            assertOnlyNotFoundLogged(() -> assertThatThrownBy(
+                () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
         }
     }
 

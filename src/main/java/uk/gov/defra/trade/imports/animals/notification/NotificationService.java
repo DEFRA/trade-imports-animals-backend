@@ -176,6 +176,7 @@ public class NotificationService {
                 "Cannot read fulfilments for notification with reference number: "
                     + referenceNumber + " organisationId: " + organisationId);
         }
+        logNotFound(referenceNumber);
         throw new NotFoundException(CANNOT_FIND_NOTIFICATION_WITH_REFERENCE_NUMBER + referenceNumber);
     }
 
@@ -518,6 +519,8 @@ public class NotificationService {
         }
         if (notificationRepository.existsByReferenceNumber(referenceNumber)) {
             logAccessDenied(referenceNumber);
+        } else {
+            logNotFound(referenceNumber);
         }
         throw new NotFoundException(CANNOT_FIND_NOTIFICATION_WITH_REFERENCE_NUMBER + referenceNumber);
     }
@@ -526,6 +529,12 @@ public class NotificationService {
         LogFields.withReference(log.atWarn(), referenceNumber)
             .addKeyValue(LogFields.EVENT_REASON, "notification-belongs-to-another-organisation")
             .log("Trader notification access denied");
+    }
+
+    private static void logNotFound(String referenceNumber) {
+        LogFields.withReference(log.atWarn(), referenceNumber)
+            .addKeyValue(LogFields.EVENT_REASON, "notification-not-found")
+            .log("Trader notification not found");
     }
 
     private NotificationAggregate createNotification(
