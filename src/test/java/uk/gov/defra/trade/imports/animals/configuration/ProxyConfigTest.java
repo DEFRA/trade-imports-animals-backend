@@ -67,8 +67,8 @@ class ProxyConfigTest {
         ILoggingEvent line = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
         assertThat(keyValues(line))
             .isEqualTo(Map.of(
-                "tenant.message",
-                "proxy http://***@proxy example:3128, reason Illegal character in authority"));
+                "event.reason", "Illegal character in authority",
+                "tenant.message", "proxy http://***@proxy example:3128"));
         assertLogsStandInFor(line, IllegalArgumentException.class);
     }
 
