@@ -14,33 +14,27 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class CertificateLoaderTest {
     
     private CertificateLoader certificateLoader;
     
-    @Test
-    void testHandlesNullCertificate() {
-        certificateLoader = new CertificateLoader(null);
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "invalid")
+    void loadCustomCertificate_shouldReturnNull_whenTheCertificateIsUnsetOrCannotBeParsed(
+        String certificate) {
+        certificateLoader = new CertificateLoader(certificate);
         assertThat(certificateLoader.loadCustomCertificate()).isNull();
     }
 
     @Test
-    void testHandlesEmptyCertificate() {
-        certificateLoader = new CertificateLoader("");
-        assertThat(certificateLoader.loadCustomCertificate()).isNull();
-    }
-
-    @Test
-    void testHandlesValidCertificate() {
+    void loadCustomCertificate_shouldReturnTheCertificate_whenItIsValid() {
         certificateLoader = validCertificateLoader();
         assertThat(certificateLoader.loadCustomCertificate()).isNotNull();
-    }
-
-    @Test
-    void testHandlesInvalidCertificate() {
-        certificateLoader = new CertificateLoader("invalid");
-        assertThat(certificateLoader.loadCustomCertificate()).isNull();
     }
 
     @Test
@@ -48,11 +42,11 @@ class CertificateLoaderTest {
         certificateLoader = validCertificateLoader();
         List<X509Certificate> loaded = new ArrayList<>();
 
-        List<ILoggingEvent> lines = loggedBy(CertificateLoader.class,
+        List<ILoggingEvent> events = loggedBy(CertificateLoader.class,
             () -> loaded.add(certificateLoader.loadCustomCertificate()));
 
         assertOneLineWithFields(
-            lines,
+            events,
             Level.INFO,
             "Successfully loaded certificate",
             Map.of(
@@ -64,11 +58,11 @@ class CertificateLoaderTest {
     void loadCustomCertificate_shouldLogAFixedMessage_whenTheCertificateCannotBeParsed() {
         certificateLoader = new CertificateLoader("invalid");
 
-        List<ILoggingEvent> lines =
+        List<ILoggingEvent> events =
             loggedBy(CertificateLoader.class, certificateLoader::loadCustomCertificate);
 
         assertOneLineWithFieldsAndCause(
-            lines,
+            events,
             Level.ERROR,
             "Failed to parse the custom certificate; continuing without it",
             Map.of(),
@@ -80,9 +74,9 @@ class CertificateLoaderTest {
     void loadCustomCertificate_shouldLogAFixedMessage_whenNoCertificateIsSet() {
         certificateLoader = new CertificateLoader("");
 
-        List<ILoggingEvent> lines =
+        List<ILoggingEvent> events =
             loggedBy(CertificateLoader.class, certificateLoader::loadCustomCertificate);
 
-        assertOneLineWithFields(lines, Level.INFO, "No custom certificates to load", Map.of());
+        assertOneLineWithFields(events, Level.INFO, "No custom certificates to load", Map.of());
     }
 }
