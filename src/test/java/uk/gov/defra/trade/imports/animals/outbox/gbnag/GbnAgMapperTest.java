@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -435,12 +436,13 @@ class GbnAgMapperTest {
             loggedBy(Clause.class, () -> clauses.addAll(clausesOf(notification)));
 
         String message = "Value sent unchanged, as its list has no code for it";
-        assertThat(logged).extracting(ILoggingEvent::getLevel).containsOnly(Level.WARN);
         assertThat(loggedLinesOf(logged)).containsExactly(
-            new LoggedLine(message, "GBN-AG-26-CLS001",
-                "identifier INTERNAL_MARKET_PURPOSE, storedKey display"),
-            new LoggedLine(message, "GBN-AG-26-CLS001",
-                "identifier GOODS_CERTIFIED_AS, storedKey circus-retirement"));
+            new LoggedLine(Level.WARN, message, Map.of(
+                "event.reference", "GBN-AG-26-CLS001",
+                "tenant.message", "identifier INTERNAL_MARKET_PURPOSE, storedKey display")),
+            new LoggedLine(Level.WARN, message, Map.of(
+                "event.reference", "GBN-AG-26-CLS001",
+                "tenant.message", "identifier GOODS_CERTIFIED_AS, storedKey circus-retirement")));
         assertThat(clauses).containsExactly(
             new Clause("PURPOSE", "INTERNAL_MARKET", "https://refdata.tbc.defra.gov.uk/gbn-ag-purposes"),
             new Clause("INTERNAL_MARKET_PURPOSE", "display",
