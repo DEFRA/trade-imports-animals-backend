@@ -74,7 +74,7 @@ public class ExternalCallRecorder {
   public void recordSuccess(ExternalCall call, Duration elapsed) {
     durationOf(call).record(elapsed);
     failureOf(call).record(0);
-    logCall(Level.INFO, call, "success", elapsed, null, "External call succeeded");
+    logCall(CallResult.SUCCEEDED, call, elapsed, null);
     lastCallOutcomes.recordSuccess(call.dependency());
   }
 
@@ -88,7 +88,7 @@ public class ExternalCallRecorder {
   public void recordFailure(ExternalCall call, Duration elapsed, Throwable cause) {
     durationOf(call).record(elapsed);
     failureOf(call).record(1);
-    logCall(Level.WARN, call, "failure", elapsed, cause, "External call failed");
+    logCall(CallResult.FAILED, call, elapsed, cause);
     lastCallOutcomes.recordFailure(call.dependency());
   }
 
@@ -122,16 +122,11 @@ public class ExternalCallRecorder {
   }
 
   private static void logCall(
-      Level level,
-      ExternalCall call,
-      String outcome,
-      Duration elapsed,
-      Throwable cause,
-      String message) {
+      CallResult result, ExternalCall call, Duration elapsed, Throwable cause) {
     String action = actionOf(call);
-    eventLine(level, action, outcome, cause)
+    eventLine(result.level, action, result.outcome, cause)
         .addKeyValue(LogFields.EVENT_DURATION, elapsed.toNanos())
-        .log(message);
+        .log(result.message);
   }
 
   private static LoggingEventBuilder eventLine(
@@ -152,5 +147,20 @@ public class ExternalCallRecorder {
 
   private static String actionOf(ExternalCall call) {
     return call.dependency().tagValue() + "/" + call.operation();
+  }
+
+  private enum CallResult {
+    SUCCEEDED(Level.INFO, "success", "External call succeeded"),
+    FAILED(Level.WARN, "failure", "External call failed");
+
+    private final Level level;
+    private final String outcome;
+    private final String message;
+
+    CallResult(Level level, String outcome, String message) {
+      this.level = level;
+      this.outcome = outcome;
+      this.message = message;
+    }
   }
 }
