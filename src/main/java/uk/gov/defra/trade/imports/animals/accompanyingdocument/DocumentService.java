@@ -74,11 +74,10 @@ public class DocumentService {
     document.setClaimed(true);
 
     AccompanyingDocument claimed = accompanyingDocumentRepository.save(document);
-    UploadLogContext.of(
-            log.atInfo(),
-            session.getNotificationReferenceNumber(),
-            uploadId,
-            session.getCorrelationId())
+    UploadLogFields.forNotification(session.getNotificationReferenceNumber())
+        .withUploadId(uploadId)
+        .withCorrelationId(session.getCorrelationId())
+        .addTo(log.atInfo())
         .log("Claimed upload");
     return claimed;
   }
@@ -97,11 +96,9 @@ public class DocumentService {
     document.setScanStatus(resolveScanStatus(payload));
 
     accompanyingDocumentRepository.save(document);
-    UploadLogContext.of(
+    UploadLogFields.of(document)
+        .addTo(
             log.atInfo(),
-            document.getNotificationReferenceNumber(),
-            document.getUploadId(),
-            document.getCorrelationId(),
             "scanStatus", document.getScanStatus(),
             "documentExisted", documentExisted)
         .log("Scan result recorded");
@@ -112,7 +109,9 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     accompanyingDocumentRepository.delete(document);
     uploadSessionRepository.findByUploadId(uploadId).ifPresent(uploadSessionRepository::delete);
-    UploadLogContext.of(log.atInfo(), null, uploadId, document.getCorrelationId())
+    UploadLogFields.forUpload(uploadId)
+        .withCorrelationId(document.getCorrelationId())
+        .addTo(log.atInfo())
         .log("Deleted AccompanyingDocument and its session");
   }
 
@@ -211,19 +210,11 @@ public class DocumentService {
   private UploadSession saveSession(UploadSession session) {
     try {
       UploadSession saved = uploadSessionRepository.save(session);
-      UploadLogContext.of(
-              log.atInfo(),
-              session.getNotificationReferenceNumber(),
-              session.getUploadId(),
-              session.getCorrelationId())
-          .log("Registered upload session");
+      UploadLogFields.of(session).addTo(log.atInfo()).log("Registered upload session");
       return saved;
     } catch (DuplicateKeyException _) {
-      UploadLogContext.of(
-              log.atWarn(),
-              session.getNotificationReferenceNumber(),
-              session.getUploadId(),
-              session.getCorrelationId())
+      UploadLogFields.of(session)
+          .addTo(log.atWarn())
           .addKeyValue(LogFields.EVENT_REASON, "upload-session-exists")
           .log("Refused duplicate upload session");
       throw new ConflictException(

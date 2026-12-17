@@ -548,7 +548,7 @@ class DocumentControllerTest {
           "Scan result received",
           Map.of(
               "tenant.message",
-              "pathSegment pending, correlationId " + CORRELATION_ID + ", uploadStatus ready"));
+              "correlationId " + CORRELATION_ID + ", pathSegment pending, uploadStatus ready"));
     }
 
     @Test
