@@ -1,9 +1,7 @@
 package uk.gov.defra.trade.imports.animals.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.S3_GET_OBJECT;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.SNS_PUBLISH;
@@ -60,13 +58,15 @@ class ExternalCallRecorderTest {
         loggedBy(
             ExternalCallRecorder.class, () -> recorder.recordSuccess(SNS_PUBLISH, Duration.ofMillis(2)));
 
-    ILoggingEvent line =
-        assertOneLine(lines, Level.INFO, "External call succeeded");
-    assertThat(keyValues(line))
-        .containsEntry("event.category", "external-call")
-        .containsEntry("event.action", "sns/publish")
-        .containsEntry("event.outcome", "success")
-        .containsEntry("event.duration", 2_000_000L);
+    assertOneLineWithFields(
+        lines,
+        Level.INFO,
+        "External call succeeded",
+        Map.of(
+            "event.category", "external-call",
+            "event.action", "sns/publish",
+            "event.outcome", "success",
+            "event.duration", 2_000_000L));
   }
 
   @Test
