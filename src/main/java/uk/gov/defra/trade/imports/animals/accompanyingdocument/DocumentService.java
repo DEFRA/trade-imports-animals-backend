@@ -55,17 +55,24 @@ public class DocumentService {
     return uploadSessionRepository
         .findByNotificationReferenceNumberAndCorrelationId(
             notificationReferenceNumber, correlationId)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found for notification " + notificationReferenceNumber
-                + " with correlationId: " + correlationId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(
+              UploadLogFields.forNotification(notificationReferenceNumber)
+                  .withCorrelationId(correlationId));
+          return new NotFoundException(
+              "No upload session found for notification " + notificationReferenceNumber
+                  + " with correlationId: " + correlationId);
+        });
   }
 
   @Transactional
   @Timed("service.claimUpload.time")
   public AccompanyingDocument claimUpload(String uploadId, ClaimUploadRequest request) {
     UploadSession session = uploadSessionRepository.findByUploadId(uploadId)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found with uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(UploadLogFields.forUpload(uploadId));
+          return new NotFoundException("No upload session found with uploadId: " + uploadId);
+        });
     AccompanyingDocument document = existingOrNewDocumentFor(session);
 
     document.setDocumentType(request.documentType());
@@ -87,8 +94,11 @@ public class DocumentService {
   public void handleScanResult(CdpScanResultPayload payload) {
     String correlationId = extractCorrelationId(payload);
     UploadSession session = uploadSessionRepository.findByCorrelationId(correlationId)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found with correlationId: " + correlationId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(UploadLogFields.forCorrelationId(correlationId));
+          return new NotFoundException(
+              "No upload session found with correlationId: " + correlationId);
+        });
     AccompanyingDocument document = existingOrNewDocumentFor(session);
     boolean documentExisted = document.getId() != null;
 
@@ -156,16 +166,23 @@ public class DocumentService {
   @Timed("service.findByUploadId.time")
   public AccompanyingDocument findByUploadId(String uploadId) {
     return accompanyingDocumentRepository.findByUploadId(uploadId)
-        .orElseThrow(
-            () -> new NotFoundException("No accompanying document found with uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          UploadLogFields.forUpload(uploadId)
+              .addTo(log.atWarn())
+              .addKeyValue(LogFields.EVENT_REASON, "accompanying-document-not-found")
+              .log("Accompanying document not found");
+          return new NotFoundException("No accompanying document found with uploadId: " + uploadId);
+        });
   }
 
   @Timed("service.notificationReferenceNumberForUploadId.time")
   public String notificationReferenceNumberForUploadId(String uploadId) {
     return uploadSessionRepository.findByUploadId(uploadId)
         .map(UploadSession::getNotificationReferenceNumber)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found with uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(UploadLogFields.forUpload(uploadId));
+          return new NotFoundException("No upload session found with uploadId: " + uploadId);
+        });
   }
 
   @Timed("service.findFile.time")
@@ -173,14 +190,28 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     UploadedFile file = document.getFiles().stream()
         .findFirst()
-        .orElseThrow(
-            () -> new NotFoundException(
-                "No file found for uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          UploadLogFields.of(document)
+              .addTo(log.atWarn())
+              .addKeyValue(LogFields.EVENT_REASON, "file-not-found")
+              .log("Uploaded file not found");
+          return new NotFoundException("No file found for uploadId: " + uploadId);
+        });
     if (file.s3Key() == null) {
+      UploadLogFields.of(document)
+          .addTo(log.atWarn())
+          .addKeyValue(LogFields.EVENT_REASON, "file-rejected")
+          .log("Rejected file is not available for download");
       throw new NotFoundException(
           "File for uploadId: " + uploadId + " was rejected and is not available for download");
     }
     return file;
+  }
+
+  private static void logUploadSessionNotFound(UploadLogFields fields) {
+    fields.addTo(log.atWarn())
+        .addKeyValue(LogFields.EVENT_REASON, "upload-session-not-found")
+        .log("Upload session not found");
   }
 
   private AccompanyingDocument existingOrNewDocumentFor(UploadSession session) {

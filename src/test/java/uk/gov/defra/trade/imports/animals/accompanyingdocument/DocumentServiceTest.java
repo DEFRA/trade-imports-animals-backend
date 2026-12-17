@@ -233,6 +233,23 @@ class DocumentServiceTest {
           .isInstanceOf(NotFoundException.class)
           .hasMessageContaining("correlation-id-ses");
     }
+
+    @Test
+    void findSession_shouldLogTheReferenceAndCorrelationId_whenThatNotificationHasNoSessionUnderIt() {
+      when(uploadSessionRepository.findByNotificationReferenceNumberAndCorrelationId(
+          "GBN-AG-26-ANTHR1", "correlation-id-ses")).thenReturn(Optional.empty());
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findSession("GBN-AG-26-ANTHR1", "correlation-id-ses"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "event.reference", "GBN-AG-26-ANTHR1",
+              "tenant.message", "correlationId correlation-id-ses",
+              "event.reason", "upload-session-not-found"));
+    }
   }
 
   @Nested
@@ -400,6 +417,22 @@ class DocumentServiceTest {
           .isInstanceOf(NotFoundException.class)
           .hasMessageContaining("missing");
     }
+
+    @Test
+    void claimUpload_shouldLogTheUploadId_whenNoSessionWasOpenedUnderThatId() {
+      when(uploadSessionRepository.findByUploadId("missing")).thenReturn(Optional.empty());
+      ClaimUploadRequest request = claimRequest();
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.claimUpload("missing", request))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "tenant.message", "uploadId missing",
+              "event.reason", "upload-session-not-found"));
+    }
   }
 
   @Nested
@@ -443,6 +476,24 @@ class DocumentServiceTest {
           .hasMessageContaining(correlationId);
 
       verify(accompanyingDocumentRepository, never()).save(any());
+    }
+
+    @Test
+    void handleScanResult_shouldLogTheCorrelationId_whenCorrelationIdUnknown() {
+      String correlationId = "unknown-correlation-id";
+      when(uploadSessionRepository.findByCorrelationId(correlationId))
+          .thenReturn(Optional.empty());
+      CdpScanResultPayload payload = readyPayload(correlationId);
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.handleScanResult(payload))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "tenant.message", "correlationId " + correlationId,
+              "event.reason", "upload-session-not-found"));
     }
 
     @Test
@@ -648,28 +699,59 @@ class DocumentServiceTest {
   }
 
   @Nested
-  class FindFile {
+  class FindByUploadId {
 
     @Test
-    void findFile_shouldThrowNotFoundException_whenNoFilesPresent() {
-      String uploadId = "upload-id-004";
+    void findByUploadId_shouldLogTheUploadId_whenNoDocumentHasIt() {
+      when(accompanyingDocumentRepository.findByUploadId("upload-id-none"))
+          .thenReturn(Optional.empty());
 
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findByUploadId("upload-id-none"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Accompanying document not found",
+          Map.of(
+              "tenant.message", "uploadId upload-id-none",
+              "event.reason", "accompanying-document-not-found"));
+    }
+  }
+
+  @Nested
+  class NotificationReferenceNumberForUploadId {
+
+    @Test
+    void notificationReferenceNumberForUploadId_shouldLogTheUploadId_whenNoSessionHasIt() {
+      when(uploadSessionRepository.findByUploadId("upload-id-none")).thenReturn(Optional.empty());
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.notificationReferenceNumberForUploadId("upload-id-none"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "tenant.message", "uploadId upload-id-none",
+              "event.reason", "upload-session-not-found"));
+    }
+  }
+
+  @Nested
+  class FindFile {
+
+    private void documentHoldsNoFile(String uploadId) {
       AccompanyingDocument document = AccompanyingDocument.builder()
+          .notificationReferenceNumber("GBN-AG-26-FIL001")
           .uploadId(uploadId)
+          .correlationId("correlation-id-nofile")
           .files(Collections.emptyList())
           .build();
       when(accompanyingDocumentRepository.findByUploadId(uploadId))
           .thenReturn(Optional.of(document));
-
-      assertThatThrownBy(() -> documentService.findFile(uploadId))
-          .isInstanceOf(NotFoundException.class)
-          .hasMessageContaining(uploadId);
     }
 
-    @Test
-    void findFile_shouldThrowNotFoundException_whenFileIsRejected() {
-      String uploadId = "upload-id-rejected";
-
+    private void documentHoldsARejectedFile(String uploadId) {
       UploadedFile rejectedFile = new UploadedFile(
           "document.pdf",
           "application/pdf",
@@ -682,17 +764,64 @@ class DocumentServiceTest {
           true,
           "FILE_VIRUS",
           "The selected file contains a virus");
-
       AccompanyingDocument document = AccompanyingDocument.builder()
+          .notificationReferenceNumber("GBN-AG-26-FIL002")
           .uploadId(uploadId)
+          .correlationId("correlation-id-rejected")
           .files(List.of(rejectedFile))
           .build();
       when(accompanyingDocumentRepository.findByUploadId(uploadId))
           .thenReturn(Optional.of(document));
+    }
 
-      assertThatThrownBy(() -> documentService.findFile(uploadId))
+    @Test
+    void findFile_shouldLogTheDocumentsIdentifiers_whenNoFilesPresent() {
+      documentHoldsNoFile("upload-id-nofile");
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findFile("upload-id-nofile"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Uploaded file not found",
+          Map.of(
+              "event.reference", "GBN-AG-26-FIL001",
+              "tenant.message", "uploadId upload-id-nofile, correlationId correlation-id-nofile",
+              "event.reason", "file-not-found"));
+    }
+
+    @Test
+    void findFile_shouldLogTheDocumentsIdentifiers_whenFileIsRejected() {
+      documentHoldsARejectedFile("upload-id-rejected");
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findFile("upload-id-rejected"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Rejected file is not available for download",
+          Map.of(
+              "event.reference", "GBN-AG-26-FIL002",
+              "tenant.message", "uploadId upload-id-rejected, correlationId correlation-id-rejected",
+              "event.reason", "file-rejected"));
+    }
+
+    @Test
+    void findFile_shouldThrowNotFoundException_whenNoFilesPresent() {
+      documentHoldsNoFile("upload-id-004");
+
+      assertThatThrownBy(() -> documentService.findFile("upload-id-004"))
           .isInstanceOf(NotFoundException.class)
-          .hasMessageContaining(uploadId);
+          .hasMessageContaining("upload-id-004");
+    }
+
+    @Test
+    void findFile_shouldThrowNotFoundException_whenFileIsRejected() {
+      documentHoldsARejectedFile("upload-id-rejected");
+
+      assertThatThrownBy(() -> documentService.findFile("upload-id-rejected"))
+          .isInstanceOf(NotFoundException.class)
+          .hasMessageContaining("upload-id-rejected");
     }
   }
 }

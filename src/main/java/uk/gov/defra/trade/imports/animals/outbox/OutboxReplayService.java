@@ -31,6 +31,9 @@ public class OutboxReplayService {
     public int replay(String referenceNumber, AuditContext auditContext) {
         List<OutboxEvent> events = outboxService.findByReferenceNumber(referenceNumber);
         if (events.isEmpty()) {
+            LogFields.withUserId(LogFields.withReference(log.atWarn(), referenceNumber), auditContext.userId())
+                .addKeyValue(LogFields.EVENT_REASON, "outbox-events-not-found")
+                .log("Outbox events to replay not found");
             throw new NotFoundException("No outbox events found for: " + referenceNumber);
         }
 

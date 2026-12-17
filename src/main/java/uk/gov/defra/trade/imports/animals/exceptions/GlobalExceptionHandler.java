@@ -141,11 +141,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handle not found errors (404 Not Found).
+     * Handle not found errors (404 Not Found), writing no log line.
      */
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ProblemDetail> handleNotFoundException(NotFoundException ex) {
-        log.warn("Resource not found", ex);
         return problemResponse(
             HttpStatus.NOT_FOUND, TYPE_NOT_FOUND, "Resource Not Found", ex.getMessage());
     }

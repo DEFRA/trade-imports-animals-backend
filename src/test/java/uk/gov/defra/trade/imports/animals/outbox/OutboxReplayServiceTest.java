@@ -121,6 +121,24 @@ class OutboxReplayServiceTest {
         }
 
         @Test
+        void replay_shouldLogTheReferenceAndTheUser_whenNoEventsExist() {
+            when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of());
+
+            List<ILoggingEvent> lines = loggedBy(OutboxReplayService.class, () ->
+                assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
+                    .isInstanceOf(NotFoundException.class));
+
+            assertOneLineWithFields(
+                lines,
+                Level.WARN,
+                "Outbox events to replay not found",
+                Map.of(
+                    "event.reference", REF,
+                    "user.id", "user-abc",
+                    "event.reason", "outbox-events-not-found"));
+        }
+
+        @Test
         void replay_shouldStopPublishingAndStillWriteAuditRecord_whenFirstEventIsNotSerializable()
             throws JsonProcessingException {
             // Given — two events; the first throws JsonProcessingException

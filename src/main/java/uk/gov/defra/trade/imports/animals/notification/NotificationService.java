@@ -446,13 +446,18 @@ public class NotificationService {
         Set<String> foundReferenceNumbers = found.stream()
             .map(NotificationReferenceOnly::getReferenceNumber)
             .collect(Collectors.toSet());
-        List<String> missing = referenceNumbers.stream()
+        List<String> missingReferenceNumbers = referenceNumbers.stream()
             .filter(referenceNumber -> !foundReferenceNumbers.contains(referenceNumber))
             .toList();
-        if (!missing.isEmpty()) {
+        if (!missingReferenceNumbers.isEmpty()) {
             createNotificationAuditRecord(referenceNumbers, auditContext, Result.FAILURE);
+            LogFields.withTenantMessage(
+                    log.atWarn(), NamedValuesText.of("missingReferenceNumbers", missingReferenceNumbers))
+                .addKeyValue(LogFields.EVENT_REASON, "notification-not-found")
+                .log("Notifications to delete not found");
             throw new NotFoundException(
-                "Cannot find notifications with reference numbers: " + String.join(", ", missing));
+                "Cannot find notifications with reference numbers: "
+                    + String.join(", ", missingReferenceNumbers));
         }
         LogFields.withTenantMessage(
                 log.atInfo(), notificationCountText(found.size(), "referenceNumbers", referenceNumbers))
