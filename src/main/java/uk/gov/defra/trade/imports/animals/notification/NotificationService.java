@@ -199,7 +199,7 @@ public class NotificationService {
                 .orElseGet(() -> Page.empty(pageable));
             LogFields.withTenantMessage(
                     LogFields.withReference(log.atDebug(), trimmedReferenceNumber),
-                    NamedValuesText.of("notificationCount", matched.getNumberOfElements()))
+                    notificationCountText(matched.getNumberOfElements()))
                 .log("Found notifications for reference");
             return NotificationPageResponse.from(matched);
         }
@@ -210,8 +210,7 @@ public class NotificationService {
         Page<NotificationView> result = notificationRepository.findAllViewByStatusInAndOrganisationId(
             dashboardStatuses, organisationId, pageable);
         LogFields.withTenantMessage(
-                log.atDebug(), NamedValuesText.of(
-                    "notificationCount", result.getNumberOfElements(),
+                log.atDebug(), notificationCountText(result.getNumberOfElements(),
                     "page", result.getNumber() + 1,
                     "totalPages", result.getTotalPages()))
             .log("Found notifications on page");
@@ -456,7 +455,7 @@ public class NotificationService {
                 "Cannot find notifications with reference numbers: " + String.join(", ", missing));
         }
         LogFields.withTenantMessage(
-                log.atInfo(), NamedValuesText.of("notificationCount", found.size(), "referenceNumbers", referenceNumbers))
+                log.atInfo(), notificationCountText(found.size(), "referenceNumbers", referenceNumbers))
             .log("Deleting notifications");
         deleteNotificationsAndDocuments(referenceNumbers);
         createNotificationAuditRecord(referenceNumbers, auditContext, Result.SUCCESS);
@@ -475,7 +474,7 @@ public class NotificationService {
     public int deleteAll(AuditContext auditContext) {
         int numberOfNotifications = Math.toIntExact(notificationRepository.count());
         LogFields.withTenantMessage(
-                log.atInfo(), NamedValuesText.of("notificationCount", numberOfNotifications))
+                log.atInfo(), notificationCountText(numberOfNotifications))
             .log("Deleting all notifications");
         notificationRepository.deleteAll();
         documentService.deleteAll();
@@ -529,6 +528,14 @@ public class NotificationService {
         LogFields.withReference(log.atWarn(), referenceNumber)
             .addKeyValue(LogFields.EVENT_REASON, "notification-belongs-to-another-organisation")
             .log("Trader notification access denied");
+    }
+
+    private static String notificationCountText(int notificationCount, Object... moreNamesAndValues) {
+        Object[] namesAndValues = new Object[moreNamesAndValues.length + 2];
+        namesAndValues[0] = "notificationCount";
+        namesAndValues[1] = notificationCount;
+        System.arraycopy(moreNamesAndValues, 0, namesAndValues, 2, moreNamesAndValues.length);
+        return NamedValuesText.of(namesAndValues);
     }
 
     private static void logNotFound(String referenceNumber) {
