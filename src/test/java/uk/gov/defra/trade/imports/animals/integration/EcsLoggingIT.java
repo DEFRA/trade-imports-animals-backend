@@ -1,12 +1,10 @@
 package uk.gov.defra.trade.imports.animals.integration;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -22,6 +20,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedConsole.captureSystemOut;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedConsole.captureSystemOutWhileLoggerAt;
 
 @AutoConfigureMockMvc
 class EcsLoggingIT extends IntegrationBase {
@@ -74,8 +73,9 @@ class EcsLoggingIT extends IntegrationBase {
     @Test
     void healthEndpoint_shouldBeFilteredFromLogs() throws Exception {
         CapturedConsole console =
-                consoleWhileLoggerAtDebug(
+                captureSystemOutWhileLoggerAt(
                         RequestTracingFilter.class.getName(),
+                        Level.DEBUG,
                         () -> {
                             mockMvc.perform(get("/health"))
                                     .andExpect(status().isOk());
@@ -115,8 +115,9 @@ class EcsLoggingIT extends IntegrationBase {
         void healthEndpoint_shouldWriteOnlyTheHealthCheckWarning_whenAHealthCheckFails()
                 throws Exception {
             CapturedConsole console =
-                    consoleWhileLoggerAtDebug(
+                    captureSystemOutWhileLoggerAt(
                             RequestTracingFilter.class.getName(),
+                            Level.DEBUG,
                             () -> {
                                 mockMvcWithFailingHealthCheck.perform(get("/health"))
                                         .andExpect(status().isServiceUnavailable());
@@ -134,24 +135,5 @@ class EcsLoggingIT extends IntegrationBase {
                             line -> line.path("message").asText())
                     .containsExactly(tuple("WARN", "Health check failed"));
         }
-    }
-
-    private static CapturedConsole consoleWhileLoggerAtDebug(String loggerName, Requests requests)
-            throws Exception {
-        Logger logger = (Logger) LoggerFactory.getLogger(loggerName);
-        Level configuredLevel = logger.getLevel();
-        logger.setLevel(Level.DEBUG);
-        CapturedConsole console = captureSystemOut();
-        try (console) {
-            requests.perform();
-        } finally {
-            logger.setLevel(configuredLevel);
-        }
-        return console;
-    }
-
-    @FunctionalInterface
-    private interface Requests {
-        void perform() throws Exception;
     }
 }
