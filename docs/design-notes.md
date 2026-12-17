@@ -124,7 +124,9 @@ The transactional outbox and its SNS relay (the `outbox` block in `application.y
 - `TransientTransactionRetryInterceptorTest` drives the interceptor through a real `ProxyFactory` proxy rather than a stubbed invocation, so each retry goes through the same `MethodInvocation` plumbing it meets in the application context.
 - `SUBMISSION_EVENT_WIRE_VALUES` is derived from `OutboxEventType.SUBMISSION_EVENTS` rather than listed again, so the set the version count queries on cannot drift from the set the enum declares.
 - `CommitRetryingMongoTransactionManager` re-commits a transaction whose commit result is unknown, within the window it is configured with. Its unit test sizes that window in whole seconds rather than tens of milliseconds, so one scheduling stall on a loaded machine cannot exhaust the window before the first retry.
-- `versionId` is absent on created, edited and deleted events because the schema mints `V1` on first submission. A notification edited before it has ever been submitted would otherwise emit `versionId: 0`, a value the schema's semantics never produce.
+- `versionId` is absent on created, edited and deleted events because the schema mints `V1` on first submission. A notification edited before it has ever been submitted would otherwise emit `versionId` `"0"`, a value the schema's semantics never produce.
+- The submission count is an integer the whole way through `appendEvent` and the GBN-AG mapper chain, and becomes a string in `ExchangedDocument.from`, the one boundary that is the wire: the contract types the field as a string, following UN/CEFACT's own typing of `unece:versionId`.
+- Every event names the release of trade-imports-schemas it conforms to. `outbox.schemas.release-tag` is the one place that release is named, so adopting a later one, or pointing an environment at a prerelease tag, changes one configured value; `OutboxConfig.Schemas` builds the raw-content URL from it and `OutboxEventType` carries only each event's schema file name.
 
 ## GBN-AG event mapping
 
@@ -132,17 +134,17 @@ Each party's email and telephone map to one `definedContact`. With neither, `def
 
 Only `ExchangedDocument`, `ReferencedDocument`, `TradeCountry` and `TradeCountrySubDivision` leave absent fields out of the event JSON; every other record writes them as null, including `personName` on each `definedContact`. The gateway leaves nulls out of the PIMS payloads it builds, so PIMS never receives them.
 
-Document type codes follow `schemas/codelists/gbn-ag-document-types.json` in trade-imports-schemas.
+Document type codes follow `schemas/codelists/gbn-ag-document-types.json` in trade-imports-schemas, for the transport document on a movement leg as well as for an accompanying document, and both carry that list's `urlId`. The leg's code is inferred from the means of transport, since the journey collects only the document's reference.
 
-The `PURPOSE`, `INTERNAL_MARKET_PURPOSE` and `GOODS_CERTIFIED_AS` clauses carry CAPITAL_CASE codes from `gbn-ag-purposes.json`, `gbn-ag-internal-market-purposes.json` and `gbn-ag-goods-certified-as.json` in trade-imports-schemas, each with its list's `urlId`. The frontend stores its own keys, so `Clause` translates them when the event is built and stored notifications keep the keys. A stored key with no code in `Clause` is sent unchanged and logged at warn, so the value still reaches PIMS and the missing code shows in the logs; a value added to a frontend list needs its code added to the schemas list and to `Clause`. Animal identifiers carry the `animal_identifier_types` list's `urlId`.
+The `PURPOSE`, `INTERNAL_MARKET_PURPOSE` and `GOODS_CERTIFIED_AS` clauses carry CAPITAL_CASE codes from `gbn-ag-purposes.json`, `gbn-ag-internal-market-purposes.json` and `gbn-ag-goods-certified-as.json` in trade-imports-schemas, each with its list's `urlId`. The frontend stores its own keys, so `Clause` translates them when the event is built and stored notifications keep the keys. `carrier.partyTypeCode` works the same way: `TradeParty` translates the stored transporter type to its `gbn-ag-transporter-types.json` code, `Commercial` to `COMMERCIAL_TRANSPORTER` and `Private` to `PRIVATE_TRANSPORTER`. A stored value its list has no code for is sent unchanged and logged at warn by `CodedJourneyAnswer`, so the value still reaches PIMS and the missing code shows in the logs; a value added to a frontend list needs its code added to the record that translates it, and, for the three clause lists, to the list in trade-imports-schemas as well. The transporter types are a mixed list — TRACES has a code for a commercial transporter but none for a private one — so `gbn-ag-transporter-types.json` holds both, the way the clause lists do. Animal identifiers carry the `animal_identifier_types` list's `urlId`.
 
 The event carries no `exchangedDocument.issuer`: the contact address page is out of the journey.
+
+`applicableClassification` carries no `urlId`, and that is the contract rather than a gap: a commodity code comes from Defra MDM, which serves no dereferenceable list, so nothing names one. See "MDM-sourced value spaces" in `schemas/README.md` in trade-imports-schemas.
 
 Open gaps, where the event leaves a field empty until the source data or a decision exists:
 
 - Party `identifier` and `partyRoleCode` are not set.
-- `carrier.partyTypeCode` passes the transporter type through unchanged; the `operator_activity_type` codelist mapping is unconfirmed.
-- `applicableClassification` `urlId` values are not set.
 - Address `countryName` is not set: the notification holds only the country code.
 - The final destination has no name or address: nothing collected says which address belongs to the holding.
 

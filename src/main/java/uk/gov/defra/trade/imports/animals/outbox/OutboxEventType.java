@@ -4,16 +4,12 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Names of the outbox event types emitted by the notification lifecycle.
- * The wire value (the string downstream consumers see) is held on the enum;
- * the on-disk schema stores it as a plain String on {@link OutboxEvent}.
- *
- * <p>Each type also carries the {@code schemaUrl} of its governing event schema in
- * {@code DEFRA/trade-imports-schemas} — surfaced on {@link OutboxEventMetadata} so
- * downstream consumers can discover and validate against the schema.
+ * Names of the outbox event types emitted by the notification lifecycle, each carrying the
+ * wire value downstream consumers see and the file name of its governing event schema in
+ * {@code DEFRA/trade-imports-schemas}.
  */
 public enum OutboxEventType {
-    
+
     NOTIFICATION_SUBMITTED(
         "NotificationSubmitted",
         "gbn-ag-event-notification-submitted-v1.schema.json"),
@@ -45,19 +41,18 @@ public enum OutboxEventType {
         NOTIFICATION_SUBMISSION_AMENDED);
 
     private final String value;
-    private final String schemaUrl;
+    private final String schemaFileName;
 
-    OutboxEventType(String value, String schemaUrl) {
+    OutboxEventType(String value, String schemaFileName) {
         this.value = "uk.gov.defra.imports.notification." + value;
-        this.schemaUrl = "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-            + "schemas/profiles/imports/gb/events/" + schemaUrl;
+        this.schemaFileName = schemaFileName;
     }
 
     public String value() {
         return value;
     }
 
-    public String schemaUrl() {
-        return schemaUrl;
+    public String schemaFileName() {
+        return schemaFileName;
     }
 }

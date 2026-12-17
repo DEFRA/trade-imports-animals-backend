@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.TOPIC_ARN;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfig;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -40,7 +42,6 @@ import uk.gov.defra.trade.imports.animals.notification.AuditContext;
 class OutboxReplayServiceTest {
 
     private static final String REF = "GBN-AG-26-ABC123";
-    private static final String TOPIC_ARN = "arn:aws:sns:eu-west-2:000000000000:test-topic.fifo";
     private static final AuditContext AUDIT_CTX = new AuditContext("trace-001", "user-abc");
 
     @Mock
@@ -56,9 +57,7 @@ class OutboxReplayServiceTest {
 
     @BeforeEach
     void setUp() {
-        OutboxConfig config = new OutboxConfig(
-            new OutboxConfig.Poller(2000, 10, 500, null, null, true),
-            new OutboxConfig.Sns(TOPIC_ARN));
+        OutboxConfig config = outboxConfig();
         outboxReplayService = new OutboxReplayService(
             outboxService, outboxPublishService, auditRepository, config);
     }

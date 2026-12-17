@@ -8,16 +8,13 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
-/**
- * Configuration for the transactional outbox SNS relay.
- *
- * <p>poll every 2 seconds, batch size 10, at most 500 events published per poll.
- */
+/** Configuration for the transactional outbox SNS relay. */
 @Validated
 @ConfigurationProperties(prefix = "outbox")
 public record OutboxConfig(
     @Valid @NotNull Poller poller,
-    @Valid @NotNull Sns sns) {
+    @Valid @NotNull Sns sns,
+    @Valid @NotNull Schemas schemas) {
 
     public record Poller(
         @Positive long intervalMs,
@@ -47,4 +44,18 @@ public record OutboxConfig(
     }
 
     public record Sns(@NotBlank String topicArn) {}
+
+    /**
+     * The {@code DEFRA/trade-imports-schemas} release the published events are validated against.
+     */
+    public record Schemas(@NotBlank String releaseTag) {
+
+        private static final String RAW_CONTENT_HOST =
+            "https://raw.githubusercontent.com/DEFRA/trade-imports-schemas/";
+
+        /** The raw-content URL of a file in that repository, at the configured release tag. */
+        public String rawContentUrl(String repositoryPath) {
+            return RAW_CONTENT_HOST + releaseTag + "/" + repositoryPath;
+        }
+    }
 }

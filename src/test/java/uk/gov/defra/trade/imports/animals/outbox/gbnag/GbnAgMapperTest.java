@@ -80,8 +80,16 @@ class GbnAgMapperTest {
             assertThat(doc.identifier()).isEqualTo("GBN-AG-26-7K8M2P");
             assertThat(doc.traderAssignedId()).isEqualTo("Imports456_GB");
             assertThat(doc.notificationStatusCode()).isEqualTo("SUBMITTED");
-            assertThat(doc.versionId()).isEqualTo(1);
+            assertThat(doc.versionId()).isEqualTo("1");
             assertThat(doc.issueDateTime()).isEqualTo("2026-05-21T10:15:00Z");
+        }
+
+        @Test
+        void shouldSendTheDocumentRevisionNumberAsAJsonString() {
+            JsonNode exchangedDocument = new ObjectMapper().valueToTree(result.exchangedDocument());
+
+            assertThat(exchangedDocument.get("versionId").isTextual()).isTrue();
+            assertThat(exchangedDocument.get("versionId").textValue()).isEqualTo("1");
         }
 
         @Test
@@ -169,8 +177,8 @@ class GbnAgMapperTest {
             assertThat(carrier.identifier()).isEqualTo("UK-TR-123456");
             assertThat(carrier.urlId()).isEqualTo("https://refdata.tbc.defra.gov.uk/uk_transporter_authorisation");
             assertThat(carrier.partyTypeCode()).singleElement().satisfies(code -> {
-                assertThat(code.value()).isEqualTo("COMMERCIAL");
-                assertThat(code.urlId()).isEqualTo("https://traces-codelists.ec.europa.eu/operator_activity_type");
+                assertThat(code.value()).isEqualTo("COMMERCIAL_TRANSPORTER");
+                assertThat(code.urlId()).isEqualTo("https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types");
             });
         }
 
@@ -207,13 +215,13 @@ class GbnAgMapperTest {
         }
 
         @Test
-        void shouldMapTransportDocumentReferenceWithTypeInferredFromMeansOfTransport() {
+        void shouldMapTransportDocumentReferenceWithTypeInferredFromMeansOfTransportAndCodedFromTheDocumentTypeCodelist() {
             LogisticsTransportMovement movement =
                 result.specifiedConsignment().mainCarriageLogisticsTransportMovement().getFirst();
             assertThat(movement.transportContractRelatedReferencedDocument()).singleElement().satisfies(doc -> {
                 assertThat(doc.identifier()).isEqualTo("CMR-2026-884721");
                 assertThat(doc.typeCode()).isEqualTo("730");
-                assertThat(doc.urlId()).isNull();
+                assertThat(doc.urlId()).isEqualTo("https://refdata.tbc.defra.gov.uk/gbn-ag-document-types");
                 assertThat(doc.relationshipTypeCode()).isNull();
                 assertThat(doc.issueDateTime()).isNull();
             });
@@ -433,7 +441,7 @@ class GbnAgMapperTest {
         List<Clause> clauses = new ArrayList<>();
 
         List<ILoggingEvent> logged =
-            loggedBy(Clause.class, () -> clauses.addAll(clausesOf(notification)));
+            loggedBy(CodedJourneyAnswer.class, () -> clauses.addAll(clausesOf(notification)));
 
         String message = "Value sent unchanged, as its list has no code for it";
         assertThat(loggedLinesOf(logged)).containsExactly(
@@ -466,6 +474,45 @@ class GbnAgMapperTest {
             .build();
         return mapper.toGbnAgEventData(notificationAggregate, 1, List.of())
             .exchangedDocument().firstSignatoryAuthentication().includedClause();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Commercial,COMMERCIAL_TRANSPORTER",
+        "Private,PRIVATE_TRANSPORTER"
+    })
+    void shouldSendEachTransporterTypeAsItsOperatorActivityTypeCode(String transporterType, String code) {
+        TradeParty carrier = carrierOf(transporterType);
+
+        assertThat(carrier.partyTypeCode()).containsExactly(
+            CodedValue.of(code, "https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types"));
+    }
+
+    @Test
+    void shouldSendATransporterTypeUnchangedWithItsListUrl_whenItsListHasNoCodeForIt() {
+        TradeParty carrier = carrierOf("Chartered");
+
+        assertThat(carrier.partyTypeCode()).containsExactly(
+            CodedValue.of("Chartered", "https://refdata.tbc.defra.gov.uk/gbn-ag-transporter-types"));
+    }
+
+    @Test
+    void shouldLeaveOutThePartyTypeCode_whenTheTransporterHasNoType() {
+        TradeParty carrier = carrierOf(null);
+
+        assertThat(carrier.partyTypeCode()).isNull();
+    }
+
+    private TradeParty carrierOf(String transporterType) {
+        NotificationAggregate notificationAggregate = NotificationAggregate.builder()
+            .referenceNumber("GBN-AG-26-TRP001")
+            .notification(Notification.builder()
+                .transport(Transport.builder()
+                    .transporter(Transporter.builder().name("Acme Transport Ltd").type(transporterType).build())
+                    .build())
+                .build())
+            .build();
+        return mapper.toGbnAgEventData(notificationAggregate, 1, List.of()).specifiedConsignment().carrier();
     }
 
     @ParameterizedTest
@@ -937,13 +984,13 @@ class GbnAgMapperTest {
     }
 
     @Test
-    void shouldCarryAParrotsBirdBreedOntoTheIdentifierList() {
+    void shouldCarryAParrotsDescriptionOntoTheIdentifierList() {
         NotificationAggregate notificationAggregate = speciesNotification("GBN-AG-26-PAR001",
             Species.builder().value("7890").text("Psittaciformes")
                 .animalIdentifiers(List.of(AnimalIdentifier.builder()
                     .answer("MICROCHIP", "826003200654321")
                     .answer("LEG_RING", "GB2026-001234")
-                    .answer("BIRD_BREED", "African grey")
+                    .answer("DESCRIPTION", "African grey with red tail feathers")
                     .build()))
                 .build());
 
@@ -954,7 +1001,7 @@ class GbnAgMapperTest {
             .containsExactly(
                 tuple("MICROCHIP", "826003200654321"),
                 tuple("LEG_RING", "GB2026-001234"),
-                tuple("BIRD_BREED", "African grey"));
+                tuple("DESCRIPTION", "African grey with red tail feathers"));
     }
 
     @Test
@@ -1406,7 +1453,7 @@ class GbnAgMapperTest {
                         .name("Acme Transport Ltd")
                         .address(simpleAddress("1 Haulage Way", "GB"))
                         .approvalNumber("UK-TR-123456")
-                        .type("COMMERCIAL")
+                        .type("Commercial")
                         .build())
                     .build())
                 .build())

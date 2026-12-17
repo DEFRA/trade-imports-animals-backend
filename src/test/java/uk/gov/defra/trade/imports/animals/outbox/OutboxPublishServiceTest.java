@@ -11,6 +11,10 @@ import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.TOPIC_ARN;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfig;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfigWithMaxEventsPerRun;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfigWithTopicArn;
 
 import ch.qos.logback.classic.Level;
 
@@ -35,15 +39,14 @@ import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import software.amazon.awssdk.services.sns.model.SnsException;
-import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxPublishServiceTest {
 
-    private static final String TOPIC_ARN = "arn:aws:sns:eu-west-2:000000000000:test-topic.fifo";
     private static final String REFERENCE_NUMBER = "GBN-AG-26-ABC123";
     private static final String AGGREGATE_ID = OutboxAggregateIds.aggregateIdOf(REFERENCE_NUMBER);
     private static final String OTHER_AGGREGATE_ID = OutboxAggregateIds.aggregateIdOf("GBN-AG-26-OTHER1");
+    private static final String STORED_SCHEMA_URI = "https://schemas.test/event-schema.json";
 
     @Mock
     private OutboxEventRepository outboxEventRepository;
@@ -56,11 +59,8 @@ class OutboxPublishServiceTest {
     @BeforeEach
     void setUp() {
         ObjectMapper objectMapper = createObjectMapper();
-        OutboxConfig properties = new OutboxConfig(
-            new OutboxConfig.Poller(2000, 10, 500, null, null, true),
-            new OutboxConfig.Sns(TOPIC_ARN));
         outboxPublishService = new OutboxPublishService(
-            outboxEventRepository, snsClient, objectMapper, properties);
+            outboxEventRepository, snsClient, objectMapper, outboxConfig());
     }
 
     @Nested
@@ -94,8 +94,9 @@ class OutboxPublishServiceTest {
             assertThat(request.messageAttributes().get(OutboxPublishService.ATTR_CORRELATION_ID).stringValue())
                 .isEqualTo("trace-001");
             assertThat(request.messageAttributes().get(OutboxPublishService.ATTR_SCHEMA_VERSION).stringValue())
-                .isEqualTo("1");
-            assertThat(request.messageAttributes().get(OutboxPublishService.ATTR_SCHEMA_URL).stringValue()).isEqualTo(OutboxEventType.NOTIFICATION_SUBMITTED.schemaUrl());
+                .isEqualTo("1.0.0");
+            assertThat(request.messageAttributes().get(OutboxPublishService.ATTR_SCHEMA_URI).stringValue())
+                .isEqualTo(STORED_SCHEMA_URI);
         }
 
         @Test
@@ -216,11 +217,8 @@ class OutboxPublishServiceTest {
         void shouldSkipWhenTopicArnNotConfigured() {
             // Given
             ObjectMapper objectMapper = createObjectMapper();
-            OutboxConfig noTopic = new OutboxConfig(
-                new OutboxConfig.Poller(2000, 10, 500, null, null, true),
-                new OutboxConfig.Sns(" "));
             OutboxPublishService service = new OutboxPublishService(
-                outboxEventRepository, snsClient, objectMapper, noTopic);
+                outboxEventRepository, snsClient, objectMapper, outboxConfigWithTopicArn(" "));
 
             // When
             int published = service.publishUnpublishedEvents();
@@ -343,7 +341,7 @@ class OutboxPublishServiceTest {
             assertThat(captor.getValue().messageAttributes()
                 .get(OutboxPublishService.ATTR_SCHEMA_VERSION).stringValue()).isEmpty();
             assertThat(captor.getValue().messageAttributes()
-                .get(OutboxPublishService.ATTR_SCHEMA_URL).stringValue()).isEmpty();
+                .get(OutboxPublishService.ATTR_SCHEMA_URI).stringValue()).isEmpty();
         }
 
         @Test
@@ -371,9 +369,7 @@ class OutboxPublishServiceTest {
             // Given — transport semantics must not be inferred from the ARN
             OutboxPublishService fifoService = new OutboxPublishService(
                 outboxEventRepository, snsClient, createObjectMapper(),
-                new OutboxConfig(
-                    new OutboxConfig.Poller(2000, 10, 500, null, null, true),
-                    new OutboxConfig.Sns("arn:aws:sns:eu-west-2:000000000000:no-suffix")));
+                outboxConfigWithTopicArn("arn:aws:sns:eu-west-2:000000000000:no-suffix"));
             OutboxEvent event = unpublishedEvent(AGGREGATE_ID, 1L, "ref-001", "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
@@ -411,9 +407,7 @@ class OutboxPublishServiceTest {
             // Given — 25 events waiting, the run bounded to 15
             OutboxPublishService boundedService = new OutboxPublishService(
                 outboxEventRepository, snsClient, createObjectMapper(),
-                new OutboxConfig(
-                    new OutboxConfig.Poller(2000, 10, 15, null, null, true),
-                    new OutboxConfig.Sns(TOPIC_ARN)));
+                outboxConfigWithMaxEventsPerRun(15));
             List<OutboxEvent> backlog = backlogOf(25);
             stubRepositoryServing(backlog);
 
@@ -499,10 +493,7 @@ class OutboxPublishServiceTest {
         ObjectMapper failingMapper = mock(ObjectMapper.class);
         when(failingMapper.writeValueAsString(any())).thenThrow(failure);
         return new OutboxPublishService(
-            outboxEventRepository, snsClient, failingMapper,
-            new OutboxConfig(
-                new OutboxConfig.Poller(2000, 10, 500, null, null, true),
-                new OutboxConfig.Sns(TOPIC_ARN)));
+            outboxEventRepository, snsClient, failingMapper, outboxConfig());
     }
 
     private void stubRepositoryServing(List<OutboxEvent> backlog) {
@@ -539,8 +530,8 @@ class OutboxPublishServiceTest {
             .data(Map.of("referenceNumber", referenceNumber))
             .metadata(OutboxEventMetadata.builder()
                 .correlationId(correlationId)
-                .schemaVersion("1")
-                .schemaUrl(OutboxEventType.NOTIFICATION_SUBMITTED.schemaUrl())
+                .schemaVersion("1.0.0")
+                .schemaUri(STORED_SCHEMA_URI)
                 .build())
             .build();
     }
@@ -564,10 +555,15 @@ class OutboxPublishServiceTest {
             ? Instant.ofEpochSecond((long) body.get("timestamp").asDouble())
             : Instant.parse(body.get("timestamp").asText());
         assertThat(publishedTimestamp).isEqualTo(event.getTimestamp());
-        assertThat(body.get("metadata").get("correlationId").asText())
+        JsonNode metadata = body.get("metadata");
+        assertThat(metadata.fieldNames()).toIterable()
+            .containsExactlyInAnyOrder("correlationId", "schemaVersion", "schemaUri");
+        assertThat(metadata.get("correlationId").asText())
             .isEqualTo(event.getMetadata().getCorrelationId());
-        assertThat(body.get("metadata").get("schemaVersion").asText())
+        assertThat(metadata.get("schemaVersion").asText())
             .isEqualTo(event.getMetadata().getSchemaVersion());
+        assertThat(metadata.get("schemaUri").asText())
+            .isEqualTo(event.getMetadata().getSchemaUri());
         assertThat(body.get("data").get("referenceNumber").asText())
             .isEqualTo(event.getData().get("referenceNumber"));
         assertThat(body.has("publishedAt")).isFalse();

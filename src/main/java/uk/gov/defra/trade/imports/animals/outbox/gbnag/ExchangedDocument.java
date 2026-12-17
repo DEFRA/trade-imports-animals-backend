@@ -13,7 +13,7 @@ public record ExchangedDocument(
     String identifier,
     String traderAssignedId,
     String notificationStatusCode,
-    Integer versionId,
+    String versionId,
     String issueDateTime,
     Authentication firstSignatoryAuthentication,
     List<ReferencedDocument> referenceDocument
@@ -29,7 +29,7 @@ public record ExchangedDocument(
             notificationAggregate.getReferenceNumber(),
             origin != null ? origin.getInternalReference() : null,
             notificationAggregate.getStatus() != null ? notificationAggregate.getStatus().name() : null,
-            versionId,
+            toVersionId(versionId),
             toUtcDateTime(notificationAggregate.getUpdated()),
             Authentication.from(notification, notificationAggregate.getReferenceNumber()),
             referenceDocuments(claimedScannedDocuments));
@@ -42,6 +42,10 @@ public record ExchangedDocument(
             return null;
         }
         return claimedScannedDocuments.stream().map(ReferencedDocument::accompanyingDocument).toList();
+    }
+
+    private static String toVersionId(Integer versionId) {
+        return versionId != null ? versionId.toString() : null;
     }
 
     private static String toUtcDateTime(Instant dateTime) {
