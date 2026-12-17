@@ -10,7 +10,7 @@ import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.durationSampleCount;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureSampleCount;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureTotal;
-import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.timedFailureLineFields;
+import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallLines.timedFailureLineFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.totalDurationMillis;
 
 import ch.qos.logback.classic.Level;
@@ -98,12 +98,7 @@ class ExternalCallRecorderTest {
         lines,
         Level.WARN,
         "External call failed",
-        Map.of(
-            "event.category", "external-call",
-            "event.action", "s3/get-object",
-            "event.outcome", "failure",
-            "event.duration", 4_000_000L,
-            "error.type", "java.lang.IllegalStateException"));
+        timedFailureLineFields("s3/get-object", Duration.ofMillis(4), new IllegalStateException()));
   }
 
   @Test

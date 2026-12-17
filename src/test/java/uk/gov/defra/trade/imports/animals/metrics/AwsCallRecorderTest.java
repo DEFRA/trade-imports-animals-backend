@@ -7,7 +7,7 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assert
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.SNS_PUBLISH;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.durationSampleCount;
-import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureLineFields;
+import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallLines.untimedFailureLineFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureTotal;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.totalDurationMillis;
 
@@ -108,7 +108,7 @@ class AwsCallRecorderTest {
         lines,
         Level.WARN,
         "External call failure with no start time recorded",
-        failureLineFields("sns/publish", CAUSE));
+        untimedFailureLineFields("sns/publish", CAUSE));
   }
 
   private static ExecutionAttributes attributesFor(String action) {
