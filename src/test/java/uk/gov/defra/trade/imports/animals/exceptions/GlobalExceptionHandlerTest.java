@@ -181,12 +181,12 @@ class GlobalExceptionHandlerTest {
     @Test
     void handleUnreadableRequestBody_shouldLogTheStandInWithoutTheParserMessage() {
         HttpMessageNotReadableException exception = unreadableRequestBodyException();
-        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
             () -> exceptionHandler.handleUnreadableRequestBody(exception));
 
-        ILoggingEvent line = assertOneLine(lines, Level.WARN, "Unreadable request body");
-        assertThat(keyValues(line)).isEmpty();
-        assertLogsStandInFor(line, HttpMessageNotReadableException.class);
+        ILoggingEvent event = assertOneLine(events, Level.WARN, "Unreadable request body");
+        assertThat(keyValues(event)).isEmpty();
+        assertLogsStandInFor(event, HttpMessageNotReadableException.class);
     }
 
     @Test
@@ -290,30 +290,30 @@ class GlobalExceptionHandlerTest {
             new FieldError(
                 "notification", "origin", "rejected-origin-value", false, null, null, "must not be null"));
 
-        ILoggingEvent line = assertOneLine(
+        ILoggingEvent event = assertOneLine(
             loggedBy(GlobalExceptionHandler.class, Level.WARN,
                 () -> exceptionHandler.handleValidationException(exception)),
             Level.WARN,
             "Validation error");
 
-        assertThat(keyValues(line)).isEmpty();
-        assertLogsStandInFor(line, MethodArgumentNotValidException.class);
-        assertThat(asWrittenByEcsEncoder(line).toString()).doesNotContain("rejected-origin-value");
+        assertThat(keyValues(event)).isEmpty();
+        assertLogsStandInFor(event, MethodArgumentNotValidException.class);
+        assertThat(asWrittenByEcsEncoder(event).toString()).doesNotContain("rejected-origin-value");
     }
 
     @Test
     void handleRequestParameterTypeMismatch_shouldLogTheStandInAndNoValue() {
         MethodArgumentTypeMismatchException exception = typeMismatchException("rejected-token-value");
 
-        ILoggingEvent line = assertOneLine(
+        ILoggingEvent event = assertOneLine(
             loggedBy(GlobalExceptionHandler.class, Level.WARN,
                 () -> exceptionHandler.handleRequestParameterTypeMismatch(exception)),
             Level.WARN,
             "Request parameter type mismatch");
 
-        assertThat(keyValues(line)).isEmpty();
-        assertLogsStandInFor(line, MethodArgumentTypeMismatchException.class);
-        assertThat(asWrittenByEcsEncoder(line).toString()).doesNotContain("rejected-token-value");
+        assertThat(keyValues(event)).isEmpty();
+        assertLogsStandInFor(event, MethodArgumentTypeMismatchException.class);
+        assertThat(asWrittenByEcsEncoder(event).toString()).doesNotContain("rejected-token-value");
     }
 
     private MethodArgumentTypeMismatchException typeMismatchException(String value) {
@@ -668,11 +668,11 @@ class GlobalExceptionHandlerTest {
         ConstraintViolationException exception = new ConstraintViolationException(
             "findAll.page: must be greater than or equal to 1", Set.of());
 
-        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
             () -> exceptionHandler.handleConstraintViolationException(exception));
 
         assertOneLineWithFieldsAndCause(
-            lines,
+            events,
             Level.WARN,
             "Constraint violation",
             Map.of(),
@@ -685,11 +685,11 @@ class GlobalExceptionHandlerTest {
         MissingServletRequestParameterException exception =
             new MissingServletRequestParameterException("concurrencyToken", "Long");
 
-        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
             () -> exceptionHandler.handleMissingRequestParameter(exception));
 
         assertOneLineWithFieldsAndCause(
-            lines,
+            events,
             Level.WARN,
             "Missing request parameter",
             Map.of(),
@@ -702,11 +702,11 @@ class GlobalExceptionHandlerTest {
         BadRequestException exception =
             new BadRequestException("Scan callback missing required correlationId in metadata");
 
-        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
             () -> exceptionHandler.handleBadRequestException(exception));
 
         assertOneLineWithFieldsAndCause(
-            lines,
+            events,
             Level.WARN,
             "Bad request",
             Map.of(),
@@ -718,21 +718,21 @@ class GlobalExceptionHandlerTest {
     void handleNotFoundException_shouldWriteNoLogLine() {
         NotFoundException exception = new NotFoundException("Notification with id 12345 not found");
 
-        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.TRACE,
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.TRACE,
             () -> exceptionHandler.handleNotFoundException(exception));
 
-        assertThat(lines).isEmpty();
+        assertThat(events).isEmpty();
     }
 
     @Test
     void handleConflictException_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
         ConflictException exception = new ConflictException("Notification already exists");
 
-        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
             () -> exceptionHandler.handleConflictException(exception));
 
         assertOneLineWithFieldsAndCause(
-            lines,
+            events,
             Level.WARN,
             "Resource conflict",
             Map.of(),
@@ -744,11 +744,11 @@ class GlobalExceptionHandlerTest {
     void handleOptimisticLockingFailure_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
         OptimisticLockingFailureException exception = new OptimisticLockingFailureException("stale");
 
-        List<ILoggingEvent> lines = loggedBy(GlobalExceptionHandler.class, Level.WARN,
+        List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
             () -> exceptionHandler.handleOptimisticLockingFailure(exception));
 
         assertOneLineWithFieldsAndCause(
-            lines,
+            events,
             Level.WARN,
             "Stale-concurrencyToken conflict",
             Map.of(),
