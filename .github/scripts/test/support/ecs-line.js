@@ -1,6 +1,6 @@
-import { SERVICE_NAME } from '../../src/check-log-directory.js'
+import { CHECKED_SERVICE, SERVICE_NAME } from '../../src/check-log-directory.js'
 
-export const SERVICE = { serviceName: SERVICE_NAME, serviceVersion: 'test' }
+export { CHECKED_SERVICE }
 
 export const lineWith = (fields) =>
   JSON.stringify({

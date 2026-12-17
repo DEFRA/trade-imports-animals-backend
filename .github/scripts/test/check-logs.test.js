@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import { checkLogs } from '../src/check-logs.js'
-import { lineWith, SERVICE } from './support/ecs-line.js'
+import { CHECKED_SERVICE, lineWith } from './support/ecs-line.js'
 
 const checkOne = (text) =>
-  checkLogs([{ source: 'unit.log', lines: [text] }], SERVICE)
+  checkLogs([{ source: 'unit.log', lines: [text] }], CHECKED_SERVICE)
 
 describe('checkLogs', () => {
   test('Should find no problem in a line of nested fields CDP keeps', () => {
@@ -33,7 +33,7 @@ describe('checkLogs', () => {
           lines: [lineWith({ 'http.request.method': 'GET' })]
         }
       ],
-      SERVICE
+      CHECKED_SERVICE
     )
 
     assert.deepEqual(problems, [
@@ -67,7 +67,7 @@ describe('checkLogs', () => {
   test('Should neither check nor count a line that does not start with {', () => {
     const { checked } = checkLogs(
       [{ source: 'unit.log', lines: ['', 'plain text'] }],
-      SERVICE
+      CHECKED_SERVICE
     )
 
     assert.equal(checked, 0)

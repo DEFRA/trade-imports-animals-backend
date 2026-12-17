@@ -17,6 +17,11 @@ export const SERVICE_NAME = serviceNameOf(
     .name
 )
 
+export const CHECKED_SERVICE = {
+  serviceName: SERVICE_NAME,
+  serviceVersion: 'test'
+}
+
 const logFilesIn = (directory) =>
   readdirSync(directory)
     .filter((name) => name.endsWith('.log'))
@@ -38,10 +43,10 @@ export const checkLogDirectory = (directory) => {
   if (!existsSync(directory)) {
     return { exitCode: 1, messages: [`No log directory at ${directory}`] }
   }
-  const { checked, problems } = checkLogs(logFilesIn(directory), {
-    serviceName: SERVICE_NAME,
-    serviceVersion: 'test'
-  })
+  const { checked, problems } = checkLogs(
+    logFilesIn(directory),
+    CHECKED_SERVICE
+  )
   if (checked === 0) {
     return { exitCode: 1, messages: [`No log lines found in ${directory}`] }
   }
