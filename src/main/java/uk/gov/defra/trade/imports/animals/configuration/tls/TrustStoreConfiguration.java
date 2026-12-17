@@ -18,9 +18,6 @@ import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 
-/**
- * Provides the TLS {@link SSLContext} bean, {@link #customSslContext()}.
- */
 @Configuration
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Slf4j
@@ -32,13 +29,6 @@ public class TrustStoreConfiguration {
         this.certificateLoader = certificateLoader;
     }
 
-    /**
-     * Builds a TLS context that trusts the JVM's default certificates and, when {@link
-     * CertificateLoader} loads one, the custom certificate.
-     *
-     * @return the TLS context
-     * @throws IllegalStateException when the context cannot be built
-     */
     @Bean
     public SSLContext customSslContext() {
         log.info("Initializing custom SSL context with CDP certificates");

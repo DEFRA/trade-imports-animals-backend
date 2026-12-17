@@ -15,11 +15,6 @@ import java.util.Map;
 import uk.gov.defra.trade.imports.animals.logging.LogFields;
 import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
-/**
- * Loads the custom X.509 certificate held base64-encoded in {@code cdp.certificate}. Returns
- * {@code null} when none is set or the decoded bytes cannot be parsed as a certificate, and throws
- * {@link IllegalArgumentException} when the value is not base64.
- */
 @Component
 @Slf4j
 public class CertificateLoader {
