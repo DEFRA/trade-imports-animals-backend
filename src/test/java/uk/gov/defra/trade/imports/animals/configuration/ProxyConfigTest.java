@@ -59,10 +59,11 @@ class ProxyConfigTest {
     @Test
     void configureProxy_unparseableUrl_setsNoProxyAndLogsOneErrorLineWithTheRedactedUrlAndTheParseReasonAndTheStandInAsItsCause() {
         ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy-user:s3cret-password@proxy example:3128");
+        ProxySelector selectorBefore = ProxySelector.getDefault();
 
         List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
 
-        assertThat(System.getProperty("http.proxyHost")).isNull();
+        assertNoProxyConfigured(selectorBefore);
         ILoggingEvent line = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
         assertThat(keyValues(line))
             .isEqualTo(Map.of(
@@ -74,15 +75,24 @@ class ProxyConfigTest {
     @Test
     void configureProxy_urlWithoutPort_logsWarningAndLeavesConnectionsDirect() {
         ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example");
+        ProxySelector selectorBefore = ProxySelector.getDefault();
 
         List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
 
-        assertThat(System.getProperty("http.proxyHost")).isNull();
+        assertNoProxyConfigured(selectorBefore);
         assertOneLineWithFields(
             events,
             Level.WARN,
             "Invalid HTTP_PROXY format, expected http://host:port",
             Map.of("tenant.message", "proxy http://proxy.example"));
+    }
+
+    private static void assertNoProxyConfigured(ProxySelector selectorBefore) {
+        assertThat(System.getProperty("http.proxyHost")).isNull();
+        assertThat(System.getProperty("http.proxyPort")).isNull();
+        assertThat(System.getProperty("https.proxyHost")).isNull();
+        assertThat(System.getProperty("https.proxyPort")).isNull();
+        assertThat(ProxySelector.getDefault()).isSameAs(selectorBefore);
     }
 
     @Test
