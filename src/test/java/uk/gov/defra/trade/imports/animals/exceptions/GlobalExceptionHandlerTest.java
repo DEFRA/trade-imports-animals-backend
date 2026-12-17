@@ -48,9 +48,6 @@ class GlobalExceptionHandlerTest {
 
     private GlobalExceptionHandler exceptionHandler;
 
-    // Silence the production-correct WARN/ERROR logging from GlobalExceptionHandler so the
-    // expected exception-handling output does not flood test logs. Relies on JUnit 5's default
-    // sequential execution — parallel execution would race with the per-test level mutation.
     private static final Logger HANDLER_LOGGER =
         (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -64,12 +61,11 @@ class GlobalExceptionHandlerTest {
     @AfterEach
     void tearDown() {
         MDC.clear();
-        HANDLER_LOGGER.setLevel(null); // restore — inherit from root
+        HANDLER_LOGGER.setLevel(null);
     }
 
     @Test
     void handleValidationException_shouldReturnBadRequestWithFieldErrors() {
-        // Given
         String traceId = "test-trace-123";
         MDC.put(TRACE_ID, traceId);
 
@@ -78,11 +74,9 @@ class GlobalExceptionHandlerTest {
             new FieldError("notification", "commodity", "must not be blank")
         );
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleValidationException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -101,7 +95,6 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleConstraintViolationException_shouldReturnBadRequestWithFieldErrors() {
-        // Given
         String traceId = "test-trace-456";
         MDC.put(TRACE_ID, traceId);
 
@@ -116,12 +109,10 @@ class GlobalExceptionHandlerTest {
         ConstraintViolationException exception =
             new ConstraintViolationException(Set.of(violation));
 
-        // When
         ResponseEntity<ProblemDetail> response =
             exceptionHandler.handleConstraintViolationException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getTitle()).isEqualTo("Validation Error");
@@ -135,16 +126,13 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleValidationException_shouldHandleNullTraceId() {
-        // Given - no trace ID in MDC
         MethodArgumentNotValidException exception = createValidationException(
             new FieldError("notification", "origin", "must not be null")
         );
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleValidationException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         Map<String, Object> properties = problemDetail.getProperties();
@@ -153,17 +141,14 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleUnreadableRequestBody_shouldReturnBadRequest_withoutEchoingTheParserMessage() {
-        // Given
         String traceId = "test-trace-unreadable-1";
         MDC.put(TRACE_ID, traceId);
         HttpMessageNotReadableException exception = unreadableRequestBodyException();
 
-        // When
         ResponseEntity<ProblemDetail> response =
             exceptionHandler.handleUnreadableRequestBody(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -177,8 +162,6 @@ class GlobalExceptionHandlerTest {
                 + "date-only field is a date, for example 2026-12-12, and that each timestamp is "
                 + "an RFC 3339 instant, for example 2026-12-12T00:00:00Z");
 
-        // An unreadable body is its own problem type, not field validation: nothing bound, so
-        // there is no errors map - which is what keeps one type URI to one response shape.
         assertThat(problemDetail.getProperties()).doesNotContainKey("errors");
 
         String[] parserMessageMarkers = {
@@ -190,12 +173,8 @@ class GlobalExceptionHandlerTest {
             "reference chain"
         };
 
-        // Pin the fixture: the parser message really does carry every marker, so the non-leak
-        // assertion below cannot pass just because the marker was never there to leak.
         assertThat(exception.getMessage()).contains(parserMessageMarkers);
 
-        // The parser message quotes the submitted value and names internal types - none of it
-        // may reach the caller.
         assertThat(problemDetail.getDetail()).doesNotContain(parserMessageMarkers);
     }
 
@@ -212,15 +191,12 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleUnreadableRequestBody_shouldHandleNullTraceId() {
-        // Given - no trace ID in MDC
         HttpMessageNotReadableException exception = unreadableRequestBodyException();
 
-        // When
         ResponseEntity<ProblemDetail> response =
             exceptionHandler.handleUnreadableRequestBody(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
@@ -246,17 +222,14 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleMissingRequestParameter_shouldReturnBadRequestNamingTheParameter() {
-        // Given
         String traceId = "test-trace-missing-param-1";
         MDC.put(TRACE_ID, traceId);
         MissingServletRequestParameterException exception =
             new MissingServletRequestParameterException("concurrencyToken", "Long");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleMissingRequestParameter(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -282,16 +255,13 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleRequestParameterTypeMismatch_shouldReturnBadRequest_withoutEchoingTheValue() {
-        // Given
         String traceId = "test-trace-type-mismatch-1";
         MDC.put(TRACE_ID, traceId);
         MethodArgumentTypeMismatchException exception = typeMismatchException("not-a-number");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleRequestParameterTypeMismatch(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -358,16 +328,13 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleNotFoundException_shouldReturnNotFound() {
-        // Given
         String traceId = "test-trace-456";
         MDC.put(TRACE_ID, traceId);
         NotFoundException exception = new NotFoundException("NotificationAggregate with id 12345 not found");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleNotFoundException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -380,14 +347,11 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleNotFoundException_shouldHandleNullTraceId() {
-        // Given - no trace ID in MDC
         NotFoundException exception = new NotFoundException("Resource not found");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleNotFoundException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
         Map<String, Object> properties = problemDetail.getProperties();
@@ -399,16 +363,13 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleConflictException_shouldReturnConflict() {
-        // Given
         String traceId = "test-trace-789";
         MDC.put(TRACE_ID, traceId);
         ConflictException exception = new ConflictException("NotificationAggregate with reference GBN-AG-26-000001 already exists");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleConflictException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -421,14 +382,11 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleConflictException_shouldHandleNullTraceId() {
-        // Given - no trace ID in MDC
         ConflictException exception = new ConflictException("Resource conflict");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleConflictException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
         Map<String, Object> properties = problemDetail.getProperties();
@@ -440,19 +398,16 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleOptimisticLockingFailure_shouldReturn409_withStaleConcurrencyTokenCode() {
-        // Given
         String traceId = "test-trace-stale-1";
         MDC.put(TRACE_ID, traceId);
         OptimisticLockingFailureException exception =
             new OptimisticLockingFailureException(
                 "Cannot save entity with id 1; version does not match: expected 3, actual 5");
 
-        // When
         ResponseEntity<ProblemDetail> response =
             exceptionHandler.handleOptimisticLockingFailure(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -467,15 +422,12 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleOptimisticLockingFailure_shouldHandleNullTraceId_andStillCarryTheCode() {
-        // Given - no trace id. 
         OptimisticLockingFailureException exception = new OptimisticLockingFailureException("stale");
 
-        // When
         ResponseEntity<ProblemDetail> response =
             exceptionHandler.handleOptimisticLockingFailure(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
         assertThat(problemDetail.getProperties())
@@ -485,17 +437,14 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleBadRequestException_shouldReturnBadRequestWithDetail() {
-        // Given
         String traceId = "test-trace-bad-1";
         MDC.put(TRACE_ID, traceId);
         BadRequestException exception =
             new BadRequestException("Scan callback missing required correlationId in metadata");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleBadRequestException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -510,14 +459,11 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleBadRequestException_shouldHandleNullTraceId() {
-        // Given - no trace ID in MDC
         BadRequestException exception = new BadRequestException("Bad request");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleBadRequestException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         Map<String, Object> properties = problemDetail.getProperties();
@@ -529,16 +475,13 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleException_shouldReturnInternalServerError_forRuntimeException() {
-        // Given
         String traceId = "test-trace-999";
         MDC.put(TRACE_ID, traceId);
         RuntimeException exception = new RuntimeException("Unexpected database error");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
@@ -550,42 +493,33 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleException_shouldReturnInternalServerError_forIllegalStateException() {
-        // Given
         IllegalStateException exception = new IllegalStateException("Invalid state");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
     }
 
     @Test
     void handleException_shouldReturnInternalServerError_forIllegalArgumentException() {
-        // Given
         IllegalArgumentException exception = new IllegalArgumentException("Invalid argument");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
     }
 
     @Test
     void handleException_shouldHandleNullTraceId() {
-        // Given - no trace ID in MDC
         RuntimeException exception = new RuntimeException("Error");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
         Map<String, Object> properties = problemDetail.getProperties();
@@ -597,7 +531,6 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleOutboxWriteException_shouldReturn500_withGenericMessage_andNoInternalDetailsLeaked() {
-        // Given
         String traceId = "test-trace-outbox-1";
         MDC.put(TRACE_ID, traceId);
         OutboxWriteException exception = new OutboxWriteException(
@@ -606,11 +539,9 @@ class GlobalExceptionHandlerTest {
             1L,
             "correlation-abc");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleOutboxWriteException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(problemDetail).isNotNull();
@@ -620,7 +551,6 @@ class GlobalExceptionHandlerTest {
             .isEqualTo(URI.create("https://api.cdp.defra.cloud/problems/internal-error"));
         assertThat(problemDetail.getProperties()).containsEntry("traceId", traceId);
 
-        // Internal details must not appear in the response body
         String detail = problemDetail.getDetail();
         assertThat(detail).doesNotContain("aggregateId", "aggregateVersion", "correlationId",
             "Duplicate", "outbox", "GBN-AG-26-ABC123");
@@ -628,18 +558,15 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handleOutboxWriteException_shouldHandleNullTraceId() {
-        // Given - no trace ID in MDC
         OutboxWriteException exception = new OutboxWriteException(
             "Could not acquire outbox lock",
             "Imports.Notification.GBN-AG.GBN-AG-26-ABC123",
             null,
             "correlation-xyz");
 
-        // When
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleOutboxWriteException(exception);
         ProblemDetail problemDetail = response.getBody();
 
-        // Then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(problemDetail).isNotNull();
         assertThat(problemDetail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
@@ -831,7 +758,6 @@ class GlobalExceptionHandlerTest {
 
     private MethodArgumentNotValidException createValidationException(FieldError... fieldErrors) {
         try {
-            // Create a real MethodParameter with an actual method to avoid NullPointerException
             Method testMethod = this.getClass().getDeclaredMethod("setUp");
             MethodParameter methodParameter = new MethodParameter(testMethod, -1);
 

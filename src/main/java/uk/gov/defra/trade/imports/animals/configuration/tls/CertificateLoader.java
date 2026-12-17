@@ -16,11 +16,9 @@ import uk.gov.defra.trade.imports.animals.logging.LogFields;
 import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 /**
- * Loads X509 certificates from TRUSTSTORE_* environment variables.
- *
- * This component handles the decoding and parsing of base64-encoded PEM certificates
- * provided by the CDP platform. Individual certificate failures are logged but do not
- * prevent the application from starting.
+ * Loads the custom X.509 certificate held base64-encoded in {@code cdp.certificate}. Returns
+ * {@code null} when none is set or the decoded bytes cannot be parsed as a certificate, and throws
+ * {@link IllegalArgumentException} when the value is not base64.
  */
 @Component
 @Slf4j

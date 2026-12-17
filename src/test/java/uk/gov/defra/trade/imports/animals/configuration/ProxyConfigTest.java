@@ -64,12 +64,12 @@ class ProxyConfigTest {
         List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
 
         assertNoProxyConfigured(selectorBefore);
-        ILoggingEvent line = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
-        assertThat(keyValues(line))
+        ILoggingEvent event = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
+        assertThat(keyValues(event))
             .isEqualTo(Map.of(
                 "event.reason", "Illegal character in authority",
                 "tenant.message", "proxy http://***@proxy example:3128"));
-        assertLogsStandInFor(line, IllegalArgumentException.class);
+        assertLogsStandInFor(event, IllegalArgumentException.class);
     }
 
     @Test

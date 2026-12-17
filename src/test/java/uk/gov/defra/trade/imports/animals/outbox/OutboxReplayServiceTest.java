@@ -141,50 +141,40 @@ class OutboxReplayServiceTest {
         @Test
         void replay_shouldStopPublishingAndStillWriteAuditRecord_whenFirstEventIsNotSerializable()
             throws JsonProcessingException {
-            // Given — two events; the first throws JsonProcessingException
             OutboxEvent v1 = eventOf("evt-1", 1L);
             OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
             doThrow(new JsonProcessingException("bad payload") {})
                 .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
 
-            // When
             int result = outboxReplayService.replay(REF, AUDIT_CTX);
 
-            // Then — loop breaks after the failed event; v2 is never attempted
             verify(outboxPublishService).publishToSns(v1, TOPIC_ARN);
             verify(outboxPublishService, never()).publishToSns(eq(v2), any());
 
-            // Audit record is written with FAILURE result and full event count
             ArgumentCaptor<Audit> captor = ArgumentCaptor.forClass(Audit.class);
             verify(auditRepository).save(captor.capture());
             assertThat(captor.getValue().getResult()).isEqualTo(Result.FAILURE);
             assertThat(captor.getValue().getNumberOfEvents()).isEqualTo(2);
 
-            // Return value reflects the total number of events found, not just those published
             assertThat(result).isEqualTo(2);
         }
 
         @Test
         void replay_shouldStopPublishingAndWriteFailureAuditRecord_whenLaterEventIsNotSerializable()
             throws JsonProcessingException {
-            // Given — two events; the second throws JsonProcessingException
             OutboxEvent v1 = eventOf("evt-1", 1L);
             OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
-            // lenient: strict stubbing would complain that v1 is called without a matching stub
             lenient().doThrow(new JsonProcessingException("bad payload") {})
                 .when(outboxPublishService).publishToSns(v2, TOPIC_ARN);
 
-            // When
             outboxReplayService.replay(REF, AUDIT_CTX);
 
-            // Then — v1 published successfully; v2 fails and breaks the loop
             InOrder order = inOrder(outboxPublishService);
             order.verify(outboxPublishService).publishToSns(v1, TOPIC_ARN);
             order.verify(outboxPublishService).publishToSns(v2, TOPIC_ARN);
 
-            // Audit record is written with FAILURE result
             ArgumentCaptor<Audit> captor = ArgumentCaptor.forClass(Audit.class);
             verify(auditRepository).save(captor.capture());
             assertThat(captor.getValue().getResult()).isEqualTo(Result.FAILURE);

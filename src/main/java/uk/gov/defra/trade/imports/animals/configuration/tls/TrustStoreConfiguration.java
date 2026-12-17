@@ -19,17 +19,7 @@ import java.security.cert.X509Certificate;
 import java.util.Arrays;
 
 /**
- * Configures SSL/TLS for the CDP Java Backend Template.
- *
- * Creates a custom SSLContext that combines:
- * 1. Default JVM trust store certificates
- * 2. Custom CDP TRUSTSTORE_* certificates
- *
- * This SSLContext is used by MongoDB client, RestTemplate, WebClient, and any other
- * HTTP/TLS clients in the application.
- *
- * The configuration runs at HIGHEST_PRECEDENCE to ensure the SSLContext is available
- * before other beans (like MongoClient) are created.
+ * Provides the TLS {@link SSLContext} bean, {@link #customSslContext()}.
  */
 @Configuration
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -43,24 +33,21 @@ public class TrustStoreConfiguration {
     }
 
     /**
-     * Creates a custom SSLContext that includes:
-     * 1. Default JVM trust store certificates
-     * 2. Custom CDP TRUSTSTORE_* certificates
+     * Builds a TLS context that trusts the JVM's default certificates and, when {@link
+     * CertificateLoader} loads one, the custom certificate.
      *
-     * This SSLContext can be used by MongoDB client, RestTemplate, WebClient, etc.
+     * @return the TLS context
+     * @throws IllegalStateException when the context cannot be built
      */
     @Bean
     public SSLContext customSslContext() {
         log.info("Initializing custom SSL context with CDP certificates");
 
         try {
-            // Load custom certificates
             X509Certificate cert = certificateLoader.loadCustomCertificate();
 
-            // Create combined trust manager
             X509TrustManager combinedTrustManager = createCombinedTrustManager(cert);
 
-            // Initialize SSLContext
             SSLContext sslContext = SSLContext.getInstance("TLS");
             sslContext.init(null, new TrustManager[]{combinedTrustManager}, new SecureRandom());
 
@@ -76,17 +63,13 @@ public class TrustStoreConfiguration {
         }
     }
 
-    /**
-     * Creates a trust manager that combines default JVM certificates with custom certificates.
-     */
-    private X509TrustManager createCombinedTrustManager(X509Certificate cert) 
+    private X509TrustManager createCombinedTrustManager(X509Certificate cert)
             throws Exception {
 
-        // Get default trust manager
         TrustManagerFactory defaultTmf = TrustManagerFactory.getInstance(
             TrustManagerFactory.getDefaultAlgorithm()
         );
-        defaultTmf.init((KeyStore) null); // null = use default JVM trust store
+        defaultTmf.init((KeyStore) null);
 
         X509TrustManager defaultTrustManager = Arrays.stream(defaultTmf.getTrustManagers())
             .filter(tm -> tm instanceof X509TrustManager)
@@ -94,15 +77,13 @@ public class TrustStoreConfiguration {
             .findFirst()
             .orElseThrow(() -> new IllegalStateException("No default X509TrustManager found"));
 
-        // If no custom certificates, just use default
         if (cert == null) {
             log.info("No custom certificates found, using default JVM trust store only");
             return defaultTrustManager;
         }
 
-        // Create custom trust manager with CDP certificates
         KeyStore customKeyStore = KeyStore.getInstance(KeyStore.getDefaultType());
-        customKeyStore.load(null, null); // Initialize empty
+        customKeyStore.load(null, null);
 
         String certificateAlias = "TRUSTSTORE_CDP_ROOT_CA";
         customKeyStore.setCertificateEntry(certificateAlias, cert);
@@ -122,21 +103,9 @@ public class TrustStoreConfiguration {
             .findFirst()
             .orElseThrow(() -> new IllegalStateException("No custom X509TrustManager found"));
 
-        // Combine both trust managers
         return new CombinedTrustManager(defaultTrustManager, customTrustManager);
     }
 
-    /**
-     * Trust manager that delegates to both default and custom trust managers.
-     *
-     * This implementation tries the default JVM trust manager first (for common CAs like
-     * Let's Encrypt, Amazon, etc.), then falls back to the custom CDP trust manager.
-     *
-     * This approach ensures:
-     * 1. Standard HTTPS connections work out of the box
-     * 2. CDP internal services with custom CAs are also trusted
-     * 3. Security is maintained (only trusted certificates are accepted)
-     */
     private static class CombinedTrustManager implements X509TrustManager {
 
         private final X509TrustManager defaultTrustManager;
@@ -154,7 +123,6 @@ public class TrustStoreConfiguration {
             try {
                 defaultTrustManager.checkClientTrusted(chain, authType);
             } catch (CertificateException e) {
-                // If default trust manager rejects, try custom
                 customTrustManager.checkClientTrusted(chain, authType);
             }
         }
@@ -165,14 +133,12 @@ public class TrustStoreConfiguration {
             try {
                 defaultTrustManager.checkServerTrusted(chain, authType);
             } catch (CertificateException e) {
-                // If default trust manager rejects, try custom
                 customTrustManager.checkServerTrusted(chain, authType);
             }
         }
 
         @Override
         public X509Certificate[] getAcceptedIssuers() {
-            // Combine accepted issuers from both trust managers
             X509Certificate[] defaultIssuers = defaultTrustManager.getAcceptedIssuers();
             X509Certificate[] customIssuers = customTrustManager.getAcceptedIssuers();
 

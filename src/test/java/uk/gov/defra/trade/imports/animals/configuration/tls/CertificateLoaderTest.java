@@ -1,6 +1,6 @@
 package uk.gov.defra.trade.imports.animals.configuration.tls;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
@@ -22,28 +22,25 @@ class CertificateLoaderTest {
     @Test
     void testHandlesNullCertificate() {
         certificateLoader = new CertificateLoader(null);
-        assertNull(certificateLoader.loadCustomCertificate(), "Expected a null certificate");
+        assertThat(certificateLoader.loadCustomCertificate()).isNull();
     }
-    
+
     @Test
     void testHandlesEmptyCertificate() {
         certificateLoader = new CertificateLoader("");
-        assertNull(certificateLoader.loadCustomCertificate(), "Expected a null certificate");
-
+        assertThat(certificateLoader.loadCustomCertificate()).isNull();
     }
-    
+
     @Test
     void testHandlesValidCertificate() {
         certificateLoader = validCertificateLoader();
-        assertNotNull(certificateLoader.loadCustomCertificate());
+        assertThat(certificateLoader.loadCustomCertificate()).isNotNull();
     }
 
     @Test
     void testHandlesInvalidCertificate() {
         certificateLoader = new CertificateLoader("invalid");
-        certificateLoader.loadCustomCertificate();
-        assertNull(certificateLoader.loadCustomCertificate(), "Expected a null certificate");
-
+        assertThat(certificateLoader.loadCustomCertificate()).isNull();
     }
 
     @Test
