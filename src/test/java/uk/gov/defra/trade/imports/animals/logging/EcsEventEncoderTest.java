@@ -11,6 +11,7 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.starte
 
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.status.Status;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
@@ -159,8 +160,7 @@ class EcsEventEncoderTest {
     JsonNode line = encode(event);
 
     assertThat(line.has("foo")).isFalse();
-    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
-        .anyMatch(status -> status.getMessage().contains("Field foo is not written"));
+    assertWarned("Field foo is not written");
   }
 
   @Test
@@ -189,16 +189,13 @@ class EcsEventEncoderTest {
                     .setCause(new IllegalStateException("from the throwable"))
                     .log("External call failed"));
 
-    JsonNode line = encode(event);
+    String text = new String(encoder.encode(event), StandardCharsets.UTF_8);
 
-    assertThat(line.path("error.type").asText()).isEqualTo("java.lang.IllegalStateException");
-    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
-        .anyMatch(
-            status ->
-                status
-                    .getMessage()
-                    .contains(
-                        "Field error.type is not written: the line's throwable writes the error fields"));
+    assertThat(text.split("\"error.type\"", -1)).hasSize(2);
+    assertThat(text).doesNotContain("from the pair");
+    assertThat(encode(event).path("error.type").asText())
+        .isEqualTo("java.lang.IllegalStateException");
+    assertWarned("Field error.type is not written: the line's throwable writes the error fields");
   }
 
   @Test
@@ -215,12 +212,7 @@ class EcsEventEncoderTest {
 
     assertThat(line.path("event").path("action").asText()).isEqualTo("first");
     assertThat(line.toString()).doesNotContain("second");
-    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
-        .anyMatch(
-            status ->
-                status
-                    .getMessage()
-                    .contains("Field event.action is not written: the line already holds it"));
+    assertWarned("Field event.action is not written: the line already holds it");
   }
 
   @Test
@@ -237,12 +229,7 @@ class EcsEventEncoderTest {
 
     assertThat(line.path("http").path("request").asText()).isEqualTo("GET /notifications");
     assertThat(line.toString()).doesNotContain("\"method\"");
-    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
-        .anyMatch(
-            status ->
-                status
-                    .getMessage()
-                    .contains("Field http.request.method is not written: request holds a value"));
+    assertWarned("Field http.request.method is not written: request holds a value");
   }
 
   @Test
@@ -259,10 +246,7 @@ class EcsEventEncoderTest {
 
     assertThat(line.path("http").path("request").path("method").asText()).isEqualTo("GET");
     assertThat(line.path("http").path("request").isObject()).isTrue();
-    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
-        .anyMatch(
-            status ->
-                status.getMessage().contains("Field http.request is not written: it holds an object"));
+    assertWarned("Field http.request is not written: it holds an object");
   }
 
   @Test
@@ -336,8 +320,7 @@ class EcsEventEncoderTest {
     assertThat(line.path("event").path("dataset").asText())
         .isEqualTo("trade-imports-animals-backend");
     assertThat(line.toString()).doesNotContain("from-the-caller");
-    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
-        .anyMatch(status -> status.getMessage().contains("Field event.dataset is not written"));
+    assertWarned("Field event.dataset is not written");
   }
 
   @Test
@@ -398,5 +381,12 @@ class EcsEventEncoderTest {
 
   private JsonNode encode(ILoggingEvent event) {
     return encodedBy(encoder, event);
+  }
+
+  private void assertWarned(String text) {
+    assertThat(encoder.getContext().getStatusManager().getCopyOfStatusList())
+        .filteredOn(status -> status.getLevel() == Status.WARN)
+        .extracting(Status::getMessage)
+        .anyMatch(message -> message.contains(text));
   }
 }
