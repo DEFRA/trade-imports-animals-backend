@@ -1285,14 +1285,12 @@ class NotificationControllerTest {
             when(notificationService.softDeleteNotification(eq(REF_1), any(), any(), anyString()))
                 .thenReturn(deleted);
 
-            List<ILoggingEvent> lines = loggedBy(NotificationController.class, () ->
+            return loggedBy(NotificationController.class, () ->
                 mockMvc.perform(post("/notifications/{referenceNumber}/soft-delete", REF_1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .header(ORGANISATION_ID_HEADER, ORG_ID)
                         .content(actorBody))
                     .andExpect(status().isOk()));
-
-            return lines;
         }
     }
 

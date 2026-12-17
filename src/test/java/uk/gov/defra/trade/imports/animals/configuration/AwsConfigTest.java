@@ -75,7 +75,7 @@ class AwsConfigTest {
         when(stsClient.getWebIdentityToken(any(GetWebIdentityTokenRequest.class))).thenThrow(stsFailure);
         AwsConfig awsConfig = awsConfigWith(new AppAwsConfig("", "", ""));
 
-        try (MockedStatic<StsClient> _ = stsClientBuilderReturning(stsClient)) {
+        try (var _ = stsClientBuilderReturning(stsClient)) {
             assertThatThrownBy(awsConfig::getWebIdentityToken)
                 .isInstanceOf(TradeImportsAnimalsBackendException.class)
                 .hasMessage("Sts connection error")
@@ -91,7 +91,7 @@ class AwsConfigTest {
         AwsConfig awsConfig = awsConfigWith(new AppAwsConfig("", "", ""));
         List<String> tokens = new ArrayList<>();
 
-        try (MockedStatic<StsClient> _ = stsClientBuilderReturning(stsClient)) {
+        try (var _ = stsClientBuilderReturning(stsClient)) {
             List<ILoggingEvent> events = loggedBy(
                 AwsConfig.class, () -> tokens.add(awsConfig.getWebIdentityToken()));
 
