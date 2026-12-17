@@ -76,8 +76,8 @@ class OutboxReplayServiceTest {
 
         @Test
         void replay_shouldPublishEventsInOrderAndReturnCount() throws JsonProcessingException {
-            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
-            OutboxEvent v2 = OutboxEvent.builder().eventId("evt-2").aggregateVersion(2L).build();
+            OutboxEvent v1 = eventOf("evt-1", 1L);
+            OutboxEvent v2 = eventOf("evt-2", 2L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1, v2));
 
             int result = outboxReplayService.replay(REF, AUDIT_CTX);
@@ -90,7 +90,7 @@ class OutboxReplayServiceTest {
 
         @Test
         void replay_shouldWriteAuditRecordAfterSuccessfulPublish() throws JsonProcessingException {
-            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
+            OutboxEvent v1 = eventOf("evt-1", 1L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
             when(auditRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -238,7 +238,7 @@ class OutboxReplayServiceTest {
 
         @Test
         void replay_shouldPropagateException_whenSnsPublishFails() throws JsonProcessingException {
-            OutboxEvent v1 = OutboxEvent.builder().eventId("evt-1").aggregateVersion(1L).build();
+            OutboxEvent v1 = eventOf("evt-1", 1L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
             doThrow(SnsException.builder().message("SNS unavailable").build())
                 .when(outboxPublishService).publishToSns(v1, TOPIC_ARN);
