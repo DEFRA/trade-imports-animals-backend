@@ -25,9 +25,9 @@ class OutboxConfigTest {
     @Test
     void outboxConfig_shouldBind_whenTheSchemasReleaseTagIsSet() {
         contextRunner
-            .withPropertyValues("outbox.schemas.release-tag=release-gbn-ag-20261216-01")
+            .withPropertyValues("outbox.schemas.release-tag=release-gbn-ag-20261217-01")
             .run(context -> assertThat(context.getBean(OutboxConfig.class).schemas().releaseTag())
-                .isEqualTo("release-gbn-ag-20261216-01"));
+                .isEqualTo("release-gbn-ag-20261217-01"));
     }
 
     @Test
@@ -35,7 +35,7 @@ class OutboxConfigTest {
         contextRunner
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .run(context -> assertThat(context.getBean(OutboxConfig.class).schemas().releaseTag())
-                .isEqualTo("release-gbn-ag-20261216-01"));
+                .isEqualTo("release-gbn-ag-20261217-01"));
     }
 
     @Test
@@ -60,11 +60,11 @@ class OutboxConfigTest {
 
     @Test
     void rawContentUrl_shouldAddressTheFileOnTheRawContentHostAtTheConfiguredTag() {
-        OutboxConfig.Schemas schemas = new OutboxConfig.Schemas("release-gbn-ag-20261216-01");
+        OutboxConfig.Schemas schemas = new OutboxConfig.Schemas("release-gbn-ag-20261217-01");
 
         assertThat(schemas.rawContentUrl("schemas/profiles/imports/gb/gbn-ag-v1.schema.json"))
             .isEqualTo("https://raw.githubusercontent.com/DEFRA/trade-imports-schemas/"
-                + "release-gbn-ag-20261216-01/schemas/profiles/imports/gb/gbn-ag-v1.schema.json");
+                + "release-gbn-ag-20261217-01/schemas/profiles/imports/gb/gbn-ag-v1.schema.json");
     }
 
     @Configuration

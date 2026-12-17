@@ -7,7 +7,7 @@ import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 public final class OutboxConfigs {
 
     public static final String TOPIC_ARN = "arn:aws:sns:eu-west-2:000000000000:test-topic.fifo";
-    public static final String SCHEMAS_RELEASE_TAG = "release-gbn-ag-20261216-01";
+    public static final String SCHEMAS_RELEASE_TAG = "release-gbn-ag-20261217-01";
 
     private static final long INTERVAL_MS = 2000;
     private static final int BATCH_SIZE = 10;

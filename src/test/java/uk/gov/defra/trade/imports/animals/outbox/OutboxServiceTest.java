@@ -125,7 +125,7 @@ class OutboxServiceTest {
             assertThat(saved.getMetadata().getSchemaVersion()).isEqualTo("1.0.0");
             assertThat(saved.getMetadata().getSchemaUri()).isEqualTo(
                 "https://raw.githubusercontent.com/DEFRA/trade-imports-schemas/"
-                    + "release-gbn-ag-20261216-01/schemas/profiles/imports/gb/events/"
+                    + "release-gbn-ag-20261217-01/schemas/profiles/imports/gb/events/"
                     + "gbn-ag-event-notification-submitted-v1.schema.json");
             assertThat(saved.getEventId()).isNotNull();
             assertThat(saved.getTimestamp()).isNotNull();
