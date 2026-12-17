@@ -2,6 +2,7 @@ package uk.gov.defra.trade.imports.animals.integration;
 
 import ch.qos.logback.classic.Level;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentController;
 import uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
@@ -52,22 +54,30 @@ class EcsLoggingIT extends IntegrationBase {
 
         JsonNode logJson = console.firstJsonLineWithMessage("Document uploads requested");
 
-        assertThat(logJson.has("@timestamp")).isTrue();
-        assertThat(logJson.has("log.level")).isTrue();
-        assertThat(logJson.has("message")).isTrue();
-
+        assertThat(logJson.properties())
+            .extracting(Map.Entry::getKey)
+            .containsExactlyInAnyOrder(
+                "@timestamp",
+                "log.level",
+                "message",
+                "ecs.version",
+                "service.name",
+                "service.version",
+                "event",
+                "trace",
+                "http",
+                "url",
+                "tenant",
+                "log",
+                "process");
+        assertThat(logJson.path("log.level").asText()).isEqualTo("INFO");
         assertThat(logJson.path("trace").path("id").asText()).isEqualTo("test-trace-123");
         assertThat(logJson.path("http").path("request").path("method").asText()).isEqualTo("GET");
         assertThat(logJson.path("url").path("path").asText()).isEqualTo(DOCUMENT_UPLOADS_PATH);
         assertThat(logJson.path("tenant").path("id").asText()).isEqualTo(DEFAULT_TRADER_ORG_ID);
         assertThat(logJson.path("event").path("reference").asText()).isEqualTo(LOGGING_TEST_REF);
-        assertThat(logJson.path("log").path("logger").asText()).isNotBlank();
-
-        assertThat(logJson.has("trace.id")).isFalse();
-        assertThat(logJson.has("http.request.method")).isFalse();
-
-        assertThat(logJson.has("service.name")).isTrue();
-        assertThat(logJson.has("service.version")).isTrue();
+        assertThat(logJson.path("log").path("logger").asText())
+            .isEqualTo(DocumentController.class.getName());
     }
 
     @Test
