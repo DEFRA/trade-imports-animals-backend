@@ -135,7 +135,7 @@ class OutboxServiceTest {
         }
 
         @Test
-        void appendEvent_shouldLogTheBareReferenceWithTheEventIdAndVersionUnderAFixedMessage() {
+        void appendEvent_shouldLogTheReferenceNumberWithTheEventIdAndVersionUnderAFixedMessage() {
             NotificationAggregate notificationAggregate =
                 aggregateFor("GBN-AG-26-ABC123", NotificationStatus.SUBMITTED);
             stubNoPriorEvents("GBN-AG-26-ABC123");

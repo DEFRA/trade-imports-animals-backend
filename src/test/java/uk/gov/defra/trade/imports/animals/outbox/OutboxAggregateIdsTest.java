@@ -13,7 +13,7 @@ class OutboxAggregateIdsTest {
     }
 
     @Test
-    void referenceNumberOf_shouldReturnTheBareReference_whenGivenAnAggregateId() {
+    void referenceNumberOf_shouldReturnTheReferenceNumber_whenGivenAnAggregateId() {
         String aggregateId = OutboxAggregateIds.aggregateIdOf("GBN-AG-26-ABC123");
 
         assertThat(OutboxAggregateIds.referenceNumberOf(aggregateId)).isEqualTo("GBN-AG-26-ABC123");

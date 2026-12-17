@@ -215,7 +215,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldLogTheNotSerializableEventWithTheCauseAndTheBareReference()
+        void replay_shouldLogTheNotSerializableEventWithTheCauseAndTheReferenceNumber()
             throws JsonProcessingException {
             OutboxEvent v1 = eventOf("evt-1", 1L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));

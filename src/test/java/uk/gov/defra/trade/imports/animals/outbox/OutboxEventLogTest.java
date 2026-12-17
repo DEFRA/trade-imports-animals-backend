@@ -14,7 +14,7 @@ class OutboxEventLogTest {
   private static final Logger LOG = LoggerFactory.getLogger(OutboxEventLogTest.class);
 
   @Test
-  void about_carriesTheBareReferenceAndTheEventIdAndVersionOnTheLine() {
+  void about_carriesTheReferenceNumberAndTheEventIdAndVersionOnTheLine() {
     OutboxEvent event =
         OutboxEvent.builder()
             .aggregateId(OutboxAggregateIds.aggregateIdOf("GBN-AG-26-ABC123"))

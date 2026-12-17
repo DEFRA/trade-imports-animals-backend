@@ -672,7 +672,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleOutboxWriteException_shouldLogTheBareReferenceAndTheVersionAndCorrelationIdUnderAFixedMessage() {
+    void handleOutboxWriteException_shouldLogTheReferenceNumberAndTheVersionAndCorrelationIdUnderAFixedMessage() {
         OutboxWriteException exception = new OutboxWriteException(
             "Duplicate aggregateVersion on outbox insert",
             "Imports.Notification.GBN-AG.GBN-AG-26-ABC123",
