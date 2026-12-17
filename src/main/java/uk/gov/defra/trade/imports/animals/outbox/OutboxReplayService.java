@@ -60,10 +60,11 @@ public class OutboxReplayService {
         int foundCount,
         int publishedCount,
         Result result) {
-        LogFields.withTenantMessage(
-                LogFields.withReference(result == Result.SUCCESS ? log.atInfo() : log.atWarn(), referenceNumber),
-                NamedValuesText.of("foundCount", foundCount, "publishedCount", publishedCount))
-            .addKeyValue(LogFields.USER_ID, auditContext.userId())
+        LogFields.withUserId(
+                LogFields.withTenantMessage(
+                    LogFields.withReference(result == Result.SUCCESS ? log.atInfo() : log.atWarn(), referenceNumber),
+                    NamedValuesText.of("foundCount", foundCount, "publishedCount", publishedCount)),
+                auditContext.userId())
             .log(result == Result.SUCCESS ? "Outbox events replayed" : "Outbox replay failed");
     }
 

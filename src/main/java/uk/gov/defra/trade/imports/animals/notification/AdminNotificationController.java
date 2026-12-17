@@ -86,8 +86,7 @@ public class AdminNotificationController {
         @Pattern(regexp = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN) @PathVariable String referenceNumber,
         @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = false, defaultValue = "") String traceId,
         @RequestHeader(value = NotificationController.HEADER_USER_ID) String userId) {
-        LogFields.withReference(log.atInfo(), referenceNumber)
-            .addKeyValue(LogFields.USER_ID, userId)
+        LogFields.withUserId(LogFields.withReference(log.atInfo(), referenceNumber), userId)
             .log("Outbox replay requested");
         int count = outboxReplayService.replay(referenceNumber, new AuditContext(traceId, userId));
         return ResponseEntity.ok(new ReplayResponse(count));
@@ -106,9 +105,10 @@ public class AdminNotificationController {
         if (referenceNumbers == null || referenceNumbers.isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
-        LogFields.withTenantMessage(
-                log.atInfo(), NamedValuesText.of("referenceNumbers", referenceNumbers))
-            .addKeyValue(LogFields.USER_ID, userId)
+        LogFields.withUserId(
+                LogFields.withTenantMessage(
+                    log.atInfo(), NamedValuesText.of("notificationCount", referenceNumbers.size())),
+                userId)
             .log("Delete of notifications requested");
         notificationService.deleteByReferenceNumbers(referenceNumbers, new AuditContext(traceId, userId));
         return ResponseEntity.noContent().build();
@@ -124,7 +124,7 @@ public class AdminNotificationController {
     public ResponseEntity<DeleteAllResponse> deleteAll(
         @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = true) String traceId,
         @RequestHeader(value = NotificationController.HEADER_USER_ID, required = true) String userId) {
-        log.atInfo().addKeyValue(LogFields.USER_ID, userId).log("Delete of all notifications requested");
+        LogFields.withUserId(log.atInfo(), userId).log("Delete of all notifications requested");
         int notificationsDeleted = notificationService.deleteAll(new AuditContext(traceId, userId));
         return ResponseEntity.ok(new DeleteAllResponse(notificationsDeleted));
     }

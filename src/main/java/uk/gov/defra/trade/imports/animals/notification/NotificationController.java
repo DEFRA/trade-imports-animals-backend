@@ -52,7 +52,7 @@ public class NotificationController {
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
         NotificationDto notificationDto = saveNotificationDto.getNotification();
         Actor actor = resolveActor(saveNotificationDto.getActor(), organisationId);
-        logRequest("Notification save requested", notificationDto.getReferenceNumber(), actor, null);
+        logRequest("Notification save requested", notificationDto.getReferenceNumber(), actor);
         return ResponseEntity.ok(
             notificationService.saveNotification(notificationDto, traceId, actor, organisationId));
     }
@@ -71,7 +71,7 @@ public class NotificationController {
         @RequestHeader(value = RequestTracingFilter.TRACE_ID_HEADER_PROPERTY, required = false, defaultValue = "") String traceId,
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
         Actor actor = resolveActor(saveNotificationDto.getActor(), organisationId);
-        logRequest("Notification replace requested", referenceNumber, actor, null);
+        logRequest("Notification replace requested", referenceNumber, actor);
         return ResponseEntity.ok(notificationService.replace(
             referenceNumber, saveNotificationDto.getNotification(), traceId, actor, organisationId));
     }
@@ -155,7 +155,7 @@ public class NotificationController {
         @RequestBody(required = false) ActorRequest actorRequest,
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
         Actor actor = resolveActor(actorRequest, organisationId);
-        logRequest("Notification amend requested", referenceNumber, actor, null);
+        logRequest("Notification amend requested", referenceNumber, actor);
         return ResponseEntity.ok(
             notificationService.amendNotification(referenceNumber, traceId, actor, organisationId));
     }
@@ -175,7 +175,7 @@ public class NotificationController {
         @RequestBody(required = false) ActorRequest actorRequest,
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
         Actor actor = resolveActor(actorRequest, organisationId);
-        logRequest("Notification amendment cancel requested", referenceNumber, actor, null);
+        logRequest("Notification amendment cancel requested", referenceNumber, actor);
         return ResponseEntity.ok(
             notificationService.cancelAmendNotification(referenceNumber, traceId, actor, organisationId));
     }
@@ -229,7 +229,7 @@ public class NotificationController {
         @RequestBody(required = false) ActorRequest actorRequest,
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
         Actor actor = resolveActor(actorRequest, organisationId);
-        logRequest("Notification soft delete requested", referenceNumber, actor, null);
+        logRequest("Notification soft delete requested", referenceNumber, actor);
         return ResponseEntity.ok(
             notificationService.softDeleteNotification(referenceNumber, traceId, actor, organisationId));
     }
@@ -247,6 +247,10 @@ public class NotificationController {
             .organisationId(organisationId)
             .onBehalfOfOrganisationId(actor.getOnBehalfOfOrganisationId())
             .build();
+    }
+
+    private static void logRequest(String message, String referenceNumber, Actor actor) {
+        logRequest(message, referenceNumber, actor, null);
     }
 
     private static void logRequest(

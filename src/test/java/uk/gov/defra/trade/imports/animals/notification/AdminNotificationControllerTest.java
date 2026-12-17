@@ -264,7 +264,7 @@ class AdminNotificationControllerTest {
         }
 
         @Test
-        void delete_shouldLogTheReferenceNumbersAndTheUserWhoAskedUnderAFixedMessage() {
+        void delete_shouldLogTheNotificationCountAndTheUserWhoAsked() {
             List<String> referenceNumbers = List.of(REF_1, REF_2);
 
             List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
@@ -281,7 +281,7 @@ class AdminNotificationControllerTest {
                 Level.INFO,
                 "Delete of notifications requested",
                 Map.of(
-                    "tenant.message", "referenceNumbers " + REF_1 + "," + REF_2,
+                    "tenant.message", "notificationCount 2",
                     "user.id", "user-123"));
         }
 
@@ -396,17 +396,13 @@ class AdminNotificationControllerTest {
         }
 
         @Test
-        void deleteAll_shouldReturn401_whenAdminSecretDoesNotMatch() {
-            List<ILoggingEvent> lines = loggedBy(AdminSecretFilter.class, () ->
-                mockMvc.perform(deleteAllNotifications(traceIdHeader)
+        void deleteAll_shouldReturn401AndLogTheRefusal_whenAdminSecretDoesNotMatch() {
+            assertOnlyRefusalLogged(
+                AdminSecretFilter.class,
+                () -> mockMvc.perform(deleteAllNotifications(traceIdHeader)
                         .header(AdminSecretFilter.HEADER_NAME, "not-the-secret"))
-                    .andExpect(status().isUnauthorized()));
-
-            assertOneLineWithFields(
-                lines,
-                Level.WARN,
-                "Refused privileged request",
-                Map.of("event.reason", "admin-secret-mismatch"));
+                    .andExpect(status().isUnauthorized()),
+                "admin-secret-mismatch");
             verifyNoInteractions(notificationService);
         }
 
