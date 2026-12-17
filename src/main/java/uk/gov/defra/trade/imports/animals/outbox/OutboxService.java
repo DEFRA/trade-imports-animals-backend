@@ -18,6 +18,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
+import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
@@ -32,8 +33,9 @@ public class OutboxService {
 
     static final String AGGREGATE_TYPE = "Notification";
     static final String SUB_TYPE = "GBN-AG";
-    static final String SCHEMA_VERSION = "1";
+    static final String SCHEMA_VERSION = "1.0.0";
     static final String AGGREGATE_ID_PREFIX = "Imports.Notification.GBN-AG.";
+    public static final String EVENT_SCHEMA_DIRECTORY = "schemas/profiles/imports/gb/events/";
 
     private static final Set<String> SUBMISSION_EVENT_WIRE_VALUES = OutboxEventType.SUBMISSION_EVENTS
         .stream().map(OutboxEventType::value).collect(Collectors.toUnmodifiableSet());
@@ -47,6 +49,7 @@ public class OutboxService {
     private final ObjectMapper objectMapper;
     private final GbnAgEventDataMapper gbnAgEventDataMapper;
     private final DocumentService documentService;
+    private final OutboxConfig outboxConfig;
 
     @Timed("service.appendEvent.time")
     public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String requestCorrelationId, Actor actor) {
@@ -101,7 +104,7 @@ public class OutboxService {
             .metadata(OutboxEventMetadata.builder()
                 .correlationId(effectiveCorrelationId)
                 .schemaVersion(SCHEMA_VERSION)
-                .schemaUrl(eventType.schemaUrl())
+                .schemaUri(schemaUriOf(eventType))
                 .build())
             .actor(actor)
             .statusChanges(statusChanges)
@@ -126,6 +129,11 @@ public class OutboxService {
         String generated = UUID.randomUUID().toString();
         log.debug("No request correlation id; generated correlationId={}", generated);
         return generated;
+    }
+
+    private String schemaUriOf(OutboxEventType eventType) {
+        return outboxConfig.schemas()
+            .rawContentUrl(EVENT_SCHEMA_DIRECTORY + eventType.schemaFileName());
     }
 
     private Integer computeVersionId(String aggregateId, OutboxEventType eventType) {

@@ -216,7 +216,7 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
         event.setMetadata(OutboxEventMetadata.builder()
             .correlationId("")
             .schemaVersion(" ")
-            .schemaUrl(null)
+            .schemaUri(null)
             .build());
         return outboxEventRepository.save(event);
     }

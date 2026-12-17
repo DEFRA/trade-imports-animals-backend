@@ -27,7 +27,7 @@ public class OutboxPublishService {
     static final String ATTR_EVENT_TYPE = "eventType";
     static final String ATTR_CORRELATION_ID = "correlationId";
     static final String ATTR_SCHEMA_VERSION = "schemaVersion";
-    static final String ATTR_SCHEMA_URL = "schemaUrl";
+    static final String ATTR_SCHEMA_URI = "schemaUri";
 
     private final OutboxEventRepository outboxEventRepository;
     private final SnsClient snsClient;
@@ -124,7 +124,7 @@ public class OutboxPublishService {
         values.put(ATTR_EVENT_TYPE, event.getEventType());
         values.put(ATTR_CORRELATION_ID, metadata != null ? metadata.getCorrelationId() : null);
         values.put(ATTR_SCHEMA_VERSION, metadata != null ? metadata.getSchemaVersion() : null);
-        values.put(ATTR_SCHEMA_URL, metadata != null ? metadata.getSchemaUrl() : null);
+        values.put(ATTR_SCHEMA_URI, metadata != null ? metadata.getSchemaUri() : null);
 
         Map<String, String> nonBlankValues = nonBlankEntries(values);
         logOmittedAttributes(event, values.keySet(), nonBlankValues.keySet());

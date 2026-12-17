@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
+import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfigWithPollerLocks;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -44,10 +45,8 @@ class OutboxPollerTest {
     @BeforeEach
     void setUp() {
         LockingTaskExecutor lockingTaskExecutor = new DefaultLockingTaskExecutor(lockProvider);
-        OutboxConfig properties = new OutboxConfig(
-            new OutboxConfig.Poller(
-                2000, 10, 500, Duration.ofSeconds(1), Duration.ofSeconds(30), true),
-            new OutboxConfig.Sns("arn:aws:sns:eu-west-2:000000000000:test-topic"));
+        OutboxConfig properties =
+            outboxConfigWithPollerLocks(Duration.ofSeconds(1), Duration.ofSeconds(30));
         outboxPoller = new OutboxPoller(outboxPublishService, lockingTaskExecutor, properties);
     }
 
