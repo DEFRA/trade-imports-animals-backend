@@ -28,6 +28,17 @@ class LogFieldsTest {
   }
 
   @Test
+  void withUserId_shouldAddNoKey_whenTheUserIdIsNull() {
+    assertThat(keyValuesOfALine(line -> LogFields.withUserId(line, null))).isEmpty();
+  }
+
+  @Test
+  void withUserId_shouldAddTheIdAsUserId() {
+    assertThat(keyValuesOfALine(line -> LogFields.withUserId(line, "contact-123")))
+        .containsExactly(entry("user.id", "contact-123"));
+  }
+
+  @Test
   void withTenantMessage_shouldAddNoKey_whenTheTextIsNull() {
     assertThat(keyValuesOfALine(line -> LogFields.withTenantMessage(line, null))).isEmpty();
   }
