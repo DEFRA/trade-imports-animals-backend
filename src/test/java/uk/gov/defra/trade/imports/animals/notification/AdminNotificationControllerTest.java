@@ -17,6 +17,8 @@ import static uk.gov.defra.trade.imports.animals.filter.AdminSecretFilterRefusal
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
 import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.deleteAllNotifications;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.deleteNotifications;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.replay;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
@@ -183,10 +185,8 @@ class AdminNotificationControllerTest {
         void replay_shouldReturn200WithEventCount_whenEventsExist() throws Exception {
             when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class))).thenReturn(2);
 
-            mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
+            mockMvc.perform(replay(traceIdHeader, REF_1)
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.eventsReplayed").value(2));
 
@@ -198,10 +198,8 @@ class AdminNotificationControllerTest {
             when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class))).thenReturn(2);
 
             List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
-                mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                        .header(traceIdHeader, "trace-abc")
-                        .header(HEADER_USER_ID, "user-123"))
+                mockMvc.perform(replay(traceIdHeader, REF_1)
+                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                     .andExpect(status().isOk()));
 
             assertOneLineWithFields(
@@ -216,18 +214,14 @@ class AdminNotificationControllerTest {
             when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class)))
                 .thenThrow(new NotFoundException("No outbox events found for: " + REF_1));
 
-            mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
+            mockMvc.perform(replay(traceIdHeader, REF_1)
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isNotFound());
         }
 
         @Test
         void replay_shouldReturn401_whenAdminSecretIsMissing() throws Exception {
-            mockMvc.perform(post("/notifications/{referenceNumber}/replay", REF_1)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123"))
+            mockMvc.perform(replay(traceIdHeader, REF_1))
                 .andExpect(status().isUnauthorized());
 
             verify(outboxReplayService, never()).replay(any(), any());
@@ -252,12 +246,8 @@ class AdminNotificationControllerTest {
             List<String> referenceNumbers = List.of(REF_1, REF_2);
             doNothing().when(notificationService).deleteByReferenceNumbers(eq(referenceNumbers), any(AuditContext.class));
 
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content(objectMapper.writeValueAsString(referenceNumbers)))
+            mockMvc.perform(deleteNotifications(traceIdHeader, objectMapper.writeValueAsString(referenceNumbers))
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isNoContent());
 
             verify(notificationService).deleteByReferenceNumbers(referenceNumbers, new AuditContext("trace-abc", "user-123"));
@@ -268,12 +258,8 @@ class AdminNotificationControllerTest {
             List<String> referenceNumbers = List.of(REF_1, REF_2);
 
             List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
-                mockMvc.perform(delete("/notifications")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                        .header(traceIdHeader, "trace-abc")
-                        .header(HEADER_USER_ID, "user-123")
-                        .content(objectMapper.writeValueAsString(referenceNumbers)))
+                mockMvc.perform(deleteNotifications(traceIdHeader, objectMapper.writeValueAsString(referenceNumbers))
+                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                     .andExpect(status().isNoContent()));
 
             assertOneLineWithFields(
@@ -292,12 +278,8 @@ class AdminNotificationControllerTest {
                 "Cannot find notifications with reference numbers: " + NONEXISTENT_REF))
                 .when(notificationService).deleteByReferenceNumbers(eq(referenceNumbers), any(AuditContext.class));
 
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content(objectMapper.writeValueAsString(referenceNumbers)))
+            mockMvc.perform(deleteNotifications(traceIdHeader, objectMapper.writeValueAsString(referenceNumbers))
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value(
                     "Cannot find notifications with reference numbers: " + NONEXISTENT_REF));
@@ -305,12 +287,8 @@ class AdminNotificationControllerTest {
 
         @Test
         void delete_shouldReturn400_whenListIsEmpty() throws Exception {
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content("[]"))
+            mockMvc.perform(deleteNotifications(traceIdHeader, "[]")
+                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
                 .andExpect(status().isBadRequest());
 
             verify(notificationService, never()).deleteByReferenceNumbers(any(), any());
@@ -342,11 +320,7 @@ class AdminNotificationControllerTest {
 
         @Test
         void delete_shouldReturn401_whenAdminSecretIsMissing() throws Exception {
-            mockMvc.perform(delete("/notifications")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header(traceIdHeader, "trace-abc")
-                    .header(HEADER_USER_ID, "user-123")
-                    .content(objectMapper.writeValueAsString(List.of(REF_1))))
+            mockMvc.perform(deleteNotifications(traceIdHeader, objectMapper.writeValueAsString(List.of(REF_1))))
                 .andExpect(status().isUnauthorized());
 
             verifyNoInteractions(notificationService);
