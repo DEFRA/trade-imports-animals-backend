@@ -1094,11 +1094,22 @@ class NotificationServiceTest {
         }
 
         @Test
-        void deleteByReferenceNumbers_shouldThrowNotFoundException_whenOneIsMissing() {
+        void deleteByReferenceNumbers_shouldThrowNotFoundNamingTheMissingReference_whenAnyIsMissing() {
             Throwable thrown = deleteWithAMissingReference();
 
             assertThat(thrown).isInstanceOf(NotFoundException.class).hasMessageContaining(MISSING_REFERENCE);
+        }
+
+        @Test
+        void deleteByReferenceNumbers_shouldDeleteNothing_whenAnyIsMissing() {
+            deleteWithAMissingReference();
+
             verify(notificationRepository, never()).deleteAllByReferenceNumberIn(anyList());
+        }
+
+        @Test
+        void deleteByReferenceNumbers_shouldAuditAFailure_whenAnyIsMissing() {
+            deleteWithAMissingReference();
 
             ArgumentCaptor<Audit> auditCaptor = ArgumentCaptor.forClass(Audit.class);
             verify(auditRepository).save(auditCaptor.capture());
@@ -1112,7 +1123,6 @@ class NotificationServiceTest {
 
             when(notificationRepository.findAllReferencesByReferenceNumberIn(List.of(missing1, missing2)))
                 .thenReturn(Collections.emptyList());
-            when(auditRepository.save(any(Audit.class))).thenReturn(new Audit());
 
             List<String> referenceNumbers = List.of(missing1, missing2);
             AuditContext auditContext = new AuditContext(TEST_TRACE_ID, TEST_USER_ID);
@@ -1122,9 +1132,6 @@ class NotificationServiceTest {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining(missing1)
                 .hasMessageContaining(missing2);
-
-            verify(notificationRepository, never()).deleteAllByReferenceNumberIn(anyList());
-            verify(auditRepository).save(any(Audit.class));
         }
 
         @Test
@@ -1152,21 +1159,12 @@ class NotificationServiceTest {
 
         @Test
         void deleteByReferenceNumbers_shouldCascadeDeleteDocuments_whenNotificationsDeleted() {
-            String referenceNumber = "GBN-AG-26-000111";
-            NotificationReferenceOnly notificationRef = () -> referenceNumber;
-
-            when(notificationRepository.findAllReferencesByReferenceNumberIn(List.of(referenceNumber)))
-                .thenReturn(List.of(notificationRef));
-            when(auditRepository.save(any(Audit.class))).thenReturn(new Audit());
-
-            notificationService.deleteByReferenceNumbers(List.of(referenceNumber),
-                new AuditContext(TEST_TRACE_ID, TEST_USER_ID));
+            deleteFoundReferences();
 
             InOrder inOrder = inOrder(notificationRepository, accompanyingDocumentRepository, uploadSessionRepository);
-            inOrder.verify(notificationRepository)
-                .deleteAllByReferenceNumberIn(List.of(referenceNumber));
-            inOrder.verify(accompanyingDocumentRepository).deleteAllByNotificationReferenceNumberIn(List.of(referenceNumber));
-            inOrder.verify(uploadSessionRepository).deleteAllByNotificationReferenceNumberIn(List.of(referenceNumber));
+            inOrder.verify(notificationRepository).deleteAllByReferenceNumberIn(FOUND_REFERENCES);
+            inOrder.verify(accompanyingDocumentRepository).deleteAllByNotificationReferenceNumberIn(FOUND_REFERENCES);
+            inOrder.verify(uploadSessionRepository).deleteAllByNotificationReferenceNumberIn(FOUND_REFERENCES);
         }
     }
 
