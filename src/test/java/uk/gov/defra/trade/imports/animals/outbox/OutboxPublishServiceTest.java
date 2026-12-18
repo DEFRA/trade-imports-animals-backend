@@ -8,11 +8,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.TOPIC_ARN;
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfig;
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfigWithMaxEventsPerRun;
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfigWithTopicArn;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,6 +26,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -31,6 +37,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import software.amazon.awssdk.services.sns.model.SnsException;
@@ -38,6 +45,11 @@ import software.amazon.awssdk.services.sns.model.SnsException;
 @ExtendWith(MockitoExtension.class)
 class OutboxPublishServiceTest {
 
+    private static final String REFERENCE_NUMBER = "GBN-AG-26-ABC123";
+    private static final String AGGREGATE_ID = OutboxAggregateIds.aggregateIdOf(REFERENCE_NUMBER);
+    private static final String HIGHER_SORTING_REFERENCE_NUMBER = "GBN-AG-26-ZZZ999";
+    private static final String HIGHER_SORTING_AGGREGATE_ID =
+        OutboxAggregateIds.aggregateIdOf(HIGHER_SORTING_REFERENCE_NUMBER);
     private static final String STORED_SCHEMA_URI = "https://schemas.test/event-schema.json";
 
     @Mock
@@ -60,17 +72,14 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldPublishFullEnvelopeWithMessageAttributes_andSetPublishedAt() throws Exception {
-            // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(1);
             assertThat(event.getPublishedAt()).isNotNull();
 
@@ -78,7 +87,7 @@ class OutboxPublishServiceTest {
             verify(snsClient).publish(captor.capture());
             PublishRequest request = captor.getValue();
             assertThat(request.topicArn()).isEqualTo(TOPIC_ARN);
-            assertThat(request.messageGroupId()).isEqualTo("agg-a");
+            assertThat(request.messageGroupId()).isEqualTo(AGGREGATE_ID);
             assertThat(request.messageDeduplicationId()).isEqualTo("event-1");
             assertPublishedEnvelope(request.message(), event);
             assertThat(request.messageAttributes().get(OutboxPublishService.ATTR_EVENT_TYPE).stringValue())
@@ -93,8 +102,7 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldSetPublishedAtForSavedEventButIgnoredForSentEvent() throws Exception {
-            // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -102,10 +110,8 @@ class OutboxPublishServiceTest {
 
             ArgumentCaptor<PublishRequest> publishCaptor = ArgumentCaptor.forClass(PublishRequest.class);
 
-            // When
             outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             verify(snsClient).publish(publishCaptor.capture());
             assertThat(event.getPublishedAt()).isNotNull();
             JsonNode envelope = createObjectMapper().readTree(publishCaptor.getValue().message());
@@ -114,33 +120,27 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldUseMillisecondPrecisionForPublishedAt() {
-            // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(event.getPublishedAt().getNano() % 1_000_000).isZero();
         }
 
         @Test
         void shouldPublishBeforePersistingPublishedAt() {
-            // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             var order = inOrder(snsClient, outboxEventRepository);
             order.verify(snsClient).publish(any(PublishRequest.class));
             order.verify(outboxEventRepository).save(event);
@@ -148,34 +148,28 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldNotRepublish_whenAlreadyPublished() {
-            // Given
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of());
 
-            // When
             int count = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(count).isZero();
             verify(snsClient, never()).publish(any(PublishRequest.class));
         }
 
         @Test
         void shouldPublishInRepositoryOrder_andStopOnFirstFailure() {
-            // Given
-            OutboxEvent v1 = unpublishedEvent("agg-a", 1L, "ref-a", "trace-a");
-            OutboxEvent v2 = unpublishedEvent("agg-a", 2L, "ref-a", "trace-b");
+            OutboxEvent v1 = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-a");
+            OutboxEvent v2 = unpublishedEvent(REFERENCE_NUMBER, 2L, "trace-b");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(v1, v2));
             when(snsClient.publish(any(PublishRequest.class)))
                 .thenThrow(SnsException.builder().message("SNS unavailable").build());
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isZero();
             assertThat(v1.getPublishedAt()).isNull();
             assertThat(v2.getPublishedAt()).isNull();
@@ -185,18 +179,15 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldPublishEventsInAggregateVersionOrder_whenAllSucceed() {
-            // Given
-            OutboxEvent v1 = unpublishedEvent("agg-a", 1L, "ref-a", "trace-a");
-            OutboxEvent v2 = unpublishedEvent("agg-a", 2L, "ref-a", "trace-b");
+            OutboxEvent v1 = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-a");
+            OutboxEvent v2 = unpublishedEvent(REFERENCE_NUMBER, 2L, "trace-b");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(v1, v2));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(2);
             ArgumentCaptor<PublishRequest> captor = ArgumentCaptor.forClass(PublishRequest.class);
             verify(snsClient, times(2)).publish(captor.capture());
@@ -207,15 +198,12 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldSkipWhenTopicArnNotConfigured() {
-            // Given
             ObjectMapper objectMapper = createObjectMapper();
             OutboxPublishService service = new OutboxPublishService(
                 outboxEventRepository, snsClient, objectMapper, outboxConfigWithTopicArn(" "));
 
-            // When
             int published = service.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isZero();
             verify(outboxEventRepository, never())
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class));
@@ -223,70 +211,165 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldSkipEventWithNullData() {
-            // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             event.setData(null);
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isZero();
             assertThat(event.getPublishedAt()).isNull();
             verify(snsClient, never()).publish(any(PublishRequest.class));
         }
 
         @Test
-        void shouldPublishWithEmptyAttributes_whenMetadataIsNull() {
-            // Given
-            OutboxEvent event = OutboxEvent.builder()
-                .eventId("event-1")
-                .aggregateId("agg-a")
-                .aggregateVersion(1L)
-                .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
-                .data(Map.of("referenceNumber", "ref-001"))
-                .metadata(null)
-                .build();
+        void shouldLogTheSkipUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
+            event.setData(null);
+            stubPendingEvents(List.of(event));
+
+            assertOneLineWithFields(
+                loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
+                Level.ERROR,
+                "Skipping outbox event with null payload",
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"));
+        }
+
+        @Test
+        void shouldLogThePublishUnderAFixedMessageWithTheReferenceNumberAndTheEventIdAndVersion() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
+            stubRepositoryServing(List.of(event));
+
+            assertOneLineWithFields(
+                loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
+                Level.INFO,
+                "Published outbox event",
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"));
+        }
+
+        @Test
+        void shouldLogTheSnsFailureWithTheCauseTheReferenceNumberAndTheEventIdAndVersion() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
+            stubPendingEvents(List.of(event));
+            SnsException failure = (SnsException) SnsException.builder().message("SNS unavailable").build();
+            when(snsClient.publish(any(PublishRequest.class))).thenThrow(failure);
+
+            assertOneLineWithFieldsAndCause(
+                loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
+                Level.ERROR,
+                "Failed to publish outbox event",
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"),
+                SnsException.class,
+                failure.getMessage());
+        }
+
+        @Test
+        void shouldLogTheSerializationFailureWithTheCauseTheReferenceNumberAndTheEventIdAndVersion()
+            throws Exception {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
+            stubPendingEvents(List.of(event));
+            JsonProcessingException failure = new JsonProcessingException("not serializable") {};
+            OutboxPublishService service = serviceWhoseMapperFailsWith(failure);
+
+            assertOneLineWithFieldsAndCause(
+                loggedBy(OutboxPublishService.class, service::publishUnpublishedEvents),
+                Level.ERROR,
+                "Outbox event payload is not serializable; manual investigation required",
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-1, version 1"),
+                failure.getClass(),
+                "not serializable");
+        }
+
+        @Test
+        void shouldPublishWithOnlyEventTypeAttribute_whenMetadataIsNull() {
+            OutboxEvent event = eventWithoutMetadata();
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(1);
             ArgumentCaptor<PublishRequest> captor = ArgumentCaptor.forClass(PublishRequest.class);
             verify(snsClient).publish(captor.capture());
-            assertThat(captor.getValue().messageAttributes()
-                .get(OutboxPublishService.ATTR_CORRELATION_ID).stringValue()).isEmpty();
-            assertThat(captor.getValue().messageAttributes()
-                .get(OutboxPublishService.ATTR_SCHEMA_VERSION).stringValue()).isEmpty();
-            assertThat(captor.getValue().messageAttributes()
-                .get(OutboxPublishService.ATTR_SCHEMA_URI).stringValue()).isEmpty();
+            assertThat(stringValuesOf(captor.getValue().messageAttributes())).containsOnly(
+                Map.entry(OutboxPublishService.ATTR_EVENT_TYPE,
+                    OutboxEventType.NOTIFICATION_SUBMITTED.value()));
+        }
+
+        @Test
+        void shouldOmitCorrelationIdAttribute_whenCorrelationIdIsEmpty() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "");
+
+            Map<String, String> attributes =
+                stringValuesOf(OutboxPublishService.buildMessageAttributes(event));
+
+            assertThat(attributes).containsOnly(
+                Map.entry(OutboxPublishService.ATTR_EVENT_TYPE,
+                    OutboxEventType.NOTIFICATION_SUBMITTED.value()),
+                Map.entry(OutboxPublishService.ATTR_SCHEMA_VERSION, "1.0.0"),
+                Map.entry(OutboxPublishService.ATTR_SCHEMA_URI, STORED_SCHEMA_URI));
+        }
+
+        @Test
+        void shouldOmitSchemaAttributes_whenSchemaVersionAndUriAreBlank() {
+            OutboxEvent event = OutboxEvent.builder()
+                .aggregateId(AGGREGATE_ID)
+                .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
+                .metadata(OutboxEventMetadata.builder()
+                    .correlationId("trace-001")
+                    .schemaVersion(" ")
+                    .schemaUri(null)
+                    .build())
+                .build();
+
+            Map<String, String> attributes =
+                stringValuesOf(OutboxPublishService.buildMessageAttributes(event));
+
+            assertThat(attributes).containsOnly(
+                Map.entry(OutboxPublishService.ATTR_EVENT_TYPE,
+                    OutboxEventType.NOTIFICATION_SUBMITTED.value()),
+                Map.entry(OutboxPublishService.ATTR_CORRELATION_ID, "trace-001"));
+        }
+
+        @Test
+        void shouldLogOneWarningNamingTheOmittedAttributes_whenAttributesAreBlank() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 3L, "");
+
+            List<ILoggingEvent> lines = loggedBy(OutboxPublishService.class,
+                () -> OutboxPublishService.buildMessageAttributes(event));
+
+            assertOneLineWithFields(
+                lines,
+                Level.WARN,
+                "Omitting blank SNS message attributes",
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-3, version 3, omittedAttributes correlationId"));
         }
 
         @Test
         void shouldStopBatchOnSerializationFailure_withoutCallingSns() throws Exception {
-            // Given
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
-            ObjectMapper failingMapper = mock(ObjectMapper.class);
-            when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new JsonProcessingException("not serializable") {});
-            OutboxPublishService service = new OutboxPublishService(
-                outboxEventRepository, snsClient, failingMapper, outboxConfig());
+            OutboxPublishService service =
+                serviceWhoseMapperFailsWith(new JsonProcessingException("not serializable") {});
 
-            // When
             int published = service.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isZero();
             assertThat(event.getPublishedAt()).isNull();
             verify(snsClient, never()).publish(any(PublishRequest.class));
@@ -295,37 +378,31 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldSetFifoFields_evenWhenTopicArnHasNoFifoSuffix() {
-            // Given — transport semantics must not be inferred from the ARN
             OutboxPublishService fifoService = new OutboxPublishService(
                 outboxEventRepository, snsClient, createObjectMapper(),
                 outboxConfigWithTopicArn("arn:aws:sns:eu-west-2:000000000000:no-suffix"));
-            OutboxEvent event = unpublishedEvent("agg-a", 1L, "ref-001", "trace-001");
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             fifoService.publishUnpublishedEvents();
 
-            // Then
             ArgumentCaptor<PublishRequest> captor = ArgumentCaptor.forClass(PublishRequest.class);
             verify(snsClient).publish(captor.capture());
             PublishRequest request = captor.getValue();
-            assertThat(request.messageGroupId()).isEqualTo("agg-a");
+            assertThat(request.messageGroupId()).isEqualTo(AGGREGATE_ID);
             assertThat(request.messageDeduplicationId()).isEqualTo("event-1");
         }
 
         @Test
         void shouldDrainBacklogAcrossBatches_inASingleInvocation() {
-            // Given — 25 events waiting against a batch size of 10
             List<OutboxEvent> backlog = backlogOf(25);
             stubRepositoryServing(backlog);
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(25);
             assertThat(backlog).allMatch(event -> event.getPublishedAt() != null);
             verify(snsClient, times(25)).publish(any(PublishRequest.class));
@@ -333,17 +410,14 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldStopAtMaxEventsPerRun_leavingRemainderUnpublished() {
-            // Given — 25 events waiting, the run bounded to 15
             OutboxPublishService boundedService = new OutboxPublishService(
                 outboxEventRepository, snsClient, createObjectMapper(),
                 outboxConfigWithMaxEventsPerRun(15));
             List<OutboxEvent> backlog = backlogOf(25);
             stubRepositoryServing(backlog);
 
-            // When
             int published = boundedService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(15);
             assertThat(backlog.subList(0, 15)).allMatch(event -> event.getPublishedAt() != null);
             assertThat(backlog.subList(15, 25)).allMatch(event -> event.getPublishedAt() == null);
@@ -352,7 +426,6 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldStopDraining_whenPublishFailsPartWayThroughABatch() {
-            // Given — 25 events waiting, SNS failing on the third
             List<OutboxEvent> backlog = backlogOf(25);
             stubRepositoryServing(backlog);
             when(snsClient.publish(any(PublishRequest.class)))
@@ -360,10 +433,8 @@ class OutboxPublishServiceTest {
                 .thenReturn(PublishResponse.builder().build())
                 .thenThrow(SnsException.builder().message("SNS unavailable").build());
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(2);
             assertThat(backlog.subList(2, 25)).allMatch(event -> event.getPublishedAt() == null);
             verify(snsClient, times(3)).publish(any(PublishRequest.class));
@@ -372,11 +443,10 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldPublishOldestFirst_whenAggregateIdsSortAgainstWriteOrder() {
-            // Given — the older event belongs to the higher-sorting aggregate id
-            OutboxEvent older = unpublishedEvent("agg-z", 1L, "ref-z", "trace-z");
+            OutboxEvent older = unpublishedEvent(HIGHER_SORTING_REFERENCE_NUMBER, 1L, "trace-z");
             older.setEventId("event-older");
             older.setTimestamp(Instant.parse("2026-01-15T10:00:00Z"));
-            OutboxEvent newer = unpublishedEvent("agg-a", 1L, "ref-a", "trace-a");
+            OutboxEvent newer = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-a");
             newer.setEventId("event-newer");
             newer.setTimestamp(Instant.parse("2026-01-15T10:00:05Z"));
             when(outboxEventRepository
@@ -384,10 +454,8 @@ class OutboxPublishServiceTest {
                 .thenReturn(List.of(older, newer));
             when(outboxEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(2);
             ArgumentCaptor<PublishRequest> captor = ArgumentCaptor.forClass(PublishRequest.class);
             verify(snsClient, times(2)).publish(captor.capture());
@@ -396,20 +464,17 @@ class OutboxPublishServiceTest {
                 .containsExactly("event-older", "event-newer");
             assertThat(captor.getAllValues())
                 .extracting(PublishRequest::messageGroupId)
-                .containsExactly("agg-z", "agg-a");
+                .containsExactly(HIGHER_SORTING_AGGREGATE_ID, AGGREGATE_ID);
         }
 
         @Test
         void shouldKeepDrainingPastANullPayload_leavingOnlyThatEventUnpublished() {
-            // Given — 25 events waiting, the first of them with no payload
             List<OutboxEvent> backlog = backlogOf(25);
             backlog.getFirst().setData(null);
             stubRepositoryServing(backlog);
 
-            // When
             int published = outboxPublishService.publishUnpublishedEvents();
 
-            // Then
             assertThat(published).isEqualTo(24);
             assertThat(backlog.getFirst().getPublishedAt()).isNull();
             assertThat(backlog.subList(1, 25)).allMatch(event -> event.getPublishedAt() != null);
@@ -417,28 +482,39 @@ class OutboxPublishServiceTest {
         }
     }
 
+    private OutboxPublishService serviceWhoseMapperFailsWith(JsonProcessingException failure)
+        throws JsonProcessingException {
+        ObjectMapper failingMapper = mock(ObjectMapper.class);
+        when(failingMapper.writeValueAsString(any())).thenThrow(failure);
+        return new OutboxPublishService(
+            outboxEventRepository, snsClient, failingMapper, outboxConfig());
+    }
+
     private void stubRepositoryServing(List<OutboxEvent> backlog) {
+        stubPendingEvents(backlog);
+        when(outboxEventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private void stubPendingEvents(List<OutboxEvent> events) {
         when(outboxEventRepository
             .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
-            .thenAnswer(invocation -> backlog.stream()
+            .thenAnswer(invocation -> events.stream()
                 .filter(event -> event.getPublishedAt() == null)
                 .limit(invocation.<Pageable>getArgument(0).getPageSize())
                 .toList());
-        when(outboxEventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private static List<OutboxEvent> backlogOf(int size) {
         return IntStream.rangeClosed(1, size)
-            .mapToObj(version ->
-                unpublishedEvent("agg-a", version, "ref-" + version, "trace-" + version))
+            .mapToObj(version -> unpublishedEvent(REFERENCE_NUMBER, version, "trace-" + version))
             .toList();
     }
 
     private static OutboxEvent unpublishedEvent(
-        String aggregateId, long version, String referenceNumber, String correlationId) {
+        String referenceNumber, long version, String correlationId) {
         return OutboxEvent.builder()
             .eventId("event-" + version)
-            .aggregateId(aggregateId)
+            .aggregateId(OutboxAggregateIds.aggregateIdOf(referenceNumber))
             .aggregateType(OutboxService.AGGREGATE_TYPE)
             .subType(OutboxService.SUB_TYPE)
             .aggregateVersion(version)
@@ -451,6 +527,22 @@ class OutboxPublishServiceTest {
                 .schemaUri(STORED_SCHEMA_URI)
                 .build())
             .build();
+    }
+
+    private static OutboxEvent eventWithoutMetadata() {
+        return OutboxEvent.builder()
+            .eventId("event-1")
+            .aggregateId(AGGREGATE_ID)
+            .aggregateVersion(1L)
+            .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
+            .data(Map.of("referenceNumber", REFERENCE_NUMBER))
+            .metadata(null)
+            .build();
+    }
+
+    private static Map<String, String> stringValuesOf(Map<String, MessageAttributeValue> attributes) {
+        return attributes.entrySet().stream().collect(
+            Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().stringValue()));
     }
 
     private static ObjectMapper createObjectMapper() {

@@ -2,7 +2,6 @@ package uk.gov.defra.trade.imports.animals.configuration;
 
 import java.net.URI;
 import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +26,8 @@ import uk.gov.defra.trade.imports.animals.exceptions.TradeImportsAnimalsBackendE
 import uk.gov.defra.trade.imports.animals.metrics.AwsCallRecorder;
 import uk.gov.defra.trade.imports.animals.metrics.Dependency;
 import uk.gov.defra.trade.imports.animals.metrics.ExternalCallRecorder;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Slf4j
 @Configuration
@@ -60,11 +61,11 @@ public class AwsConfig {
                 .build();
             GetWebIdentityTokenResponse response = stsClient.getWebIdentityToken(request);
 
-            log.info("STS WebIdentityToken issued at: {}", LocalDateTime.now());
+            log.info("STS WebIdentityToken issued");
 
             return response.webIdentityToken();
         } catch (StsException ex) {
-            throw new TradeImportsAnimalsBackendException("Sts connection error: " + ex.getMessage(), ex);
+            throw new TradeImportsAnimalsBackendException("Sts connection error", ex);
         }
     }
 
@@ -130,8 +131,7 @@ public class AwsConfig {
         if (!hasEndpointOverride()) {
             return;
         }
-        log.info("Using S3 endpoint override: {}", appAwsConfig.endpointOverride());
-        builder.endpointOverride(URI.create(appAwsConfig.endpointOverride()))
+        builder.endpointOverride(loggedEndpointOverride("Using S3 endpoint override"))
             .serviceConfiguration(S3Configuration.builder()
                 .pathStyleAccessEnabled(true)
                 .build());
@@ -141,7 +141,13 @@ public class AwsConfig {
         if (!hasEndpointOverride()) {
             return;
         }
-        log.info("Using SNS endpoint override: {}", appAwsConfig.endpointOverride());
-        builder.endpointOverride(URI.create(appAwsConfig.endpointOverride()));
+        builder.endpointOverride(loggedEndpointOverride("Using SNS endpoint override"));
+    }
+
+    private URI loggedEndpointOverride(String message) {
+        LogFields.withTenantMessage(
+                log.atInfo(), NamedValuesText.of("endpoint", appAwsConfig.endpointOverride()))
+            .log(message);
+        return URI.create(appAwsConfig.endpointOverride());
     }
 }

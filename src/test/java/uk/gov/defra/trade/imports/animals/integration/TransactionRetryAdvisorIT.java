@@ -29,7 +29,7 @@ import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 
 /**
  * Proves the retry advisor is actually applied to {@code @Transactional} beans in the real
@@ -130,9 +130,9 @@ class TransactionRetryAdvisorIT extends IntegrationBase {
         assertThat(outboxEventRepository.findAll())
             .extracting(OutboxEvent::getAggregateId, OutboxEvent::getEventType)
             .containsExactlyInAnyOrder(
-                tuple(OutboxService.buildAggregateId(referenceNumber),
+                tuple(OutboxAggregateIds.aggregateIdOf(referenceNumber),
                     OutboxEventType.NOTIFICATION_CREATED.value()),
-                tuple(OutboxService.buildAggregateId(referenceNumber),
+                tuple(OutboxAggregateIds.aggregateIdOf(referenceNumber),
                     OutboxEventType.NOTIFICATION_EDITED.value()));
     }
 

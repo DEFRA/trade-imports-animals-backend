@@ -8,11 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesAt;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
 
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -38,6 +39,7 @@ import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.animals.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceTest {
@@ -124,7 +126,7 @@ class DocumentServiceTest {
     return captor.getValue();
   }
 
-  private static List<String> warningsLoggedDuring(Runnable action) {
+  private static List<String> warningsLoggedDuring(ThrowingRunnable action) {
     return messagesAt(Level.WARN, loggedBy(DocumentService.class, action));
   }
 
@@ -168,6 +170,44 @@ class DocumentServiceTest {
           .isInstanceOf(ConflictException.class)
           .hasMessageContaining("upload-id-dup");
     }
+
+    @Test
+    void registerUpload_shouldLogTheSessionWithItsReferenceAndIdentifiers() {
+      sessionSaveReturnsWhatItWasGiven();
+      RegisterUploadRequest request =
+          new RegisterUploadRequest("upload-id-reg", "correlation-id-reg");
+
+      assertOneLineWithFields(
+          loggedBy(
+              DocumentService.class,
+              () -> documentService.registerUpload("GBN-AG-26-REG001", request)),
+          Level.INFO,
+          "Registered upload session",
+          Map.of(
+              "event.reference", "GBN-AG-26-REG001",
+              "tenant.message", "uploadId upload-id-reg, correlationId correlation-id-reg"));
+    }
+
+    @Test
+    void registerUpload_shouldLogOneRefusal_whenTheIdentifiersAreAlreadyRegistered() {
+      when(uploadSessionRepository.save(any(UploadSession.class)))
+          .thenThrow(new DuplicateKeyException("duplicate key: uploadId"));
+      RegisterUploadRequest request =
+          new RegisterUploadRequest("upload-id-dup", "correlation-id-dup");
+
+      assertOneLineWithFields(
+          loggedBy(
+              DocumentService.class,
+              () -> assertThatThrownBy(
+                  () -> documentService.registerUpload("GBN-AG-26-CNCR00", request))
+                  .isInstanceOf(ConflictException.class)),
+          Level.WARN,
+          "Refused duplicate upload session",
+          Map.of(
+              "event.reference", "GBN-AG-26-CNCR00",
+              "tenant.message", "uploadId upload-id-dup, correlationId correlation-id-dup",
+              "event.reason", "upload-session-exists"));
+    }
   }
 
   @Nested
@@ -192,6 +232,23 @@ class DocumentServiceTest {
           () -> documentService.findSession("GBN-AG-26-ANTHR1", "correlation-id-ses"))
           .isInstanceOf(NotFoundException.class)
           .hasMessageContaining("correlation-id-ses");
+    }
+
+    @Test
+    void findSession_shouldLogTheReferenceAndCorrelationId_whenThatNotificationHasNoSessionUnderIt() {
+      when(uploadSessionRepository.findByNotificationReferenceNumberAndCorrelationId(
+          "GBN-AG-26-ANTHR1", "correlation-id-ses")).thenReturn(Optional.empty());
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findSession("GBN-AG-26-ANTHR1", "correlation-id-ses"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "event.reference", "GBN-AG-26-ANTHR1",
+              "tenant.message", "correlationId correlation-id-ses",
+              "event.reason", "upload-session-not-found"));
     }
   }
 
@@ -277,10 +334,14 @@ class DocumentServiceTest {
       ClaimUploadRequest request = claimRequest();
       List<AccompanyingDocument> claimed = new ArrayList<>();
 
-      List<String> warnings = warningsLoggedDuring(
+      List<ILoggingEvent> events = loggedBy(DocumentService.class,
           () -> claimed.add(documentService.claimUpload(UPLOAD_ID, request)));
 
-      assertThat(warnings).singleElement().asString().contains(NOTIFICATION_REFERENCE_NUMBER);
+      assertOneLineWithFields(
+          events.stream().filter(event -> event.getLevel() == Level.WARN).toList(),
+          Level.WARN,
+          "Notification not found, so its new document has no expireAt",
+          Map.of("event.reference", NOTIFICATION_REFERENCE_NUMBER));
       assertThat(claimed).singleElement()
           .satisfies(document -> assertThat(document.getExpireAt()).isNull());
     }
@@ -295,6 +356,21 @@ class DocumentServiceTest {
       assertThat(claimed.getScanStatus()).isEqualTo(ScanStatus.COMPLETE);
       assertThat(claimed.isClaimed()).isTrue();
       verify(accompanyingDocumentRepository, times(1)).save(any(AccompanyingDocument.class));
+    }
+
+    @Test
+    void claimUpload_shouldLogTheClaimWithItsReferenceAndIdentifiers() {
+      sessionIsOpen();
+      documentAlreadyStoredThenSaveReturnsIt(scanned());
+      ClaimUploadRequest request = claimRequest();
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> documentService.claimUpload(UPLOAD_ID, request)),
+          Level.INFO,
+          "Claimed upload",
+          Map.of(
+              "event.reference", NOTIFICATION_REFERENCE_NUMBER,
+              "tenant.message", "uploadId " + UPLOAD_ID + ", correlationId " + CORRELATION_ID));
     }
 
     @Test
@@ -341,6 +417,22 @@ class DocumentServiceTest {
           .isInstanceOf(NotFoundException.class)
           .hasMessageContaining("missing");
     }
+
+    @Test
+    void claimUpload_shouldLogTheUploadId_whenNoSessionWasOpenedUnderThatId() {
+      when(uploadSessionRepository.findByUploadId("missing")).thenReturn(Optional.empty());
+      ClaimUploadRequest request = claimRequest();
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.claimUpload("missing", request))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "tenant.message", "uploadId missing",
+              "event.reason", "upload-session-not-found"));
+    }
   }
 
   @Nested
@@ -384,6 +476,24 @@ class DocumentServiceTest {
           .hasMessageContaining(correlationId);
 
       verify(accompanyingDocumentRepository, never()).save(any());
+    }
+
+    @Test
+    void handleScanResult_shouldLogTheCorrelationId_whenCorrelationIdUnknown() {
+      String correlationId = "unknown-correlation-id";
+      when(uploadSessionRepository.findByCorrelationId(correlationId))
+          .thenReturn(Optional.empty());
+      CdpScanResultPayload payload = readyPayload(correlationId);
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.handleScanResult(payload))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "tenant.message", "correlationId " + correlationId,
+              "event.reason", "upload-session-not-found"));
     }
 
     @Test
@@ -476,6 +586,26 @@ class DocumentServiceTest {
     }
 
     @Test
+    void handleScanResult_shouldLogTheResultWithItsReferenceIdentifiersAndOutcome() {
+      String correlationId = "corr-scan-logged";
+      scanSessionIsOpen("GBN-AG-26-SCN004", "upload-scan-logged", correlationId);
+      notificationExpiresAt("GBN-AG-26-SCN004", EXPIRE_AT);
+      noDocumentYetThenSaveReturnsIt(correlationId);
+
+      assertOneLineWithFields(
+          loggedBy(
+              DocumentService.class,
+              () -> documentService.handleScanResult(readyPayload(correlationId))),
+          Level.INFO,
+          "Scan result recorded",
+          Map.of(
+              "event.reference", "GBN-AG-26-SCN004",
+              "tenant.message",
+                  "uploadId upload-scan-logged, correlationId corr-scan-logged, "
+                      + "scanStatus COMPLETE, documentExisted false"));
+    }
+
+    @Test
     void handleScanResult_shouldGiveANewDocumentItsNotificationsExpireAt() {
       String correlationId = "corr-scan-expiry";
       scanSessionIsOpen("GBN-AG-26-SCN002", "upload-scan-expiry", correlationId);
@@ -528,11 +658,13 @@ class DocumentServiceTest {
     void deleteForNotificationReferenceNumbers_shouldLogThatDocumentsAndSessionsAreDeleted() {
       List<String> notificationReferenceNumbers = List.of("GBN-AG-26-000111", "GBN-AG-26-000222");
 
-      List<String> messages = messagesOf(loggedBy(DocumentService.class,
-          () -> documentService.deleteForNotificationReferenceNumbers(notificationReferenceNumbers)));
-
-      assertThat(messages).containsExactly(
-          "Deleting accompanying documents and upload sessions for 2 notification(s)");
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class,
+              () -> documentService.deleteForNotificationReferenceNumbers(
+                  notificationReferenceNumbers)),
+          Level.INFO,
+          "Deleting accompanying documents and upload sessions for notifications",
+          Map.of("tenant.message", "notificationCount 2"));
     }
 
     @Test
@@ -544,28 +676,82 @@ class DocumentServiceTest {
   }
 
   @Nested
-  class FindFile {
+  class DeleteByUploadId {
 
     @Test
-    void findFile_shouldThrowNotFoundException_whenNoFilesPresent() {
-      String uploadId = "upload-id-004";
-
+    void deleteByUploadId_shouldLogTheDeletionWithItsIdentifiers() {
       AccompanyingDocument document = AccompanyingDocument.builder()
+          .notificationReferenceNumber("GBN-AG-26-DEL001")
+          .uploadId("upload-id-del")
+          .correlationId("correlation-id-del")
+          .build();
+      when(accompanyingDocumentRepository.findByUploadId("upload-id-del"))
+          .thenReturn(Optional.of(document));
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class,
+              () -> documentService.deleteByUploadId("upload-id-del")),
+          Level.INFO,
+          "Deleted AccompanyingDocument and its session",
+          Map.of("tenant.message",
+              "uploadId upload-id-del, correlationId correlation-id-del"));
+    }
+  }
+
+  @Nested
+  class FindByUploadId {
+
+    @Test
+    void findByUploadId_shouldLogTheUploadId_whenNoDocumentHasIt() {
+      when(accompanyingDocumentRepository.findByUploadId("upload-id-none"))
+          .thenReturn(Optional.empty());
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findByUploadId("upload-id-none"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Accompanying document not found",
+          Map.of(
+              "tenant.message", "uploadId upload-id-none",
+              "event.reason", "accompanying-document-not-found"));
+    }
+  }
+
+  @Nested
+  class NotificationReferenceNumberForUploadId {
+
+    @Test
+    void notificationReferenceNumberForUploadId_shouldLogTheUploadId_whenNoSessionHasIt() {
+      when(uploadSessionRepository.findByUploadId("upload-id-none")).thenReturn(Optional.empty());
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.notificationReferenceNumberForUploadId("upload-id-none"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Upload session not found",
+          Map.of(
+              "tenant.message", "uploadId upload-id-none",
+              "event.reason", "upload-session-not-found"));
+    }
+  }
+
+  @Nested
+  class FindFile {
+
+    private void documentHoldsNoFile(String uploadId) {
+      AccompanyingDocument document = AccompanyingDocument.builder()
+          .notificationReferenceNumber("GBN-AG-26-FIL001")
           .uploadId(uploadId)
+          .correlationId("correlation-id-nofile")
           .files(Collections.emptyList())
           .build();
       when(accompanyingDocumentRepository.findByUploadId(uploadId))
           .thenReturn(Optional.of(document));
-
-      assertThatThrownBy(() -> documentService.findFile(uploadId))
-          .isInstanceOf(NotFoundException.class)
-          .hasMessageContaining(uploadId);
     }
 
-    @Test
-    void findFile_shouldThrowNotFoundException_whenFileIsRejected() {
-      String uploadId = "upload-id-rejected";
-
+    private void documentHoldsARejectedFile(String uploadId) {
       UploadedFile rejectedFile = new UploadedFile(
           "document.pdf",
           "application/pdf",
@@ -578,17 +764,64 @@ class DocumentServiceTest {
           true,
           "FILE_VIRUS",
           "The selected file contains a virus");
-
       AccompanyingDocument document = AccompanyingDocument.builder()
+          .notificationReferenceNumber("GBN-AG-26-FIL002")
           .uploadId(uploadId)
+          .correlationId("correlation-id-rejected")
           .files(List.of(rejectedFile))
           .build();
       when(accompanyingDocumentRepository.findByUploadId(uploadId))
           .thenReturn(Optional.of(document));
+    }
 
-      assertThatThrownBy(() -> documentService.findFile(uploadId))
+    @Test
+    void findFile_shouldLogTheDocumentsIdentifiers_whenNoFilesPresent() {
+      documentHoldsNoFile("upload-id-nofile");
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findFile("upload-id-nofile"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Uploaded file not found",
+          Map.of(
+              "event.reference", "GBN-AG-26-FIL001",
+              "tenant.message", "uploadId upload-id-nofile, correlationId correlation-id-nofile",
+              "event.reason", "file-not-found"));
+    }
+
+    @Test
+    void findFile_shouldLogTheDocumentsIdentifiers_whenFileIsRejected() {
+      documentHoldsARejectedFile("upload-id-rejected");
+
+      assertOneLineWithFields(
+          loggedBy(DocumentService.class, () -> assertThatThrownBy(
+              () -> documentService.findFile("upload-id-rejected"))
+              .isInstanceOf(NotFoundException.class)),
+          Level.WARN,
+          "Rejected file is not available for download",
+          Map.of(
+              "event.reference", "GBN-AG-26-FIL002",
+              "tenant.message", "uploadId upload-id-rejected, correlationId correlation-id-rejected",
+              "event.reason", "file-rejected"));
+    }
+
+    @Test
+    void findFile_shouldThrowNotFoundException_whenNoFilesPresent() {
+      documentHoldsNoFile("upload-id-004");
+
+      assertThatThrownBy(() -> documentService.findFile("upload-id-004"))
           .isInstanceOf(NotFoundException.class)
-          .hasMessageContaining(uploadId);
+          .hasMessageContaining("upload-id-004");
+    }
+
+    @Test
+    void findFile_shouldThrowNotFoundException_whenFileIsRejected() {
+      documentHoldsARejectedFile("upload-id-rejected");
+
+      assertThatThrownBy(() -> documentService.findFile("upload-id-rejected"))
+          .isInstanceOf(NotFoundException.class)
+          .hasMessageContaining("upload-id-rejected");
     }
   }
 }

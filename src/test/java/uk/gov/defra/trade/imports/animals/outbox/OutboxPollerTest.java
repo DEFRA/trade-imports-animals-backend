@@ -6,6 +6,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfigWithPollerLocks;
 
@@ -13,6 +14,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.javacrumbs.shedlock.core.DefaultLockingTaskExecutor;
 import net.javacrumbs.shedlock.core.LockConfiguration;
@@ -66,9 +68,13 @@ class OutboxPollerTest {
             List<ILoggingEvent> events = loggedBy(OutboxPoller.class, Level.DEBUG, outboxPoller::poll);
 
             verify(outboxPublishService).publishUnpublishedEvents();
-            assertThat(events)
-                .anyMatch(event -> event.getFormattedMessage()
-                    .equals("Outbox poller published 2 event(s)"));
+            assertOneLineWithFields(
+                events.stream()
+                    .filter(event -> event.getFormattedMessage().equals("Outbox poller published events"))
+                    .toList(),
+                Level.DEBUG,
+                "Outbox poller published events",
+                Map.of("tenant.message", "publishedCount 2"));
         }
 
         @Test
