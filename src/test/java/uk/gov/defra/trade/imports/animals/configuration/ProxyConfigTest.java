@@ -73,6 +73,18 @@ class ProxyConfigTest {
     }
 
     @Test
+    void configureProxy_portOutOfRange_logsOneErrorLineWithTheUrlAndNoEventReason() {
+        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example:99999");
+
+        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
+
+        ILoggingEvent event = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
+        assertThat(keyValues(event))
+            .isEqualTo(Map.of("tenant.message", "proxy http://proxy.example:99999"));
+        assertLogsStandInFor(event, IllegalArgumentException.class);
+    }
+
+    @Test
     void configureProxy_urlWithoutPort_logsWarningAndLeavesConnectionsDirect() {
         ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example");
         ProxySelector selectorBefore = ProxySelector.getDefault();

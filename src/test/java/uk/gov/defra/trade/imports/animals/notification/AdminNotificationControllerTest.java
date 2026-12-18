@@ -16,6 +16,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static uk.gov.defra.trade.imports.animals.filter.AdminSecretFilterRefusal.assertOnlyRefusalLogged;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.ADMIN_SECRET;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.authorisedDeleteAllNotifications;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.authorisedDeleteNotifications;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.authorisedReplay;
 import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.deleteAllNotifications;
 import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.deleteNotifications;
 import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.replay;
@@ -50,13 +54,11 @@ import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
 @AutoConfigureMockMvc(addFilters = true)
 @Import(TraderOrganisationHeaderFilter.class)
 @TestPropertySource(properties = {
-    "admin.secret=test-secret",
+    "admin.secret=" + ADMIN_SECRET,
     "app.base-url=http://localhost:8085",
     "outbox.sns.topic-arn=arn:aws:sns:eu-west-2:000000000000:unit-test-outbox.fifo"
 })
 class AdminNotificationControllerTest {
-
-    private static final String ADMIN_SECRET = "test-secret";
 
     private static final String REF_1 = "GBN-AG-26-ABC001";
     private static final String REF_2 = "GBN-AG-26-ABC002";
@@ -185,8 +187,7 @@ class AdminNotificationControllerTest {
         void replay_shouldReturn200WithEventCount_whenEventsExist() throws Exception {
             when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class))).thenReturn(2);
 
-            mockMvc.perform(replay(traceIdHeader, REF_1)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedReplay(traceIdHeader, REF_1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.eventsReplayed").value(2));
 
@@ -198,8 +199,7 @@ class AdminNotificationControllerTest {
             when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class))).thenReturn(2);
 
             List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
-                mockMvc.perform(replay(traceIdHeader, REF_1)
-                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+                mockMvc.perform(authorisedReplay(traceIdHeader, REF_1))
                     .andExpect(status().isOk()));
 
             assertOneLineWithFields(
@@ -214,8 +214,7 @@ class AdminNotificationControllerTest {
             when(outboxReplayService.replay(eq(REF_1), any(AuditContext.class)))
                 .thenThrow(new NotFoundException("No outbox events found for: " + REF_1));
 
-            mockMvc.perform(replay(traceIdHeader, REF_1)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedReplay(traceIdHeader, REF_1))
                 .andExpect(status().isNotFound());
         }
 
@@ -246,8 +245,8 @@ class AdminNotificationControllerTest {
             List<String> referenceNumbers = List.of(REF_1, REF_2);
             doNothing().when(notificationService).deleteByReferenceNumbers(eq(referenceNumbers), any(AuditContext.class));
 
-            mockMvc.perform(deleteNotifications(traceIdHeader, objectMapper.writeValueAsString(referenceNumbers))
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedDeleteNotifications(
+                    traceIdHeader, objectMapper.writeValueAsString(referenceNumbers)))
                 .andExpect(status().isNoContent());
 
             verify(notificationService).deleteByReferenceNumbers(referenceNumbers, new AuditContext("trace-abc", "user-123"));
@@ -258,8 +257,8 @@ class AdminNotificationControllerTest {
             List<String> referenceNumbers = List.of(REF_1, REF_2);
 
             List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
-                mockMvc.perform(deleteNotifications(traceIdHeader, objectMapper.writeValueAsString(referenceNumbers))
-                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+                mockMvc.perform(authorisedDeleteNotifications(
+                        traceIdHeader, objectMapper.writeValueAsString(referenceNumbers)))
                     .andExpect(status().isNoContent()));
 
             assertOneLineWithFields(
@@ -278,8 +277,8 @@ class AdminNotificationControllerTest {
                 "Cannot find notifications with reference numbers: " + NONEXISTENT_REF))
                 .when(notificationService).deleteByReferenceNumbers(eq(referenceNumbers), any(AuditContext.class));
 
-            mockMvc.perform(deleteNotifications(traceIdHeader, objectMapper.writeValueAsString(referenceNumbers))
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedDeleteNotifications(
+                    traceIdHeader, objectMapper.writeValueAsString(referenceNumbers)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value(
                     "Cannot find notifications with reference numbers: " + NONEXISTENT_REF));
@@ -287,8 +286,7 @@ class AdminNotificationControllerTest {
 
         @Test
         void delete_shouldReturn400_whenListIsEmpty() throws Exception {
-            mockMvc.perform(deleteNotifications(traceIdHeader, "[]")
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedDeleteNotifications(traceIdHeader, "[]"))
                 .andExpect(status().isBadRequest());
 
             verify(notificationService, never()).deleteByReferenceNumbers(any(), any());
@@ -334,8 +332,7 @@ class AdminNotificationControllerTest {
         void deleteAll_shouldAnswerWithHowManyWereDeleted() throws Exception {
             when(notificationService.deleteAll(new AuditContext("trace-abc", "user-123"))).thenReturn(4231);
 
-            mockMvc.perform(deleteAllNotifications(traceIdHeader)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedDeleteAllNotifications(traceIdHeader))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.notificationsDeleted").value(4231));
 
@@ -346,8 +343,7 @@ class AdminNotificationControllerTest {
         void deleteAll_shouldAnswerWithZero_whenThereWasNothingToDelete() throws Exception {
             when(notificationService.deleteAll(any(AuditContext.class))).thenReturn(0);
 
-            mockMvc.perform(deleteAllNotifications(traceIdHeader)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedDeleteAllNotifications(traceIdHeader))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.notificationsDeleted").value(0));
         }
@@ -356,8 +352,7 @@ class AdminNotificationControllerTest {
         void deleteAll_shouldNotRequireTheOrganisationHeader() throws Exception {
             when(notificationService.deleteAll(any(AuditContext.class))).thenReturn(1);
 
-            mockMvc.perform(deleteAllNotifications(traceIdHeader)
-                    .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+            mockMvc.perform(authorisedDeleteAllNotifications(traceIdHeader))
                 .andExpect(status().isOk());
         }
 
@@ -395,8 +390,7 @@ class AdminNotificationControllerTest {
             when(notificationService.deleteAll(any(AuditContext.class))).thenReturn(1);
 
             List<ILoggingEvent> lines = loggedBy(AdminNotificationController.class, () ->
-                mockMvc.perform(deleteAllNotifications(traceIdHeader)
-                        .header(AdminSecretFilter.HEADER_NAME, ADMIN_SECRET))
+                mockMvc.perform(authorisedDeleteAllNotifications(traceIdHeader))
                     .andExpect(status().isOk()));
 
             assertOneLineWithFields(

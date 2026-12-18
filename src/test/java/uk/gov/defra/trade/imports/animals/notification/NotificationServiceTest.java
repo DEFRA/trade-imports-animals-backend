@@ -2779,7 +2779,7 @@ class NotificationServiceTest {
     }
 
     @Nested
-    class AccessDeniedLog {
+    class TraderAccessLog {
 
         private static final String REFERENCE = "GBN-AG-26-DENY01";
 

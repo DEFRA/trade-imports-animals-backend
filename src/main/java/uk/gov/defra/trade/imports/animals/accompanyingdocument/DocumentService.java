@@ -145,7 +145,7 @@ public class DocumentService {
     Objects.requireNonNull(
         notificationReferenceNumbers, "notificationReferenceNumbers must not be null");
     LogFields.withTenantMessage(
-            log.atInfo(), NamedValuesText.of("notificationCount", notificationReferenceNumbers.size()))
+            log.atInfo(), NamedValuesText.of(LogFields.NOTIFICATION_COUNT, notificationReferenceNumbers.size()))
         .log("Deleting accompanying documents and upload sessions for notifications");
     accompanyingDocumentRepository
         .deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);

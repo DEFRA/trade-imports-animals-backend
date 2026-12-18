@@ -10,14 +10,15 @@ final class CodedJourneyAnswer {
     private CodedJourneyAnswer() {
     }
 
-    static String publishedValue(String field, String answer, String code, String referenceNumber) {
+    static String publishedValue(
+        String identifier, String storedKey, String code, String referenceNumber) {
         if (code != null) {
             return code;
         }
         LogFields.withTenantMessage(
                 LogFields.withReference(log.atWarn(), referenceNumber),
-                NamedValuesText.of("identifier", field, "storedKey", answer))
+                NamedValuesText.of("identifier", identifier, "storedKey", storedKey))
             .log("Value sent unchanged, as its list has no code for it");
-        return answer;
+        return storedKey;
     }
 }
