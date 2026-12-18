@@ -1047,6 +1047,7 @@ class NotificationServiceTest {
     class DeleteByReferenceNumbers {
 
         private static final List<String> FOUND_REFERENCES = List.of("GBN-AG-26-000111", "GBN-AG-26-000222");
+        private static final String MISSING_REFERENCE = "GBN-AG-26-MSNG00";
 
         private void deleteFoundReferences() {
             NotificationReferenceOnly notificationRef1 = () -> FOUND_REFERENCES.get(0);
@@ -1081,25 +1082,22 @@ class NotificationServiceTest {
             assertThat(saved.getUserId()).isEqualTo(TEST_USER_ID);
         }
 
+        private Throwable deleteWithAMissingReference() {
+            String existingReference = FOUND_REFERENCES.get(0);
+            List<String> requestedReferences = List.of(existingReference, MISSING_REFERENCE);
+            NotificationReferenceOnly existingNotification = () -> existingReference;
+            when(notificationRepository.findAllReferencesByReferenceNumberIn(requestedReferences))
+                .thenReturn(List.of(existingNotification));
+
+            return catchThrowable(() -> notificationService.deleteByReferenceNumbers(requestedReferences,
+                new AuditContext(TEST_TRACE_ID, TEST_USER_ID)));
+        }
+
         @Test
         void deleteByReferenceNumbers_shouldThrowNotFoundException_whenOneIsMissing() {
-            String existingRef = "GBN-AG-26-000111";
-            String missingRef = "GBN-AG-26-MSNG00";
-            NotificationReferenceOnly notificationRef1 = () -> existingRef;
+            Throwable thrown = deleteWithAMissingReference();
 
-            when(
-                notificationRepository.findAllReferencesByReferenceNumberIn(List.of(existingRef, missingRef)))
-                .thenReturn(List.of(notificationRef1));
-            when(auditRepository.save(any(Audit.class))).thenReturn(new Audit());
-
-            List<String> referenceNumbers = List.of(existingRef, missingRef);
-            AuditContext auditContext = new AuditContext(TEST_TRACE_ID, TEST_USER_ID);
-
-            assertThatThrownBy(
-                () -> notificationService.deleteByReferenceNumbers(referenceNumbers, auditContext))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessageContaining(missingRef);
-
+            assertThat(thrown).isInstanceOf(NotFoundException.class).hasMessageContaining(MISSING_REFERENCE);
             verify(notificationRepository, never()).deleteAllByReferenceNumberIn(anyList());
 
             ArgumentCaptor<Audit> auditCaptor = ArgumentCaptor.forClass(Audit.class);
@@ -1131,24 +1129,14 @@ class NotificationServiceTest {
 
         @Test
         void deleteByReferenceNumbers_shouldLogTheMissingReferenceNumbers_whenAnyIsMissing() {
-            String existingRef = "GBN-AG-26-000111";
-            String missingRef = "GBN-AG-26-MSNG00";
-            NotificationReferenceOnly notificationRef1 = () -> existingRef;
-            List<String> referenceNumbers = List.of(existingRef, missingRef);
-            when(notificationRepository.findAllReferencesByReferenceNumberIn(referenceNumbers))
-                .thenReturn(List.of(notificationRef1));
-            AuditContext auditContext = new AuditContext(TEST_TRACE_ID, TEST_USER_ID);
-
-            List<ILoggingEvent> lines = loggedBy(NotificationService.class, () -> assertThatThrownBy(
-                () -> notificationService.deleteByReferenceNumbers(referenceNumbers, auditContext))
-                .isInstanceOf(NotFoundException.class));
+            List<ILoggingEvent> lines = loggedBy(NotificationService.class, this::deleteWithAMissingReference);
 
             assertOneLineWithFields(
                 lines,
                 Level.WARN,
                 "Notifications to delete not found",
                 Map.of(
-                    "tenant.message", "missingReferenceNumbers " + missingRef,
+                    "tenant.message", "missingReferenceNumbers " + MISSING_REFERENCE,
                     "event.reason", "notification-not-found"));
         }
 
