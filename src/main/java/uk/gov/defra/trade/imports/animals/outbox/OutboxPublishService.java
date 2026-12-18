@@ -18,6 +18,8 @@ import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.SnsException;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Service
 @Slf4j
@@ -71,9 +73,7 @@ public class OutboxPublishService {
         boolean stoppedOnError = false;
         for (OutboxEvent event : events) {
             if (event.getData() == null) {
-                log.error(
-                    "Skipping outbox event with null payload: eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion());
+                OutboxEventLog.about(log.atError(), event).log("Skipping outbox event with null payload");
                 skipped++;
                 continue;
             }
@@ -85,17 +85,16 @@ public class OutboxPublishService {
                 published++;
             } catch (JsonProcessingException e) {
                 event.setPublishedAt(null);
-                log.error(
-                    "Outbox event payload is not serializable; manual investigation required: "
-                        + "eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion(), e);
+                OutboxEventLog.about(log.atError(), event)
+                    .setCause(e)
+                    .log("Outbox event payload is not serializable; manual investigation required");
                 stoppedOnError = true;
                 break;
             } catch (SnsException e) {
                 event.setPublishedAt(null);
-                log.error(
-                    "Failed to publish outbox event eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion(), e);
+                OutboxEventLog.about(log.atError(), event)
+                    .setCause(e)
+                    .log("Failed to publish outbox event");
                 stoppedOnError = true;
                 break;
             }
@@ -114,8 +113,7 @@ public class OutboxPublishService {
             .messageGroupId(event.getAggregateId())
             .messageDeduplicationId(event.getEventId())
             .build());
-        log.info("Published outbox event eventId={} aggregateId={} version={}",
-            event.getEventId(), event.getAggregateId(), event.getAggregateVersion());
+        OutboxEventLog.about(log.atInfo(), event).log("Published outbox event");
     }
 
     static Map<String, MessageAttributeValue> buildMessageAttributes(OutboxEvent event) {
@@ -145,8 +143,14 @@ public class OutboxPublishService {
         OutboxEvent event, Collection<String> allNames, Collection<String> keptNames) {
         List<String> omitted = allNames.stream().filter(name -> !keptNames.contains(name)).toList();
         if (!omitted.isEmpty()) {
-            log.warn("Omitting blank SNS message attributes {}: eventId={} aggregateId={} version={}",
-                omitted, event.getEventId(), event.getAggregateId(), event.getAggregateVersion());
+            LogFields.withTenantMessage(
+                    LogFields.withReference(
+                        log.atWarn(), OutboxAggregateIds.referenceNumberOf(event.getAggregateId())),
+                    NamedValuesText.of(
+                        "eventId", event.getEventId(),
+                        "version", event.getAggregateVersion(),
+                        "omittedAttributes", String.join(",", omitted)))
+                .log("Omitting blank SNS message attributes");
         }
     }
 

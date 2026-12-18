@@ -1,19 +1,28 @@
 package uk.gov.defra.trade.imports.animals.integration;
 
+import ch.qos.logback.classic.Level;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentController;
+import uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedConsole;
+import uk.gov.defra.trade.imports.animals.testsupport.FailingHealthCheckConfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedConsole.captureSystemOut;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedConsole.captureSystemOutWhileLoggerAt;
 
 @AutoConfigureMockMvc
 class EcsLoggingIT extends IntegrationBase {
@@ -43,34 +52,53 @@ class EcsLoggingIT extends IntegrationBase {
                     .andExpect(status().isOk());
         }
 
-        JsonNode logJson = requestLogLine(console);
+        JsonNode logJson = console.firstJsonLineWithMessage("Document uploads requested");
 
-        assertThat(logJson.has("@timestamp")).isTrue();
-        assertThat(logJson.has("log.level")).isTrue();
-        assertThat(logJson.has("message")).isTrue();
-
-        assertThat(logJson.has("trace.id")).isTrue();
-        assertThat(logJson.get("trace.id").asText()).isEqualTo("test-trace-123");
-
-        assertThat(logJson.has("http.request.method")).isTrue();
-        assertThat(logJson.get("http.request.method").asText()).isEqualTo("GET");
-
-        assertThat(logJson.has("url.full")).isTrue();
-        assertThat(logJson.get("url.full").asText()).contains(DOCUMENT_UPLOADS_PATH);
-
-        assertThat(logJson.has("service.name")).isTrue();
-        assertThat(logJson.has("service.version")).isTrue();
+        assertThat(logJson.properties())
+            .extracting(Map.Entry::getKey)
+            .containsExactlyInAnyOrder(
+                "@timestamp",
+                "log.level",
+                "message",
+                "ecs.version",
+                "service.name",
+                "service.version",
+                "event",
+                "trace",
+                "http",
+                "url",
+                "tenant",
+                "log",
+                "process");
+        assertThat(logJson.path("log.level").asText()).isEqualTo("INFO");
+        assertThat(logJson.path("trace").path("id").asText()).isEqualTo("test-trace-123");
+        assertThat(logJson.path("http").path("request").path("method").asText()).isEqualTo("GET");
+        assertThat(logJson.path("url").path("path").asText()).isEqualTo(DOCUMENT_UPLOADS_PATH);
+        assertThat(logJson.path("tenant").path("id").asText()).isEqualTo(DEFAULT_TRADER_ORG_ID);
+        assertThat(logJson.path("event").path("reference").asText()).isEqualTo(LOGGING_TEST_REF);
+        assertThat(logJson.path("log").path("logger").asText())
+            .isEqualTo(DocumentController.class.getName());
     }
 
     @Test
     void healthEndpoint_shouldBeFilteredFromLogs() throws Exception {
-        CapturedConsole console = captureSystemOut();
-        try (console) {
-            mockMvc.perform(get("/health"))
-                    .andExpect(status().isOk());
-        }
+        CapturedConsole console =
+                captureSystemOutWhileLoggerAt(
+                        RequestTracingFilter.class.getName(),
+                        Level.DEBUG,
+                        () -> {
+                            mockMvc.perform(get("/health"))
+                                    .andExpect(status().isOk());
+                            mockMvc.perform(get("/actuator/info"))
+                                    .andExpect(status().isNotFound());
+                        });
 
-        assertThat(console.text()).doesNotContain("/health");
+        assertThat(console.jsonLines())
+                .extracting(line -> line.path("url").path("path").asText())
+                .contains("/actuator/info");
+        assertThat(console.jsonLines())
+                .filteredOn(line -> line.path("url").path("path").asText().equals("/health"))
+                .isEmpty();
     }
 
     @Test
@@ -82,13 +110,40 @@ class EcsLoggingIT extends IntegrationBase {
                     .andExpect(status().isOk());
         }
 
-        assertThat(requestLogLine(console).has("trace.id")).isFalse();
+        assertThat(console.firstJsonLineWithMessage("Document uploads requested").has("trace"))
+                .isFalse();
     }
 
-    private static JsonNode requestLogLine(CapturedConsole console) {
-        return console.jsonLines().stream()
-            .filter(line -> line.has("url.full"))
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("No console line has url.full"));
+    @Nested
+    @Import(FailingHealthCheckConfig.class)
+    class WithAFailingHealthCheck {
+
+        @Autowired
+        private MockMvc mockMvcWithFailingHealthCheck;
+
+        @Test
+        void healthEndpoint_shouldWriteOnlyTheHealthCheckWarning_whenAHealthCheckFails()
+                throws Exception {
+            CapturedConsole console =
+                    captureSystemOutWhileLoggerAt(
+                            RequestTracingFilter.class.getName(),
+                            Level.DEBUG,
+                            () -> {
+                                mockMvcWithFailingHealthCheck.perform(get("/health"))
+                                        .andExpect(status().isServiceUnavailable());
+                                mockMvcWithFailingHealthCheck.perform(get("/actuator/info"))
+                                        .andExpect(status().isNotFound());
+                            });
+
+            assertThat(console.jsonLines())
+                    .extracting(line -> line.path("url").path("path").asText())
+                    .contains("/actuator/info");
+            assertThat(console.jsonLines())
+                    .filteredOn(line -> line.path("url").path("path").asText().equals("/health"))
+                    .extracting(
+                            line -> line.path("log.level").asText(),
+                            line -> line.path("message").asText())
+                    .containsExactly(tuple("WARN", "Health check failed"));
+        }
     }
 }

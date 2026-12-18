@@ -3,12 +3,18 @@ package uk.gov.defra.trade.imports.animals.outbox.gbnag;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedLinesOf;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -34,6 +40,7 @@ import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.notification.Transporter;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.LoggedLine;
 
 class GbnAgMapperTest {
 
@@ -426,12 +433,24 @@ class GbnAgMapperTest {
 
     @Test
     void shouldSendAStoredValueUnchangedWithItsListUrl_whenItsListHasNoCodeForIt() {
-        List<Clause> clauses = clausesOf(Notification.builder()
+        Notification notification = Notification.builder()
             .reasonForImport("internalMarket")
             .purposeInInternalMarket("display")
             .additionalDetails(new AdditionalDetails("circus-retirement", null))
-            .build());
+            .build();
+        List<Clause> clauses = new ArrayList<>();
 
+        List<ILoggingEvent> logged =
+            loggedBy(CodedJourneyAnswer.class, () -> clauses.addAll(clausesOf(notification)));
+
+        String message = "Value sent unchanged, as its list has no code for it";
+        assertThat(loggedLinesOf(logged)).containsExactly(
+            new LoggedLine(Level.WARN, message, Map.of(
+                "event.reference", "GBN-AG-26-CLS001",
+                "tenant.message", "identifier INTERNAL_MARKET_PURPOSE, storedKey display")),
+            new LoggedLine(Level.WARN, message, Map.of(
+                "event.reference", "GBN-AG-26-CLS001",
+                "tenant.message", "identifier GOODS_CERTIFIED_AS, storedKey circus-retirement")));
         assertThat(clauses).containsExactly(
             new Clause("PURPOSE", "INTERNAL_MARKET", "https://refdata.tbc.defra.gov.uk/gbn-ag-purposes"),
             new Clause("INTERNAL_MARKET_PURPOSE", "display",

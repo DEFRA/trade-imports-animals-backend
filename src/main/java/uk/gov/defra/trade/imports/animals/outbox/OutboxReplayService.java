@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.sns.model.SnsException;
 import uk.gov.defra.trade.imports.animals.audit.Action;
@@ -15,6 +16,8 @@ import uk.gov.defra.trade.imports.animals.audit.Result;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.exceptions.TradeImportsAnimalsBackendException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.AuditContext;
 
 @Service
@@ -31,6 +34,9 @@ public class OutboxReplayService {
     public int replay(String referenceNumber, AuditContext auditContext) {
         List<OutboxEvent> events = outboxService.findByReferenceNumber(referenceNumber);
         if (events.isEmpty()) {
+            LogFields.withUserId(LogFields.withReference(log.atWarn(), referenceNumber), auditContext.userId())
+                .addKeyValue(LogFields.EVENT_REASON, "outbox-events-not-found")
+                .log("Outbox events to replay not found");
             throw new NotFoundException("No outbox events found for: " + referenceNumber);
         }
 
@@ -40,12 +46,12 @@ public class OutboxReplayService {
             try {
                 outboxPublishService.publishToSns(event, topicArn);
             } catch (JsonProcessingException e) {
-                logReplayFailure("Outbox event payload is not serializable", referenceNumber, event, e);
+                logReplayFailure("Outbox event payload is not serializable", event, e);
                 failure = new TradeImportsAnimalsBackendException(
                     "Outbox event payload is not serializable: " + event.getEventId(), e);
                 break;
             } catch (SnsException e) {
-                logReplayFailure("Failed to publish outbox event to SNS", referenceNumber, event, e);
+                logReplayFailure("Failed to publish outbox event to SNS", event, e);
                 failure = e;
                 break;
             }
@@ -56,16 +62,22 @@ public class OutboxReplayService {
         if (failure != null) {
             throw failure;
         }
-        log.info("Replayed {} event(s) for referenceNumber={} by userId={}",
-            events.size(), referenceNumber, auditContext.userId());
+        LogFields.withUserId(
+                LogFields.withTenantMessage(
+                    LogFields.withReference(log.atInfo(), referenceNumber),
+                    NamedValuesText.of("publishedCount", events.size())),
+                auditContext.userId())
+            .log("Outbox events replayed");
         return events.size();
     }
 
-    private void logReplayFailure(
-        String reason, String referenceNumber, OutboxEvent event, Throwable cause) {
-        log.error("{}: referenceNumber={} eventId={} aggregateId={} version={}",
-            reason, referenceNumber, event.getEventId(), event.getAggregateId(),
-            event.getAggregateVersion(), cause);
+    private static void logReplayFailure(String message, OutboxEvent event, Throwable cause) {
+        LoggingEventBuilder line = OutboxEventLog.about(log.atError(), event)
+            .addKeyValue(LogFields.ERROR_TYPE, cause.getClass().getName());
+        if (cause.getMessage() != null) {
+            line.addKeyValue(LogFields.ERROR_MESSAGE, cause.getMessage());
+        }
+        line.log(message);
     }
 
     private void writeAuditRecord(String referenceNumber, int count, AuditContext auditContext, Result result) {

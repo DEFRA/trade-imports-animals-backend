@@ -20,6 +20,8 @@ import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocum
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.outbox.gbnag.GbnAgEventDataMapper;
@@ -34,7 +36,6 @@ public class OutboxService {
     static final String AGGREGATE_TYPE = "Notification";
     static final String SUB_TYPE = "GBN-AG";
     static final String SCHEMA_VERSION = "1.0.0";
-    static final String AGGREGATE_ID_PREFIX = "Imports.Notification.GBN-AG.";
     public static final String EVENT_SCHEMA_DIRECTORY = "schemas/profiles/imports/gb/events/";
 
     private static final Set<String> SUBMISSION_EVENT_WIRE_VALUES = OutboxEventType.SUBMISSION_EVENTS
@@ -54,7 +55,7 @@ public class OutboxService {
     @Timed("service.appendEvent.time")
     public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String requestCorrelationId, Actor actor) {
         String effectiveCorrelationId = correlationIdOf(requestCorrelationId);
-        String aggregateId = buildAggregateId(notificationAggregate.getReferenceNumber());
+        String aggregateId = OutboxAggregateIds.aggregateIdOf(notificationAggregate.getReferenceNumber());
 
         Optional<OutboxEvent> latestEvent = outboxEventRepository
             .findTopByAggregateIdOrderByAggregateVersionDesc(aggregateId);
@@ -118,8 +119,7 @@ public class OutboxService {
                 aggregateId, nextVersion, effectiveCorrelationId, e);
         }
 
-        log.info("Outbox event written: aggregateId={} version={} correlationId={}",
-            aggregateId, nextVersion, effectiveCorrelationId);
+        OutboxEventLog.about(log.atInfo(), event).log("Outbox event written");
     }
 
     private static String correlationIdOf(String requestCorrelationId) {
@@ -127,7 +127,8 @@ public class OutboxService {
             return requestCorrelationId;
         }
         String generated = UUID.randomUUID().toString();
-        log.debug("No request correlation id; generated correlationId={}", generated);
+        LogFields.withTenantMessage(log.atDebug(), NamedValuesText.of("correlationId", generated))
+            .log("No request correlation id, so one was generated");
         return generated;
     }
 
@@ -148,11 +149,7 @@ public class OutboxService {
 
     @Timed("service.findByReferenceNumber.time")
     public List<OutboxEvent> findByReferenceNumber(String referenceNumber) {
-        String aggregateId = buildAggregateId(referenceNumber);
+        String aggregateId = OutboxAggregateIds.aggregateIdOf(referenceNumber);
         return outboxEventRepository.findAllByAggregateIdOrderByAggregateVersionAsc(aggregateId);
-    }
-
-    public static String buildAggregateId(String referenceNumber) {
-        return AGGREGATE_ID_PREFIX + referenceNumber;
     }
 }

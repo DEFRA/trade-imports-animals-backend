@@ -3,11 +3,11 @@ package uk.gov.defra.trade.imports.animals.metrics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.SNS_PUBLISH;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.durationSampleCount;
+import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallLines.untimedFailureLineFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.failureTotal;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.totalDurationMillis;
 
@@ -103,12 +103,11 @@ class AwsCallRecorderTest {
 
     assertThat(failureTotal(meterRegistry, SNS_PUBLISH)).isEqualTo(1);
     assertThat(durationSampleCount(meterRegistry, SNS_PUBLISH)).isZero();
-    ILoggingEvent line =
-        assertOneLine(
-            lines, Level.WARN, "External call sns/publish failure with no start time recorded");
-    assertThat(keyValues(line))
-        .containsEntry("event.action", "sns/publish")
-        .doesNotContainKey("event.duration");
+    assertOneLineWithFields(
+        lines,
+        Level.WARN,
+        "External call failure with no start time recorded",
+        untimedFailureLineFields("sns/publish", CAUSE));
   }
 
   private static ExecutionAttributes attributesFor(String action) {

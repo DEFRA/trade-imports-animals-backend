@@ -37,11 +37,11 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventMetadata;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
 
 /**
  * Base class for integration tests that publish to SNS and consume from SQS via Floci. Starts a
@@ -210,7 +210,7 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
 
     protected OutboxEvent seedUnpublishedEventWithBlankAttributes(String referenceNumber) {
         OutboxEvent event = unpublishedEvent(
-            OutboxService.buildAggregateId(referenceNumber),
+            OutboxAggregateIds.aggregateIdOf(referenceNumber),
             UUID.randomUUID().toString(),
             Instant.now().truncatedTo(ChronoUnit.MILLIS));
         event.setMetadata(OutboxEventMetadata.builder()
