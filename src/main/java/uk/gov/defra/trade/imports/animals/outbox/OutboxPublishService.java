@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.annotation.Timed;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +18,8 @@ import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.SnsException;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Service
 @Slf4j
@@ -114,20 +118,52 @@ public class OutboxPublishService {
 
     static Map<String, MessageAttributeValue> buildMessageAttributes(OutboxEvent event) {
         OutboxEventMetadata metadata = event.getMetadata();
-        String correlationId = metadata != null ? metadata.getCorrelationId() : "";
-        String schemaVersion = metadata != null ? metadata.getSchemaVersion() : "";
-        String schemaUri = metadata != null ? metadata.getSchemaUri() : "";
-        return Map.of(
-            ATTR_EVENT_TYPE, stringAttribute(event.getEventType()),
-            ATTR_CORRELATION_ID, stringAttribute(correlationId),
-            ATTR_SCHEMA_VERSION, stringAttribute(schemaVersion),
-            ATTR_SCHEMA_URI, stringAttribute(schemaUri));
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put(ATTR_EVENT_TYPE, event.getEventType());
+        values.put(ATTR_CORRELATION_ID, metadata != null ? metadata.getCorrelationId() : null);
+        values.put(ATTR_SCHEMA_VERSION, metadata != null ? metadata.getSchemaVersion() : null);
+        values.put(ATTR_SCHEMA_URI, metadata != null ? metadata.getSchemaUri() : null);
+
+        Map<String, String> nonBlankValues = nonBlankEntries(values);
+        logOmittedAttributes(event, values.keySet(), nonBlankValues.keySet());
+        return stringAttributes(nonBlankValues);
+    }
+
+    private static Map<String, String> nonBlankEntries(Map<String, String> values) {
+        Map<String, String> nonBlank = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (entry.getValue() != null && !entry.getValue().isBlank()) {
+                nonBlank.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return nonBlank;
+    }
+
+    private static void logOmittedAttributes(
+        OutboxEvent event, Collection<String> allNames, Collection<String> keptNames) {
+        List<String> omitted = allNames.stream().filter(name -> !keptNames.contains(name)).toList();
+        if (!omitted.isEmpty()) {
+            LogFields.withTenantMessage(
+                    LogFields.withReference(
+                        log.atWarn(), OutboxAggregateIds.referenceNumberOf(event.getAggregateId())),
+                    NamedValuesText.of(
+                        "eventId", event.getEventId(),
+                        "version", event.getAggregateVersion(),
+                        "omittedAttributes", String.join(",", omitted)))
+                .log("Omitting blank SNS message attributes");
+        }
+    }
+
+    private static Map<String, MessageAttributeValue> stringAttributes(Map<String, String> values) {
+        Map<String, MessageAttributeValue> attributes = new LinkedHashMap<>();
+        values.forEach((name, value) -> attributes.put(name, stringAttribute(value)));
+        return attributes;
     }
 
     private static MessageAttributeValue stringAttribute(String value) {
         return MessageAttributeValue.builder()
             .dataType("String")
-            .stringValue(value != null ? value : "")
+            .stringValue(value)
             .build();
     }
 }

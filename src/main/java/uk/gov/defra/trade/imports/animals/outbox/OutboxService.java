@@ -20,6 +20,8 @@ import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocum
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.outbox.gbnag.GbnAgEventDataMapper;
@@ -51,7 +53,8 @@ public class OutboxService {
     private final OutboxConfig outboxConfig;
 
     @Timed("service.appendEvent.time")
-    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String correlationId, Actor actor) {
+    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String requestCorrelationId, Actor actor) {
+        String effectiveCorrelationId = correlationIdOf(requestCorrelationId);
         String aggregateId = OutboxAggregateIds.aggregateIdOf(notificationAggregate.getReferenceNumber());
 
         Optional<OutboxEvent> latestEvent = outboxEventRepository
@@ -100,7 +103,7 @@ public class OutboxService {
             .organisationId(notificationAggregate.getOrganisationId())
             .data(data)
             .metadata(OutboxEventMetadata.builder()
-                .correlationId(correlationId)
+                .correlationId(effectiveCorrelationId)
                 .schemaVersion(SCHEMA_VERSION)
                 .schemaUri(schemaUriOf(eventType))
                 .build())
@@ -113,10 +116,20 @@ public class OutboxService {
         } catch (DuplicateKeyException e) {
             throw new OutboxWriteException(
                 "Duplicate aggregateVersion on outbox insert",
-                aggregateId, nextVersion, correlationId, e);
+                aggregateId, nextVersion, effectiveCorrelationId, e);
         }
 
         OutboxEventLog.about(log.atInfo(), event).log("Outbox event written");
+    }
+
+    private static String correlationIdOf(String requestCorrelationId) {
+        if (requestCorrelationId != null && !requestCorrelationId.isBlank()) {
+            return requestCorrelationId;
+        }
+        String generated = UUID.randomUUID().toString();
+        LogFields.withTenantMessage(log.atDebug(), NamedValuesText.of("correlationId", generated))
+            .log("No request correlation id, so one was generated");
+        return generated;
     }
 
     private String schemaUriOf(OutboxEventType eventType) {

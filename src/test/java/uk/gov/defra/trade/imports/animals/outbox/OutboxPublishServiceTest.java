@@ -17,7 +17,7 @@ import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outbo
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfigWithTopicArn;
 
 import ch.qos.logback.classic.Level;
-
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,6 +26,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -36,6 +37,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import software.amazon.awssdk.services.sns.model.SnsException;
@@ -289,15 +291,8 @@ class OutboxPublishServiceTest {
         }
 
         @Test
-        void shouldPublishWithEmptyAttributes_whenMetadataIsNull() {
-            OutboxEvent event = OutboxEvent.builder()
-                .eventId("event-1")
-                .aggregateId(AGGREGATE_ID)
-                .aggregateVersion(1L)
-                .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
-                .data(Map.of("referenceNumber", REFERENCE_NUMBER))
-                .metadata(null)
-                .build();
+        void shouldPublishWithOnlyEventTypeAttribute_whenMetadataIsNull() {
+            OutboxEvent event = eventWithoutMetadata();
             when(outboxEventRepository
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
@@ -308,12 +303,60 @@ class OutboxPublishServiceTest {
             assertThat(published).isEqualTo(1);
             ArgumentCaptor<PublishRequest> captor = ArgumentCaptor.forClass(PublishRequest.class);
             verify(snsClient).publish(captor.capture());
-            assertThat(captor.getValue().messageAttributes()
-                .get(OutboxPublishService.ATTR_CORRELATION_ID).stringValue()).isEmpty();
-            assertThat(captor.getValue().messageAttributes()
-                .get(OutboxPublishService.ATTR_SCHEMA_VERSION).stringValue()).isEmpty();
-            assertThat(captor.getValue().messageAttributes()
-                .get(OutboxPublishService.ATTR_SCHEMA_URI).stringValue()).isEmpty();
+            assertThat(stringValuesOf(captor.getValue().messageAttributes())).containsOnly(
+                Map.entry(OutboxPublishService.ATTR_EVENT_TYPE,
+                    OutboxEventType.NOTIFICATION_SUBMITTED.value()));
+        }
+
+        @Test
+        void shouldOmitCorrelationIdAttribute_whenCorrelationIdIsEmpty() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "");
+
+            Map<String, String> attributes =
+                stringValuesOf(OutboxPublishService.buildMessageAttributes(event));
+
+            assertThat(attributes).containsOnly(
+                Map.entry(OutboxPublishService.ATTR_EVENT_TYPE,
+                    OutboxEventType.NOTIFICATION_SUBMITTED.value()),
+                Map.entry(OutboxPublishService.ATTR_SCHEMA_VERSION, "1.0.0"),
+                Map.entry(OutboxPublishService.ATTR_SCHEMA_URI, STORED_SCHEMA_URI));
+        }
+
+        @Test
+        void shouldOmitSchemaAttributes_whenSchemaVersionAndUriAreBlank() {
+            OutboxEvent event = OutboxEvent.builder()
+                .aggregateId(AGGREGATE_ID)
+                .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
+                .metadata(OutboxEventMetadata.builder()
+                    .correlationId("trace-001")
+                    .schemaVersion(" ")
+                    .schemaUri(null)
+                    .build())
+                .build();
+
+            Map<String, String> attributes =
+                stringValuesOf(OutboxPublishService.buildMessageAttributes(event));
+
+            assertThat(attributes).containsOnly(
+                Map.entry(OutboxPublishService.ATTR_EVENT_TYPE,
+                    OutboxEventType.NOTIFICATION_SUBMITTED.value()),
+                Map.entry(OutboxPublishService.ATTR_CORRELATION_ID, "trace-001"));
+        }
+
+        @Test
+        void shouldLogOneWarningNamingTheOmittedAttributes_whenAttributesAreBlank() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 3L, "");
+
+            List<ILoggingEvent> lines = loggedBy(OutboxPublishService.class,
+                () -> OutboxPublishService.buildMessageAttributes(event));
+
+            assertOneLineWithFields(
+                lines,
+                Level.WARN,
+                "Omitting blank SNS message attributes",
+                Map.of(
+                    "event.reference", REFERENCE_NUMBER,
+                    "tenant.message", "eventId event-3, version 3, omittedAttributes correlationId"));
         }
 
         @Test
@@ -484,6 +527,22 @@ class OutboxPublishServiceTest {
                 .schemaUri(STORED_SCHEMA_URI)
                 .build())
             .build();
+    }
+
+    private static OutboxEvent eventWithoutMetadata() {
+        return OutboxEvent.builder()
+            .eventId("event-1")
+            .aggregateId(AGGREGATE_ID)
+            .aggregateVersion(1L)
+            .eventType(OutboxEventType.NOTIFICATION_SUBMITTED.value())
+            .data(Map.of("referenceNumber", REFERENCE_NUMBER))
+            .metadata(null)
+            .build();
+    }
+
+    private static Map<String, String> stringValuesOf(Map<String, MessageAttributeValue> attributes) {
+        return attributes.entrySet().stream().collect(
+            Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().stringValue()));
     }
 
     private static ObjectMapper createObjectMapper() {
