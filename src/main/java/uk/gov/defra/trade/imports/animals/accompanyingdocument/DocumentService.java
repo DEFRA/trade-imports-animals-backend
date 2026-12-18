@@ -19,6 +19,7 @@ import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.logging.LogFields;
 import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.NotificationExpiry;
+import uk.gov.defra.trade.imports.animals.notification.NotificationLogFields;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 
 @Service
@@ -145,7 +146,7 @@ public class DocumentService {
     Objects.requireNonNull(
         notificationReferenceNumbers, "notificationReferenceNumbers must not be null");
     LogFields.withTenantMessage(
-            log.atInfo(), NamedValuesText.of(LogFields.NOTIFICATION_COUNT, notificationReferenceNumbers.size()))
+            log.atInfo(), NamedValuesText.of(NotificationLogFields.NOTIFICATION_COUNT, notificationReferenceNumbers.size()))
         .log("Deleting accompanying documents and upload sessions for notifications");
     accompanyingDocumentRepository
         .deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);

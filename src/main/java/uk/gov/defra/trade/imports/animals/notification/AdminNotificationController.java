@@ -107,7 +107,7 @@ public class AdminNotificationController {
         }
         LogFields.withUserId(
                 LogFields.withTenantMessage(
-                    log.atInfo(), NamedValuesText.of(LogFields.NOTIFICATION_COUNT, referenceNumbers.size())),
+                    log.atInfo(), NamedValuesText.of(NotificationLogFields.NOTIFICATION_COUNT, referenceNumbers.size())),
                 userId)
             .log("Delete of notifications requested");
         notificationService.deleteByReferenceNumbers(referenceNumbers, new AuditContext(traceId, userId));

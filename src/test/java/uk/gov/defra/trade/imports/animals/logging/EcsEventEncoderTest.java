@@ -399,7 +399,6 @@ class EcsEventEncoderTest {
         keys.add((String) field.get(null));
       }
     }
-    keys.remove(LogFields.NOTIFICATION_COUNT);
     return keys;
   }
 
