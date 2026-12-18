@@ -52,7 +52,8 @@ public class OutboxService {
     private final OutboxConfig outboxConfig;
 
     @Timed("service.appendEvent.time")
-    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String correlationId, Actor actor) {
+    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String requestCorrelationId, Actor actor) {
+        String effectiveCorrelationId = correlationIdOf(requestCorrelationId);
         String aggregateId = buildAggregateId(notificationAggregate.getReferenceNumber());
 
         Optional<OutboxEvent> latestEvent = outboxEventRepository
@@ -101,7 +102,7 @@ public class OutboxService {
             .organisationId(notificationAggregate.getOrganisationId())
             .data(data)
             .metadata(OutboxEventMetadata.builder()
-                .correlationId(correlationId)
+                .correlationId(effectiveCorrelationId)
                 .schemaVersion(SCHEMA_VERSION)
                 .schemaUri(schemaUriOf(eventType))
                 .build())
@@ -114,11 +115,20 @@ public class OutboxService {
         } catch (DuplicateKeyException e) {
             throw new OutboxWriteException(
                 "Duplicate aggregateVersion on outbox insert",
-                aggregateId, nextVersion, correlationId, e);
+                aggregateId, nextVersion, effectiveCorrelationId, e);
         }
 
         log.info("Outbox event written: aggregateId={} version={} correlationId={}",
-            aggregateId, nextVersion, correlationId);
+            aggregateId, nextVersion, effectiveCorrelationId);
+    }
+
+    private static String correlationIdOf(String requestCorrelationId) {
+        if (requestCorrelationId != null && !requestCorrelationId.isBlank()) {
+            return requestCorrelationId;
+        }
+        String generated = UUID.randomUUID().toString();
+        log.debug("No request correlation id; generated correlationId={}", generated);
+        return generated;
     }
 
     private String schemaUriOf(OutboxEventType eventType) {
