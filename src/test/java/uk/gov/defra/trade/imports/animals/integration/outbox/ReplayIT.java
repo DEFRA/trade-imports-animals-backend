@@ -71,7 +71,7 @@ class ReplayIT extends OutboxIntegrationBase {
 
     @Test
     void replay_shouldRepublishStoredEventWithBlankAttributes() throws Exception {
-        String referenceNumber = "GBN-AG-26-BANK22";
+        String referenceNumber = "GBN-AG-26-BLANK2";
         seedUnpublishedEventWithBlankAttributes(referenceNumber);
 
         ReplayResponse response = webClient("NoAuth")
