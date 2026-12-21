@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
+import static uk.gov.defra.trade.imports.animals.logging.LogFields.TRACE_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.eventsWithMessage;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.TOPIC_ARN;
 import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outboxConfig;
@@ -24,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -35,6 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
 import org.springframework.data.domain.Pageable;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
@@ -251,6 +255,37 @@ class OutboxPublishServiceTest {
                 Map.of(
                     "event.reference", REFERENCE_NUMBER,
                     "tenant.message", "eventId event-1, version 1"));
+        }
+
+        @Test
+        void shouldLogThePublishUnderTheEventsCorrelationIdAsTraceId() {
+            OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
+            stubRepositoryServing(List.of(event));
+
+            List<ILoggingEvent> publishLines = eventsWithMessage(
+                loggedBy(OutboxPublishService.class, outboxPublishService::publishUnpublishedEvents),
+                "Published outbox event");
+
+            assertThat(publishLines).singleElement()
+                .extracting(line -> line.getMDCPropertyMap().get(TRACE_ID))
+                .isEqualTo("trace-001");
+        }
+
+        @Test
+        void shouldCallSnsUnderEachEventsCorrelationIdAsTraceId_andLeaveNoTraceIdAfterwards() {
+            stubRepositoryServing(List.of(
+                unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001"),
+                unpublishedEvent(REFERENCE_NUMBER, 2L, "trace-002")));
+            List<String> traceIdsSeenBySns = new ArrayList<>();
+            when(snsClient.publish(any(PublishRequest.class))).thenAnswer(invocation -> {
+                traceIdsSeenBySns.add(MDC.get(TRACE_ID));
+                return PublishResponse.builder().build();
+            });
+
+            outboxPublishService.publishUnpublishedEvents();
+
+            assertThat(traceIdsSeenBySns).containsExactly("trace-001", "trace-002");
+            assertThat(MDC.get(TRACE_ID)).isNull();
         }
 
         @Test
