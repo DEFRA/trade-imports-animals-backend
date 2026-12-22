@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -85,8 +86,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ProblemDetail> handleConstraintViolationException(
         ConstraintViolationException ex) {
-        log.warn("Constraint violation", ex);
-
         Map<String, List<String>> errors = new LinkedHashMap<>();
         for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
             String propertyPath = violation.getPropertyPath().toString();
@@ -95,6 +94,11 @@ public class GlobalExceptionHandler {
                 : propertyPath;
             errors.computeIfAbsent(field, k -> new ArrayList<>()).add(violation.getMessage());
         }
+        LogFields.withTenantMessage(
+                LogFields.withReason(log.atWarn(), "constraint-violation"),
+                NamedValuesText.of("invalidParameters", String.join(" ", new TreeSet<>(errors.keySet()))))
+            .setCause(ex)
+            .log("Constraint violation");
         return validationProblem(errors);
     }
 
