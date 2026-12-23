@@ -98,16 +98,9 @@ class GlobalExceptionHandlerTest {
         String traceId = "test-trace-456";
         MDC.put(TRACE_ID, traceId);
 
-        @SuppressWarnings("unchecked")
-        ConstraintViolation<Object> violation = mock(ConstraintViolation.class);
-        Path propertyPath = mock(Path.class);
-        when(propertyPath.toString()).thenReturn("findDashboardPage.referenceNumber");
-        when(violation.getPropertyPath()).thenReturn(propertyPath);
-        when(violation.getMessage()).thenReturn(
-            "must match \"^GBN-AG-\\d{2}-[0-9A-HJ-KM-NP-TV-Z]{6}$\"");
-
-        ConstraintViolationException exception =
-            new ConstraintViolationException(Set.of(violation));
+        ConstraintViolationException exception = new ConstraintViolationException(Set.of(
+            violationAt("findDashboardPage.referenceNumber",
+                "must match \"^GBN-AG-\\d{2}-[0-9A-HJ-KM-NP-TV-Z]{6}$\"")));
 
         ResponseEntity<ProblemDetail> response =
             exceptionHandler.handleConstraintViolationException(exception);
@@ -664,9 +657,10 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleConstraintViolationException_shouldLogOneWarningWithAFixedMessageAndTheThrowable() {
+    void handleConstraintViolationException_shouldLogOneWarningWithTheReasonTheInvalidParametersAndTheThrowable() {
         ConstraintViolationException exception = new ConstraintViolationException(
-            "findAll.page: must be greater than or equal to 1", Set.of());
+            "getFulfilments.referenceNumber: must match the reference format",
+            Set.of(violationAt("getFulfilments.referenceNumber", "must match the reference format")));
 
         List<ILoggingEvent> events = loggedBy(GlobalExceptionHandler.class, Level.WARN,
             () -> exceptionHandler.handleConstraintViolationException(exception));
@@ -675,7 +669,9 @@ class GlobalExceptionHandlerTest {
             events,
             Level.WARN,
             "Constraint violation",
-            Map.of(),
+            Map.of(
+                "event.reason", "constraint-violation",
+                "tenant.message", "invalidParameters referenceNumber"),
             ConstraintViolationException.class,
             exception.getMessage());
     }
@@ -754,6 +750,16 @@ class GlobalExceptionHandlerTest {
             Map.of(),
             OptimisticLockingFailureException.class,
             "stale");
+    }
+
+    private static ConstraintViolation<Object> violationAt(String propertyPath, String message) {
+        @SuppressWarnings("unchecked")
+        ConstraintViolation<Object> violation = mock(ConstraintViolation.class);
+        Path path = mock(Path.class);
+        when(path.toString()).thenReturn(propertyPath);
+        when(violation.getPropertyPath()).thenReturn(path);
+        when(violation.getMessage()).thenReturn(message);
+        return violation;
     }
 
     private MethodArgumentNotValidException createValidationException(FieldError... fieldErrors) {
