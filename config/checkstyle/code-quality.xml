@@ -50,5 +50,12 @@
       <property name="ignoreComments" value="true"/>
       <property name="message" value="Name a container image in src/test/resources/containers/&lt;name&gt;.Dockerfile and read it with ContainerImages.named, so Dependabot moves its tag."/>
     </module>
+
+    <module name="RegexpSinglelineJava">
+      <property name="id" value="containerImageFromDockerfile"/>
+      <property name="format" value="&quot;[a-z0-9][a-z0-9._-]*(/[a-z0-9._-]+)+(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]+)&quot;|&quot;[a-z0-9._/-]+:latest&quot;"/>
+      <property name="ignoreComments" value="true"/>
+      <property name="message" value="Name a container image in src/test/resources/containers/&lt;name&gt;.Dockerfile and read it with ContainerImages.named, so Dependabot moves its tag."/>
+    </module>
   </module>
 </module>
