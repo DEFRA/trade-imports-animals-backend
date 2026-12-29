@@ -266,6 +266,12 @@
         <artifactId>maven-dependency-plugin</artifactId>
         <executions>
           <execution>
+            <id>dependency-paths</id>
+            <goals>
+              <goal>properties</goal>
+            </goals>
+          </execution>
+          <execution>
             <id>declared-dependencies</id>
             <phase>process-test-classes</phase>
             <goals>
@@ -346,7 +352,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+          <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
           <systemPropertyVariables>
             <ecs.log.name>unit</ecs.log.name>
           </systemPropertyVariables>
@@ -365,7 +371,7 @@
         </executions>
         <configuration>
           <skipTests>${skipTests}</skipTests>
-          <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+          <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
           <systemPropertyVariables>
             <ecs.log.name>integration</ecs.log.name>
           </systemPropertyVariables>
