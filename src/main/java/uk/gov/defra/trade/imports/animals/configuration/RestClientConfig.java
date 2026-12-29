@@ -14,7 +14,7 @@ import org.springframework.web.client.RestClient;
 import uk.gov.defra.trade.imports.animals.interceptor.TraceIdPropagationInterceptor;
 
 /**
- * Builds outbound HTTP clients on the CDP trust store with trace propagation.
+ * Builds outbound HTTP clients on the CDP trust store and outbound proxy, with trace propagation.
  *
  * <p>Retained with no consumer in this service: see {@code docs/design-notes.md}.
  */
@@ -28,16 +28,20 @@ public class RestClientConfig {
 
   public RestClientConfig(
       TraceIdPropagationInterceptor traceIdInterceptor,
-      SSLContext customSslContext) {
+      SSLContext customSslContext,
+      ProxyConfig proxyConfig) {
     log.info("Configuring HTTP clients with custom SSL context and trace ID propagation");
     this.customSslContext = customSslContext;
     this.traceIdInterceptor = traceIdInterceptor;
-    this.customRequestFactory = requestFactory(Duration.ofSeconds(10), Duration.ofSeconds(30));
+    this.customRequestFactory =
+        requestFactory(proxyConfig, Duration.ofSeconds(10), Duration.ofSeconds(30));
   }
 
-  private ClientHttpRequestFactory requestFactory(Duration connect, Duration read) {
+  private ClientHttpRequestFactory requestFactory(
+      ProxyConfig proxyConfig, Duration connect, Duration read) {
     HttpClient httpClient = HttpClient.newBuilder()
         .sslContext(customSslContext)
+        .proxy(proxyConfig.proxySelector())
         .connectTimeout(connect)
         .build();
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);

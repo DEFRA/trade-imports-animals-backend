@@ -1,130 +1,107 @@
 package uk.gov.defra.trade.imports.animals.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertLogsStandInFor;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.asWrittenByEcsEncoder;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.keyValues;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.ProxySelector;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
+import software.amazon.awssdk.http.apache5.ProxyConfiguration;
+import uk.gov.defra.trade.imports.animals.logging.ExceptionWithoutInput;
 
 class ProxyConfigTest {
 
-    private final ProxyConfig proxyConfig = new ProxyConfig();
-
-    @AfterEach
-    void clearProxyProperties() {
-        System.clearProperty("http.proxyHost");
-        System.clearProperty("http.proxyPort");
-        System.clearProperty("https.proxyHost");
-        System.clearProperty("https.proxyPort");
-    }
+    private static final URI AWS_ENDPOINT = URI.create("https://sns.eu-west-2.amazonaws.com");
 
     @ParameterizedTest
     @ValueSource(strings = {
         "http://proxy-user:s3cret-password@proxy example:3128",
         "proxy-user:s3cret-password@proxy.example:3128",
-        "http://proxy-user:s3cret@password@proxy.example:3128"
+        "http://proxy-user:s3cret@password@proxy.example:3128",
+        "http://proxy-user:s3cret-password@proxy.example",
+        "http://proxy-user:s3cret-password@proxy.example:99999"
     })
-    void configureProxy_unusableUrlWithCredentials_logsRedactedUrlWithNoPartOfTheUserInfoInTheLine(String proxyUrl) {
-        ReflectionTestUtils.setField(proxyConfig, "httpProxy", proxyUrl);
+    void proxyConfig_unusableUrl_failsStartupNamingTheRedactedUrlWithNoPartOfTheUserInfo(String proxyUrl) {
+        assertThatThrownBy(() -> new ProxyConfig(proxyUrl))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageStartingWith("HTTP_PROXY cannot be used, expected http://host:port: ")
+            .hasMessageContaining("***@")
+            .hasMessageNotContaining("proxy-user")
+            .hasMessageNotContaining("s3cret")
+            .hasMessageNotContaining("password");
+    }
 
-        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
+    @Test
+    void proxyConfig_unparseableUrl_failsStartupWithTheParseFailureStandingInAsItsCause() {
+        assertThatThrownBy(() -> new ProxyConfig("http://proxy example:3128"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("HTTP_PROXY cannot be used, expected http://host:port: http://proxy example:3128")
+            .cause()
+            .isInstanceOf(ExceptionWithoutInput.class)
+            .hasToString(IllegalArgumentException.class.getName()
+                + ": Exception whose message can quote its input: " + IllegalArgumentException.class.getName());
+    }
 
-        assertThat(System.getProperty("http.proxyHost")).isNull();
-        assertThat(events).isNotEmpty().allSatisfy(event -> {
-            assertThat(event.getFormattedMessage()).doesNotContain("proxy-user");
-            assertThat(keyValues(event).get("tenant.message").toString())
-                .contains("***@")
-                .doesNotContain("proxy-user")
-                .doesNotContain("password");
-            assertThat(asWrittenByEcsEncoder(event).toString())
-                .doesNotContain("proxy-user")
-                .doesNotContain("password")
-                .doesNotContain("s3cret");
+    @Test
+    void proxyConfig_urlWithoutPort_failsStartupNamingTheUrl() {
+        assertThatThrownBy(() -> new ProxyConfig("http://proxy.example"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("HTTP_PROXY cannot be used, expected http://host:port: http://proxy.example")
+            .hasNoCause();
+    }
+
+    @Test
+    void proxyConfig_validUrl_routesAwsAndJdkClientsThroughTheProxyAndLogsHostAndPort() {
+        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, () -> {
+            ProxyConfig proxyConfig = new ProxyConfig("http://proxy.example:3128");
+
+            ProxyConfiguration aws = proxyConfig.awsProxyConfiguration();
+            assertThat(aws.host()).isEqualTo("proxy.example");
+            assertThat(aws.port()).isEqualTo(3128);
+            assertThat(proxyConfig.proxySelector().select(AWS_ENDPOINT))
+                .containsExactly(new Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy.example", 3128)));
         });
-    }
 
-    @Test
-    void configureProxy_unparseableUrl_setsNoProxyAndLogsOneErrorLineWithTheRedactedUrlAndTheParseReasonAndTheStandInAsItsCause() {
-        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy-user:s3cret-password@proxy example:3128");
-        ProxySelector selectorBefore = ProxySelector.getDefault();
-
-        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
-
-        assertNoProxyConfigured(selectorBefore);
-        ILoggingEvent event = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
-        assertThat(keyValues(event))
-            .isEqualTo(Map.of(
-                "event.reason", "Illegal character in authority",
-                "tenant.message", "proxy http://***@proxy example:3128"));
-        assertLogsStandInFor(event, IllegalArgumentException.class);
-    }
-
-    @Test
-    void configureProxy_portOutOfRange_logsOneErrorLineWithTheUrlAndNoEventReason() {
-        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example:99999");
-
-        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
-
-        ILoggingEvent event = assertOneLine(events, Level.ERROR, "Failed to parse HTTP_PROXY");
-        assertThat(keyValues(event))
-            .isEqualTo(Map.of("tenant.message", "proxy http://proxy.example:99999"));
-        assertLogsStandInFor(event, IllegalArgumentException.class);
-    }
-
-    @Test
-    void configureProxy_urlWithoutPort_logsWarningAndLeavesConnectionsDirect() {
-        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example");
-        ProxySelector selectorBefore = ProxySelector.getDefault();
-
-        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
-
-        assertNoProxyConfigured(selectorBefore);
         assertOneLineWithFields(
             events,
-            Level.WARN,
-            "Invalid HTTP_PROXY format, expected http://host:port",
-            Map.of("tenant.message", "proxy http://proxy.example"));
+            Level.INFO,
+            "HTTP proxy configured",
+            Map.of("tenant.message", "host proxy.example, port 3128"));
     }
 
-    private static void assertNoProxyConfigured(ProxySelector selectorBefore) {
-        assertThat(System.getProperty("http.proxyHost")).isNull();
-        assertThat(System.getProperty("http.proxyPort")).isNull();
-        assertThat(System.getProperty("https.proxyHost")).isNull();
-        assertThat(System.getProperty("https.proxyPort")).isNull();
-        assertThat(ProxySelector.getDefault()).isSameAs(selectorBefore);
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void proxyConfig_noUrl_connectsDirectlyAndLogsThatItDoes(String proxyUrl) {
+        List<ILoggingEvent> events = loggedBy(ProxyConfig.class, () -> {
+            ProxyConfig proxyConfig = new ProxyConfig(proxyUrl);
+
+            assertThat(proxyConfig.awsProxyConfiguration().host()).isNull();
+            assertThat(proxyConfig.proxySelector().select(AWS_ENDPOINT)).containsExactly(Proxy.NO_PROXY);
+        });
+
+        assertOneLine(events, Level.INFO, "No HTTP_PROXY configured - using direct connections");
     }
 
     @Test
-    void configureProxy_validUrl_setsHttpProxyHostAndHttpsProxyPortAndLogsHostAndPort() {
-        ProxySelector originalSelector = ProxySelector.getDefault();
-        ReflectionTestUtils.setField(proxyConfig, "httpProxy", "http://proxy.example:3128");
+    void proxyConfig_validUrl_leavesTheJvmWideProxySettingsAlone() {
+        ProxySelector selectorBefore = ProxySelector.getDefault();
 
-        try {
-            List<ILoggingEvent> events = loggedBy(ProxyConfig.class, proxyConfig::configureProxy);
+        new ProxyConfig("http://proxy.example:3128");
 
-            assertThat(System.getProperty("http.proxyHost")).isEqualTo("proxy.example");
-            assertThat(System.getProperty("https.proxyPort")).isEqualTo("3128");
-            assertOneLineWithFields(
-                events,
-                Level.INFO,
-                "HTTP proxy configured",
-                Map.of("tenant.message", "host proxy.example, port 3128"));
-        } finally {
-            ProxySelector.setDefault(originalSelector);
-        }
+        assertThat(System.getProperty("http.proxyHost")).isNull();
+        assertThat(System.getProperty("https.proxyHost")).isNull();
+        assertThat(ProxySelector.getDefault()).isSameAs(selectorBefore);
     }
 
     @Test
