@@ -25,6 +25,7 @@ import org.springframework.web.client.RestClient;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
+import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
@@ -50,8 +51,7 @@ import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
  * container wired in via {@code spring.data.mongodb.uri}.
  *
  * <p>{@link #webClient(String)} returns a {@link WebTestClient} pre-authenticated with a token
- * minted by the mock OAuth server using {@code clientType} as the {@code client_id}; the token
- * is decided by the {@code /integration/oauth2-mock-server.json} fixture.
+ * minted by the mock OAuth server using {@code clientType} as the {@code client_id}.
  * {@link #webClient(String)} also sends
  * {@link TraderOrganisationHeaderFilter#ORGANISATION_ID_HEADER} defaulting to
  * {@link #DEFAULT_TRADER_ORG_ID}.
@@ -77,7 +77,7 @@ public abstract class IntegrationBase {
     @Value(RequestTracingFilter.TRACE_ID_HEADER_PROPERTY)
     protected String traceIdHeader;
 
-    protected static final DockerImageName MONGO_IMAGE = DockerImageName.parse("mongo:7.0");
+    protected static final DockerImageName MONGO_IMAGE = ContainerImages.named("mongo");
 
     static final OAuthMockServerContainer OAUTH_CONTAINER = new OAuthMockServerContainer();
 

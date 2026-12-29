@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.lifecycle.Startables;
-import org.testcontainers.utility.DockerImageName;
+import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.CreateTopicRequest;
@@ -56,7 +56,7 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
 
     @SuppressWarnings("resource")
     static final FlociContainer FLOCI = new FlociContainer(
-        DockerImageName.parse("floci/floci:latest"))
+        ContainerImages.named("floci"))
         .withRegion(AWS_REGION);
 
     static final SnsClient SNS_CLIENT;
