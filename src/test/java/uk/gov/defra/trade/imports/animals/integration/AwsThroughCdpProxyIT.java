@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.animals.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.floci.testcontainers.FlociContainer;
 import java.io.ByteArrayInputStream;
@@ -15,10 +16,12 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -33,6 +36,7 @@ import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import uk.gov.defra.trade.imports.animals.s3.S3DocumentService;
 
+@DirtiesContext
 class AwsThroughCdpProxyIT extends IntegrationBase {
 
     private static final String AWS_REGION = "eu-west-2";
@@ -68,6 +72,8 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
             http_port 3128
             http_access allow all
             cache deny all
+            access_log stdio:/var/log/squid/access.log
+            read_timeout 2 seconds
             """), "/etc/squid/squid.conf")
         .waitingFor(Wait.forLogMessage(".*Accepting HTTP Socket connections.*", 1));
 
@@ -105,20 +111,37 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
     private SnsClient snsClient;
 
     @Test
-    void streamToOutput_shouldStreamTheDocument_whenS3IsReachedOverHttpsThroughTheProxy() {
+    void streamToOutput_shouldStreamTheDocument_whenS3IsReachedOverHttpsThroughTheProxy() throws Exception {
+        long tunnelsBefore = tunnelsToFloci();
         ByteArrayOutputStream streamed = new ByteArrayOutputStream();
 
         s3DocumentService.streamToOutput(DOCUMENT_KEY, streamed);
 
         assertThat(streamed.toByteArray()).isEqualTo(DOCUMENT);
+        assertSquidTunnelledAnotherCallToFloci(tunnelsBefore);
     }
 
     @Test
-    void publish_shouldReturnAMessageId_whenSnsIsReachedOverHttpsThroughTheProxy() {
+    void publish_shouldReturnAMessageId_whenSnsIsReachedOverHttpsThroughTheProxy() throws Exception {
+        long tunnelsBefore = tunnelsToFloci();
+
         PublishResponse response =
             snsClient.publish(publish -> publish.topicArn(TOPIC_ARN).message("{}"));
 
         assertThat(response.messageId()).isNotBlank();
+        assertSquidTunnelledAnotherCallToFloci(tunnelsBefore);
+    }
+
+    private static void assertSquidTunnelledAnotherCallToFloci(long tunnelsBefore) {
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
+            assertThat(tunnelsToFloci()).isGreaterThan(tunnelsBefore));
+    }
+
+    private static long tunnelsToFloci() throws IOException, InterruptedException {
+        return SQUID.execInContainer("cat", "/var/log/squid/access.log").getStdout().lines()
+            .filter(line -> line.contains("TCP_TUNNEL/200")
+                && line.contains("CONNECT " + FLOCI_TLS_HOST + ":" + HTTPS_PORT))
+            .count();
     }
 
     private static void seedDocument() {

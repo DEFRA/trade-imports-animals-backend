@@ -108,7 +108,15 @@ The browser uploads straight to cdp-uploader, so the uploaded bytes never arrive
 
 ## AWS HTTP client
 
-`AwsConfig` builds the S3, SNS and STS clients without naming an HTTP client, so each uses the AWS SDK's default sync client, `apache5-client` (Apache HttpClient 5). `apache5-client` pulls in `httpclient5`, but the pom also declares it directly, and that declaration wins, so it must stay at `runtime` scope or the clients fail to build at start-up with `NoClassDefFoundError`. Spring Boot manages `httpcore5` at an older line than `httpclient5` is built against, so the pom sets `httpcore5.version` to the version that `httpclient5` release names. Move the two together.
+`AwsConfig` sets `Apache5HttpClient` on the S3 and SNS client builders, so the SDK never picks an HTTP client by classpath discovery and the tests run the client production runs. The pom declares `apache5-client`, versioned by the SDK BOM, and nothing else from Apache HttpComponents: `httpclient5`, `httpcore5` and `httpcore5-h2` come in through `apache5-client` at the versions the Spring Boot parent manages. Do not pin one of them, or declare `httpclient5` at `test` scope, which would strip it from the jar.
+
+The SDK is built against `httpclient5` 5.6.4 and `httpcore5` 5.4.3, and Spring Boot 3.5 manages them down to 5.5.2 and 5.3.6. The service runs on Boot's pair because `AwsThroughCdpProxyIT` proves the SDK works on it on the path CDP takes. If a Boot or SDK bump turns that test red, override Boot's `httpclient5.version` and `httpcore5.version` properties together, to the pair the SDK release names.
+
+Three checks go red on a broken pair:
+
+- `HttpClientPairTest` reads the `httpcore5` version the `httpclient5` on the classpath was built against, from its `META-INF/DEPENDENCIES`, and fails when the `httpcore5` or `httpcore5-h2` on the classpath is older. That catches a lone override of one of Boot's properties, which every path in the tree then agrees on.
+- The `http-client-convergence` Maven Enforcer execution fails `mvn verify` when one HttpComponents or AWS SDK artifact resolves to two versions in the tree, such as a hand-pinned `httpclient5` beside the one `apache5-client` brings. It does not see a lone property override, which is why the test above exists.
+- `AwsThroughCdpProxyIT` calls the application's S3 and SNS clients over HTTPS to Floci through a Squid proxy, the path CDP takes, and checks Squid's access log for the CONNECT tunnel to Floci. A pair the SDK cannot run on, such as `httpclient5` 5.7 on `httpcore5` 5.4.4, fails it with `NoSuchFieldError`, though it passes every plain-HTTP test. A client that skips the proxy fails it too. Squid's `read_timeout` is 2 seconds there, so an idle pooled tunnel closes and is logged while the test waits.
 
 ## Outbound proxy
 
