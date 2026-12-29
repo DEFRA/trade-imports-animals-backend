@@ -105,8 +105,8 @@ The browser uploads straight to cdp-uploader, so the uploaded bytes never arrive
 
 ### Test container images
 
-- Each image an integration test starts is named once, in `src/test/resources/containers/<name>.Dockerfile`, a single `FROM` line Dependabot's `docker` ecosystem moves. Tests read it with `ContainerImages.named("<name>")`, and the `containerImageFromDockerfile` Checkstyle rule refuses an image written in Java. `ContainerImagesTest` fails on a `latest` or missing tag.
-- Floci runs the version the workspace stack pins in `docker/stack/infrastructure.compose.yml`, so the tests and the stack agree on AWS behaviour. Squid and cdp-uploader run the release `latest` pointed at when they were pinned.
+- Each image an integration test starts is named once, in `src/test/resources/containers/<name>.Dockerfile`, a single `FROM` line Dependabot's `docker` ecosystem moves. Tests read it with `ContainerImages.named("<name>")`, and the `containerImageFromDockerfile` Checkstyle rule refuses an image written in Java. `ContainerImagesTest` fails on a missing tag, on `latest`, and on a tag that is only a major or a major and minor, such as `7.0`, because the image behind it changes with each patch release.
+- Floci runs the version the workspace stack pins in `docker/stack/infrastructure.compose.yml`, so the tests and the stack agree on AWS behaviour. Mongo runs the release the stack's `mongo:7.0` pointed at when it was pinned. Squid and cdp-uploader run the release `latest` pointed at when they were pinned: for Squid that is `6.6-24.04_beta`, where `_beta` is Ubuntu's release channel, not a Squid beta. The `7.2-26.04` image does not log the line the tests wait for, so moving to it is a change to the test, not a tag bump.
 
 ## Integration test profile
 

@@ -31,10 +31,13 @@ class ContainerImagesTest {
 
     @ParameterizedTest
     @MethodSource("imageNames")
-    void named_returnsTheImageItsDockerfileNamesWithATagOtherThanLatest(String imageName) {
+    void named_returnsTheImageItsDockerfileNamesWithATagThatNamesOneRelease(String imageName) {
         DockerImageName image = ContainerImages.named(imageName);
 
-        assertThat(image.getVersionPart()).isNotBlank().isNotEqualTo("latest");
+        assertThat(image.getVersionPart())
+            .isNotBlank()
+            .isNotEqualTo("latest")
+            .doesNotMatch("\\d+(\\.\\d+)?");
     }
 
     @Test
