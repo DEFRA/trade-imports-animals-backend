@@ -56,10 +56,6 @@ app:
 # AWS configuration
 aws:
   region: ${AWS_REGION:eu-west-2}
-  sts:
-    token:
-      audience: ${STS_TOKEN_AUDIENCE:urn:ipaffs:api:dev}
-      expiration: ${STS_TOKEN_DURATION_SECONDS:3600}
   emf:
     enabled: ${AWS_EMF_ENABLED:true}
     environment: ${AWS_EMF_ENVIRONMENT:}

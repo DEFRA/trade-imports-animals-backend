@@ -29,8 +29,6 @@ class DocumentScanCallbackIT extends IntegrationBase {
     @DynamicPropertySource
     static void registerStubProperties(DynamicPropertyRegistry registry) {
         registry.add("cdp.s3.documents-bucket", () -> CdpUploaderTestSupport.DOCUMENTS_BUCKET);
-        registry.add("aws.sts.token.audience", () -> "test-audience");
-        registry.add("aws.sts.token.expiration", () -> "3600");
     }
 
     @Autowired
