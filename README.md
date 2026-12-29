@@ -86,7 +86,7 @@ You can use the CDP Terminal to access the environments' MongoDB.
 Unit tests (`*Test.java`) run with Surefire:
 
 ```bash
-mvn test
+./mvnw test
 ```
 
 Integration tests (`*IT.java`) start the full Spring Boot application against
@@ -94,7 +94,7 @@ Integration tests (`*IT.java`) start the full Spring Boot application against
 runs them after the unit tests, then JaCoCo checks coverage:
 
 ```bash
-mvn verify
+./mvnw verify
 ```
 
 ### Running
@@ -103,13 +103,13 @@ Run the application with the `local` Spring profile, which supplies a developmen
 default for `TRADE_IMPORTS_ANIMALS_BACKEND_BASE_URL`:
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=local
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 Or equivalently:
 
 ```bash
-SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
+SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
 ```
 
 Without the `local` profile the application reads `application.yml`, which resolves
@@ -121,7 +121,7 @@ profile, export the var manually first:
 
 ```bash
 export TRADE_IMPORTS_ANIMALS_BACKEND_BASE_URL=http://host.docker.internal:8085
-mvn spring-boot:run
+./mvnw spring-boot:run
 ```
 
 ### SonarCloud

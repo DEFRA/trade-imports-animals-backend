@@ -86,7 +86,25 @@ The browser uploads straight to cdp-uploader, so the uploaded bytes never arrive
 ## Build
 
 - `spring-boot-devtools` gives hot reload in the workspace's docker-compose dev stack (the `dev-run` stage). It is `optional`, so it never reaches a project that depends on this one, and Spring Boot's `repackage` leaves it out of the production jar.
-- Surefire and Failsafe both run tests with `@{argLine} -XX:+EnableDynamicAgentLoading`. The `@{argLine}` late-binds JaCoCo's `-javaagent`, which `prepare-agent` sets after the plugin configuration is read. `-XX:+EnableDynamicAgentLoading` stops the JDK warning when Mockito and ByteBuddy attach themselves as dynamic agents.
+- Surefire and Failsafe both run tests with `@{argLine} -javaagent:${org.mockito:mockito-core:jar}`. The `@{argLine}` late-binds JaCoCo's `-javaagent`, which `prepare-agent` sets after the plugin configuration is read. The `dependency-paths` execution of `dependency:properties` sets the Mockito jar's path, so Mockito loads as an agent at start-up instead of attaching itself, which a future JDK will refuse.
+
+### Toolchain
+
+- The Maven wrapper (`mvnw`, `.mvn/wrapper/maven-wrapper.properties`) is the Maven every build runs: CI, the Dockerfile, `docker/dev-run.sh` and the commands in `README.md`. Dependabot's `maven` ecosystem moves the wrapper's `distributionUrl`. The `build-tools` Enforcer execution refuses a Maven older than 3.9.0 and a JDK older than `<java.version>`.
+- The Java major is written in three places that cannot read each other: `.java-version`, which CI's `setup-java` and local version managers read; `<java.version>` in `pom.xml`, which Spring Boot turns into the compiler's `release`; and the `amazoncorretto` tag in the Dockerfile, because the CDP build action passes no build arguments. `JavaVersionPinsTest` fails when they name different majors.
+- Every Dockerfile stage starts `FROM corretto`, a stage named once from a full `amazoncorretto` tag such as `25.0.5-alpine3.24`. Dependabot's `docker` ecosystem reads only a `FROM` line with a literal tag, so the tag cannot sit in an `ARG`.
+
+### Dependencies
+
+- `dependency:analyze-only` (execution `declared-dependencies`) runs before the tests and fails the build on a declared dependency nothing uses, or a used one the pom does not declare. It ignores the Spring Boot and Spring Cloud starters, ShedLock's Spring module and devtools, which bring code in at run time, and the libraries those starters and the declared AWS clients bring with them. A new library goes in the pom, and only goes in an ignore list when the same holds for it. It skips when `maven.test.skip` is set, because test-scope dependencies would then look unused.
+- `bcprov-jdk18on` is managed at `bouncycastle.version`, because `spring-cloud-starter` brings 1.80.x, which GHSA-9pwp-9qqc-pr26 and GHSA-qp49-qgx5-5m26 affect, and importing the Spring Cloud BOM does not move it. The `dependency-convergence` Enforcer execution bans anything older than 1.87, so dropping the management fails the build.
+- Each version family takes its version from one property: `amazon.awssdk.version` for the AWS SDK BOM, `spring-cloud.version` for the Spring Cloud BOM, `testcontainers.version`, `shedlock.version`, `mapstruct.version` and `lombok.version`.
+- Publish submits the resolved Maven tree to GitHub's dependency graph, so Dependabot alerts cover transitive dependencies. Each pull request submits its own tree and runs dependency review, which fails on a critical advisory in a dependency the pull request adds or moves. Dependabot and fork pull requests get a read-only token and skip the review.
+
+### Test container images
+
+- Each image an integration test starts is named once, in `src/test/resources/containers/<name>.Dockerfile`, a single `FROM` line Dependabot's `docker` ecosystem moves. Tests read it with `ContainerImages.named("<name>")`, and the `containerImageFromDockerfile` Checkstyle rule refuses an image written in Java. `ContainerImagesTest` fails on a `latest` or missing tag.
+- Floci runs the version the workspace stack pins in `docker/stack/infrastructure.compose.yml`, so the tests and the stack agree on AWS behaviour. Squid and cdp-uploader run the release `latest` pointed at when they were pinned.
 
 ## Integration test profile
 
