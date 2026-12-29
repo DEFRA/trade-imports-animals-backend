@@ -7,11 +7,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.retry.RetryMode;
+import software.amazon.awssdk.http.apache5.Apache5HttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
@@ -31,6 +33,7 @@ import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Slf4j
 @Configuration
+@DependsOn("proxyConfig")
 public class AwsConfig {
 
     private final String region;
@@ -72,6 +75,7 @@ public class AwsConfig {
     @Bean
     public S3Client s3Client() {
         S3ClientBuilder builder = S3Client.builder()
+            .httpClientBuilder(Apache5HttpClient.builder())
             .region(Region.of(region))
             .credentialsProvider(resolveCredentialsProvider())
             .overrideConfiguration(c -> c
@@ -85,6 +89,7 @@ public class AwsConfig {
     @Bean
     public SnsClient snsClient() {
         SnsClientBuilder builder = SnsClient.builder()
+            .httpClientBuilder(Apache5HttpClient.builder())
             .region(Region.of(region))
             .credentialsProvider(resolveCredentialsProvider())
             .overrideConfiguration(c -> c
@@ -99,6 +104,7 @@ public class AwsConfig {
 
     private StsClient stsClient() {
         return StsClient.builder()
+            .httpClientBuilder(Apache5HttpClient.builder())
             .region(Region.of(region))
             .credentialsProvider(DefaultCredentialsProvider.builder().build())
             .build();
