@@ -131,6 +131,27 @@ updates:
       - dependency-name: 'org.springframework.cloud:spring-cloud-dependencies'
         versions:
           - '[2025.1.0,2027.0.0)'
+      # held: org.apache.tomcat.embed:tomcat-embed-core, since 2026-12-30
+      # Spring Boot 3.5 runs Tomcat 10.1. Each service sets tomcat.version to
+      # the newest 10.1 patch, and Tomcat 10.2 and 11 need Spring Boot 4,
+      # which waits on EUDPA-852
+      # Failing test: Spring Boot 3.5 supports only Tomcat 10.1
+      # Lift it with tim deps lift when a newer
+      # org.apache.tomcat.embed:tomcat-embed-core or
+      # org.springframework.boot:spring-boot-starter-parent clears it.
+      - dependency-name: 'org.apache.tomcat.embed:tomcat-embed-core'
+        versions:
+          - '[10.2.0,)'
+      # held: io.netty:netty-bom, since 2026-12-30
+      # Spring Boot 3.5 runs Netty 4.1. Each service with Netty sets
+      # netty.version to the newest 4.1 patch, and Netty 4.2 needs Spring Boot
+      # 4, which waits on EUDPA-852
+      # Failing test: Spring Boot 3.5 supports only Netty 4.1
+      # Lift it with tim deps lift when a newer io.netty:netty-bom or
+      # org.springframework.boot:spring-boot-starter-parent clears it.
+      - dependency-name: 'io.netty:netty-bom'
+        versions:
+          - '[4.2.0.Final,)'
 
     # Wait 7 days after a release before proposing it, so a broken release is
     # usually withdrawn first.
