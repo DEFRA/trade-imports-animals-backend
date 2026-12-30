@@ -27,12 +27,26 @@
     <amazon.awssdk.version>2.61.7</amazon.awssdk.version>
     <shedlock.version>7.13.0</shedlock.version>
     <lombok.version>1.18.48</lombok.version>
+    <tomcat.version>10.1.63</tomcat.version>
+    <netty.version>4.1.142.Final</netty.version>
     <testcontainers.version>2.0.5</testcontainers.version>
     <maven-dependency-plugin.version>3.9.0</maven-dependency-plugin.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-core</artifactId>
+        <version>${tomcat.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.netty</groupId>
+        <artifactId>netty-bom</artifactId>
+        <version>${netty.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>bom</artifactId>
