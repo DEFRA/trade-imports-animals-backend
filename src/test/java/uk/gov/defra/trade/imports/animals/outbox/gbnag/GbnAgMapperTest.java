@@ -1220,8 +1220,6 @@ class GbnAgMapperTest {
             .containsOnly(tuple(null, null));
     }
 
-    // The frontend keeps a code entered before the trader answered "no", so a stored code alone
-    // must not reach the event.
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"no", "No", "false"})

@@ -26,7 +26,14 @@ public final class NotificationTestData {
 
     public static List<Commodity> germinalCommodities() {
         return List.of(
-            bosTaurusGerminalCommodity(bosTaurusGerminalSpecies().quantity(40).build()),
+            Commodity.builder()
+                .name("05111000")
+                .commodityCode("05111000")
+                .temperature("chilled")
+                .species(List.of(
+                    Species.builder().value("1148346").text("Bos taurus").commonName("Domestic Cattle")
+                        .quantity(40).noOfPackages(2).totalGrossWeight(new BigDecimal("24.50")).build()))
+                .build(),
             Commodity.builder()
                 .name("05119985")
                 .commodityCode("05119985")
@@ -35,24 +42,6 @@ public final class NotificationTestData {
                     Species.builder().value("749313").text("Bubalus bubalis").commonName("Water Buffalo")
                         .quantity(7).noOfPackages(1).totalGrossWeight(new BigDecimal("3.10")).build()))
                 .build());
-    }
-
-    private static Species.SpeciesBuilder bosTaurusGerminalSpecies() {
-        return Species.builder()
-            .value("1148346")
-            .text("Bos taurus")
-            .commonName("Domestic Cattle")
-            .noOfPackages(2)
-            .totalGrossWeight(new BigDecimal("24.50"));
-    }
-
-    private static Commodity bosTaurusGerminalCommodity(Species species) {
-        return Commodity.builder()
-            .name("05111000")
-            .commodityCode("05111000")
-            .temperature("chilled")
-            .species(List.of(species))
-            .build();
     }
 
     public static List<ConsignmentParty> consignors() {

@@ -46,19 +46,6 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.Origin;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 
-/**
- * Base class for Spring Boot integration tests, activating the {@code integration-test} profile
- * on a random port and starting two shared Testcontainers in a static block: a
- * {@link OAuthMockServerContainer mock OAuth2 server} (token + JWKS issuer) and a MongoDB
- * container wired in via {@code spring.data.mongodb.uri}.
- *
- * <p>{@link #webClient(String)} returns a {@link WebTestClient} pre-authenticated with a token
- * minted by the mock OAuth server using {@code clientType} as the {@code client_id}; the token
- * is decided by the {@code /integration/oauth2-mock-server.json} fixture.
- * {@link #webClient(String)} also sends
- * {@link TraderOrganisationHeaderFilter#ORGANISATION_ID_HEADER} defaulting to
- * {@link #DEFAULT_TRADER_ORG_ID}.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("integration-test")
 public abstract class IntegrationBase {

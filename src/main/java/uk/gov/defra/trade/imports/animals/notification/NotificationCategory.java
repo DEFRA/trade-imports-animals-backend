@@ -7,8 +7,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The kind of import a notification is, written and read as the id of the frontend set that
- * creates it. A notification stored with no category counts as {@link #LIVE_ANIMALS}.
+ * The kind of import a notification is. A notification stored with no category counts as
+ * {@link #LIVE_ANIMALS}.
  */
 public enum NotificationCategory {
 
@@ -21,7 +21,6 @@ public enum NotificationCategory {
         this.setId = setId;
     }
 
-    /** Returns the category named by a frontend set id, failing for an unknown id. */
     @JsonCreator
     public static NotificationCategory fromSetId(String setId) {
         return Arrays.stream(values())
@@ -30,7 +29,6 @@ public enum NotificationCategory {
             .orElseThrow(() -> new IllegalArgumentException("Unknown notification category: " + setId));
     }
 
-    /** Returns the frontend set id this category is written and read as. */
     @JsonValue
     public String setId() {
         return setId;

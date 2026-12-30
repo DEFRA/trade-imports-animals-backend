@@ -8,10 +8,6 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import org.bson.Document;
 
-/**
- * Inbound request shape: the {@code notification} member of {@link SaveNotificationDto}. Create
- * reads its category; replace ignores it.
- */
 @Data
 @SuperBuilder(toBuilder = true)
 @NoArgsConstructor

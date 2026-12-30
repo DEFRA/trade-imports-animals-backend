@@ -15,6 +15,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
@@ -174,7 +175,7 @@ class NotificationIT extends IntegrationBase {
         webClient("NoAuth").post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(notificationDto2)).exchange();
         webClient("NoAuth").post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(notificationDto3)).exchange();
 
-        // When — page-size is 2 in integration-test profile, so page 0 has 2 items
+        // When
         NotificationPageResponse page0 = findAllNotificationsPage(1);
         NotificationPageResponse page1 = findAllNotificationsPage(2);
 
@@ -277,7 +278,7 @@ class NotificationIT extends IntegrationBase {
             .exchange()
             .expectStatus().isOk();
 
-        // When — page-size is 2 in integration-test profile; all 3 fit across 2 pages
+        // When
         NotificationPageResponse page0 = findAllNotificationsPage(1);
         NotificationPageResponse page1 = findAllNotificationsPage(2);
 
@@ -361,7 +362,7 @@ class NotificationIT extends IntegrationBase {
             .exchange()
             .expectStatus().isOk();
 
-        // When — page-size=2; ascending sort must place nulls first (NULLS FIRST)
+        // When — ascending sort must place nulls first (NULLS FIRST)
         NotificationPageResponse page0 = findAllNotificationsPage(1, "arrivalDate,asc");
         NotificationPageResponse page1 = findAllNotificationsPage(2, "arrivalDate,asc");
 
@@ -406,7 +407,7 @@ class NotificationIT extends IntegrationBase {
             .exchange()
             .expectStatus().isOk();
 
-        // When — page-size=2; descending sort must place nulls last (NULLS LAST)
+        // When — descending sort must place nulls last (NULLS LAST)
         NotificationPageResponse page0 = findAllNotificationsPage(1, "arrivalDate,desc");
         NotificationPageResponse page1 = findAllNotificationsPage(2, "arrivalDate,desc");
 
@@ -451,7 +452,7 @@ class NotificationIT extends IntegrationBase {
 
         submit(submittedRef);
 
-        // When — page-size=2 in test profile
+        // When
         NotificationPageResponse page0 = findAllNotificationsPage(1);
         NotificationPageResponse page1 = findAllNotificationsPage(2);
 
@@ -761,7 +762,7 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldCarryTheStoredPartyLiteral_onTheOutboxEvent() {
-        // Given — a notification whose consignor is a literal copy, as the frontend stores it
+        // Given — a notification whose consignor is a literal copy
         String referenceNumber = createNotificationWithLiteralConsignor();
 
         // When
@@ -781,7 +782,6 @@ class NotificationIT extends IntegrationBase {
                 .containsEntry("emailURIUniversalCommunication", "astra@example.com")
                 .containsEntry("telephoneUniversalCommunication", "+41 22 000 0000"));
 
-        // And — storage keeps the literal the frontend supplied
         NotificationAggregate stored = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
             .orElseThrow();
         assertThat(stored.getNotification().getConsignor()).isEqualTo(literalConsignor());
@@ -817,7 +817,6 @@ class NotificationIT extends IntegrationBase {
             Filters.eq("referenceNumber", referenceNumber),
             Updates.set("notification.commodities.0.typeOfCommodity", "Domestic"));
 
-        // When — the stored draft is saved again by a client that still sends the field
         Document rawNotification = saveRawAndReadStoredNotification(referenceNumber, Map.of(
             "commodities", List.of(Map.of("name", "Live cattle", "typeOfCommodity", "Domestic"))));
         submitAs(referenceNumber, DEFAULT_TRADER_ORG_ID);
@@ -827,7 +826,6 @@ class NotificationIT extends IntegrationBase {
             .isEqualTo(NotificationStatus.SUBMITTED);
         assertThat(submittedOutboxEvent().getData().toString()).doesNotContain("typeOfCommodity");
 
-        // And — the re-save sheds the field from the stored document
         assertThat(rawNotification.getList("commodities", Document.class)).singleElement()
             .satisfies(commodity -> assertThat(commodity).doesNotContainKey("typeOfCommodity"));
     }
@@ -1678,7 +1676,7 @@ class NotificationIT extends IntegrationBase {
 
         NotificationDto edit = createNotificationDto("FR", "Live cattle");
         edit.setFulfilments(List.of(inProgressFulfilment));
-        putWhileAmending(referenceNumber, edit);
+        putReplacement(referenceNumber, edit);
 
         Long amendVersion = currentConcurrencyToken(referenceNumber);
 
@@ -1859,7 +1857,7 @@ class NotificationIT extends IntegrationBase {
     void findFulfilments_shouldReportAnswersDiffering_whenANotificationAnswerChangesDuringAmendment() {
         String referenceNumber = startAmendment();
 
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
 
         assertThat(answersDifferFromSubmitted(referenceNumber)).isTrue();
     }
@@ -1870,7 +1868,7 @@ class NotificationIT extends IntegrationBase {
         NotificationDto fulfilmentsOnlyChange = sourceNotificationWithAllOperators();
         fulfilmentsOnlyChange.setFulfilments(List.of(new Document("obligationId", "edited")));
 
-        putWhileAmending(referenceNumber, fulfilmentsOnlyChange);
+        putReplacement(referenceNumber, fulfilmentsOnlyChange);
 
         assertThat(answersDifferFromSubmitted(referenceNumber)).isFalse();
     }
@@ -1878,9 +1876,9 @@ class NotificationIT extends IntegrationBase {
     @Test
     void findFulfilments_shouldReportAnswersNotDiffering_whenTheChangedAnswerIsReverted() {
         String referenceNumber = startAmendment();
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
 
-        putWhileAmending(referenceNumber, sourceNotificationWithAllOperators());
+        putReplacement(referenceNumber, sourceNotificationWithAllOperators());
 
         assertThat(answersDifferFromSubmitted(referenceNumber)).isFalse();
     }
@@ -1888,7 +1886,7 @@ class NotificationIT extends IntegrationBase {
     @Test
     void submit_shouldSetTheAnswersDifferFlagFalse_whenAnAmendmentIsResubmitted() {
         String referenceNumber = startAmendment();
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
 
         submit(referenceNumber);
 
@@ -1899,7 +1897,7 @@ class NotificationIT extends IntegrationBase {
     @Test
     void cancelAmend_shouldReportAnswersNotDiffering_whenAChangedAmendmentIsCancelled() {
         String referenceNumber = startAmendment();
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
         assertThat(answersDifferFromSubmitted(referenceNumber)).isTrue();
 
         webClient("NoAuth")
@@ -2176,7 +2174,6 @@ class NotificationIT extends IntegrationBase {
         return referenceNumber;
     }
 
-    /** The consignor as the frontend stores it: a literal copy of the picked address. */
     private static ConsignmentParty literalConsignor() {
         return ConsignmentParty.builder()
             .name("Astra Rosales")
@@ -2280,7 +2277,7 @@ class NotificationIT extends IntegrationBase {
         return referenceNumber;
     }
 
-    private void putWhileAmending(String referenceNumber, NotificationDto dto) {
+    private void putReplacement(String referenceNumber, NotificationDto dto) {
         dto.setReferenceNumber(referenceNumber);
         dto.setConcurrencyToken(currentConcurrencyToken(referenceNumber));
         webClient("NoAuth")
@@ -2289,23 +2286,28 @@ class NotificationIT extends IntegrationBase {
             .exchange().expectStatus().isOk();
     }
 
-    private void changeInternalReferenceWhileAmending(String referenceNumber) {
+    private void changeInternalReference(String referenceNumber) {
         NotificationDto internalReferenceChange = sourceNotificationWithAllOperators();
         internalReferenceChange.getOrigin().setInternalReference("EDITED-REF");
-        putWhileAmending(referenceNumber, internalReferenceChange);
+        putReplacement(referenceNumber, internalReferenceChange);
     }
 
-    private boolean answersDifferFromSubmitted(String referenceNumber) {
-        Map<?, ?> fulfilmentsView = webClient("NoAuth")
+    private Map<String, Object> fulfilmentsView(String referenceNumber) {
+        Map<String, Object> view = webClient("NoAuth")
             .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/fulfilments", referenceNumber)
             .exchange()
             .expectStatus().isOk()
-            .expectBody(Map.class)
+            .expectBody(new ParameterizedTypeReference<Map<String, Object>>() { })
             .returnResult()
             .getResponseBody();
-        assertThat(fulfilmentsView).isNotNull();
-        assertThat(fulfilmentsView.get("answersDifferFromSubmitted")).isInstanceOf(Boolean.class);
-        return (Boolean) fulfilmentsView.get("answersDifferFromSubmitted");
+        assertThat(view).isNotNull();
+        return view;
+    }
+
+    private boolean answersDifferFromSubmitted(String referenceNumber) {
+        Object answersDiffer = fulfilmentsView(referenceNumber).get("answersDifferFromSubmitted");
+        assertThat(answersDiffer).isInstanceOf(Boolean.class);
+        return (Boolean) answersDiffer;
     }
 
     @Test
@@ -2324,7 +2326,7 @@ class NotificationIT extends IntegrationBase {
 
         NotificationDto replacement = sourceNotificationWithAllOperators();
         replacement.setCategory(NotificationCategory.LIVE_ANIMALS);
-        putWhileAmending(referenceNumber, replacement);
+        putReplacement(referenceNumber, replacement);
         assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
 
         submit(referenceNumber);
@@ -2374,7 +2376,7 @@ class NotificationIT extends IntegrationBase {
         String referenceNumber = createDraftReference();
 
         NotificationDto replacement = sourceNotificationWithAllOperators();
-        putWhileAmending(referenceNumber, replacement);
+        putReplacement(referenceNumber, replacement);
         submit(referenceNumber);
 
         assertThat(fulfilmentsCategory(referenceNumber)).isEqualTo("live-animals");
@@ -2450,7 +2452,7 @@ class NotificationIT extends IntegrationBase {
         NotificationAggregate source = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
         String sourceReference = source.getReferenceNumber();
 
-        putWhileAmending(sourceReference, sourceNotificationWithAllOperators());
+        putReplacement(sourceReference, sourceNotificationWithAllOperators());
         submit(sourceReference);
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", sourceReference)
@@ -2575,11 +2577,7 @@ class NotificationIT extends IntegrationBase {
     }
 
     private String fulfilmentsCategory(String referenceNumber) {
-        Map<?, ?> view = webClient("NoAuth")
-            .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/fulfilments", referenceNumber)
-            .exchange().expectStatus().isOk()
-            .expectBody(Map.class).returnResult().getResponseBody();
-        return (String) view.get("category");
+        return (String) fulfilmentsView(referenceNumber).get("category");
     }
 
     private NotificationPageResponse findNotificationsIn(String category, String referenceNumber) {

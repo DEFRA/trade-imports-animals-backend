@@ -26,10 +26,6 @@ import uk.gov.defra.trade.imports.animals.notification.ReferenceNumberPageRespon
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 
-/**
- * The notification endpoints only the administration service calls, end to end:
- * the hard delete, the clear, the reference-number listing and the outbox-event listing.
- */
 class AdminNotificationIT extends IntegrationBase {
 
     private static final String ADMIN_SECRET_HEADER = "Trade-Imports-Animals-Admin-Secret";
@@ -318,7 +314,7 @@ class AdminNotificationIT extends IntegrationBase {
 
     @Test
     void findAllReferenceNumbers_shouldPageOnlyReferenceNumbersAcrossPages() {
-        // Given — create three notifications; page-size is 2 in integration profile
+        // Given — create three notifications
         String ref1 = createDraftReference();
 
         String ref2 = createDraftReference(createNotificationDto("IE", "Live sheep"));
@@ -349,7 +345,7 @@ class AdminNotificationIT extends IntegrationBase {
 
     @Test
     void findAllReferenceNumbers_shouldReturnEmptyContentForOutOfRangePage() {
-        // Given — one notification (page-size 2 ⇒ totalPages 1)
+        // Given — one notification
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT)
             .bodyValue(SaveNotificationDto.of(createNotificationDto("GB", "Live cattle")))

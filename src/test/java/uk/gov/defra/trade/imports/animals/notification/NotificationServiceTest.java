@@ -2810,7 +2810,7 @@ class NotificationServiceTest {
         }
 
         @Test
-        void saveNotification_shouldLogOnlyTheSavedReferenceAndCategory_whenCreating() {
+        void saveNotification_shouldLogTheSkippedCreatedEventThenTheSavedReferenceAndCategory_whenCreatingAGerminalNotification() {
             when(referenceNumberGenerator.generate()).thenReturn(REFERENCE);
             when(notificationRepository.save(any(NotificationAggregate.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -2846,6 +2846,8 @@ class NotificationServiceTest {
     @Nested
     class GerminalProductsNotificationWritesNoOutboxEvent {
 
+        private static final String SKIP_MESSAGE = "Notification category writes no outbox event";
+
         private final Actor trader = Actor.builder().organisationId(ORG_ID).build();
 
         @BeforeEach
@@ -2853,8 +2855,6 @@ class NotificationServiceTest {
             lenient().when(notificationRepository.save(any(NotificationAggregate.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
         }
-
-        private static final String SKIP_MESSAGE = "Notification category writes no outbox event";
 
         private List<LoggedLine> skipLinesLoggedDuring(ThrowingRunnable action) {
             return loggedLinesOf(loggedBy(NotificationService.class, action)).stream()
