@@ -25,6 +25,7 @@ import org.springframework.web.client.RestClient;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
+import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
@@ -87,7 +88,7 @@ public abstract class IntegrationBase {
     @Value(RequestTracingFilter.TRACE_ID_HEADER_PROPERTY)
     protected String traceIdHeader;
 
-    protected static final DockerImageName MONGO_IMAGE = DockerImageName.parse("mongo:7.0");
+    protected static final DockerImageName MONGO_IMAGE = ContainerImages.named("mongo");
 
     static final OAuthMockServerContainer OAUTH_CONTAINER = new OAuthMockServerContainer();
 

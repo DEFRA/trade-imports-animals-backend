@@ -20,29 +20,36 @@
 
   <properties>
     <java.version>25</java.version>
-    <maven.compiler.source>25</maven.compiler.source>
-    <maven.compiler.target>25</maven.compiler.target>
-    <jjwt.version>0.13.0</jjwt.version>
     <mapstruct.version>1.7.0</mapstruct.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <sonar.organization>defra</sonar.organization>
     <amazon.awssdk.version>2.61.7</amazon.awssdk.version>
+    <shedlock.version>7.13.0</shedlock.version>
+    <lombok.version>1.18.48</lombok.version>
+    <tomcat.version>10.1.63</tomcat.version>
+    <netty.version>4.1.142.Final</netty.version>
     <testcontainers.version>2.0.5</testcontainers.version>
+    <maven-dependency-plugin.version>3.9.0</maven-dependency-plugin.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <groupId>software.amazon.awssdk</groupId>
-        <artifactId>bom</artifactId>
-        <version>${amazon.awssdk.version}</version>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-core</artifactId>
+        <version>${tomcat.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.netty</groupId>
+        <artifactId>netty-bom</artifactId>
+        <version>${netty.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
       <dependency>
-        <groupId>org.springframework.cloud</groupId>
-        <artifactId>spring-cloud-dependencies</artifactId>
-        <version>2025.0.3</version>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>bom</artifactId>
+        <version>${amazon.awssdk.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
@@ -71,10 +78,6 @@
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
     <dependency>
-      <groupId>org.springframework.cloud</groupId>
-      <artifactId>spring-cloud-starter-openfeign</artifactId>
-    </dependency>
-    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-validation</artifactId>
     </dependency>
@@ -88,10 +91,6 @@
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-webflux</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-cache</artifactId>
     </dependency>
     <dependency>
@@ -102,7 +101,6 @@
     <dependency>
       <groupId>org.projectlombok</groupId>
       <artifactId>lombok</artifactId>
-      <version>1.18.48</version>
       <scope>provided</scope>
       <optional>true</optional>
     </dependency>
@@ -143,8 +141,8 @@
     </dependency>
     
     <dependency>
-      <groupId>com.fasterxml.jackson.datatype</groupId>
-      <artifactId>jackson-datatype-jsr310</artifactId>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-lang3</artifactId>
     </dependency>
 
     <dependency>
@@ -170,34 +168,14 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.jsonwebtoken</groupId>
-      <artifactId>jjwt-api</artifactId>
-      <version>${jjwt.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>io.jsonwebtoken</groupId>
-      <artifactId>jjwt-impl</artifactId>
-      <version>${jjwt.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>io.jsonwebtoken</groupId>
-      <artifactId>jjwt-jackson</artifactId>
-      <version>${jjwt.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>com.nimbusds</groupId>
-      <artifactId>nimbus-jose-jwt</artifactId>
-      <version>10.11.1</version>
-    </dependency>
-    <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>
-      <version>7.13.0</version>
+      <version>${shedlock.version}</version>
     </dependency>
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-provider-mongo</artifactId>
-      <version>7.13.0</version>
+      <version>${shedlock.version}</version>
     </dependency>
 
     <!-- Testing -->
@@ -208,7 +186,7 @@
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-testcontainers</artifactId>
+      <artifactId>spring-boot-starter-webflux</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -222,18 +200,13 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>org.testcontainers</groupId>
-      <artifactId>testcontainers-junit-jupiter</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
       <groupId>org.awaitility</groupId>
       <artifactId>awaitility</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>io.floci</groupId>
-      <artifactId>testcontainers-floci</artifactId>
+      <artifactId>testcontainers-floci-aws</artifactId>
       <version>2.19.0</version>
       <scope>test</scope>
     </dependency>
@@ -250,7 +223,23 @@
         <artifactId>maven-enforcer-plugin</artifactId>
         <executions>
           <execution>
-            <id>http-client-convergence</id>
+            <id>build-tools</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <requireMavenVersion>
+                  <version>[3.9.0,)</version>
+                </requireMavenVersion>
+                <requireJavaVersion>
+                  <version>[${java.version},)</version>
+                </requireJavaVersion>
+              </rules>
+            </configuration>
+          </execution>
+          <execution>
+            <id>dependency-convergence</id>
             <goals>
               <goal>enforce</goal>
             </goals>
@@ -261,10 +250,28 @@
                     <include>org.apache.httpcomponents.client5:*</include>
                     <include>org.apache.httpcomponents.core5:*</include>
                     <include>software.amazon.awssdk:*</include>
+                    <include>com.fasterxml.jackson.core:*</include>
+                    <include>com.fasterxml.jackson.datatype:*</include>
+                    <include>com.fasterxml.jackson.module:*</include>
+                    <include>com.fasterxml.jackson.dataformat:*</include>
+                    <include>net.javacrumbs.shedlock:*</include>
                   </includes>
                 </dependencyConvergence>
               </rules>
             </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>${maven-dependency-plugin.version}</version>
+        <executions>
+          <execution>
+            <id>dependency-paths</id>
+            <goals>
+              <goal>properties</goal>
+            </goals>
           </execution>
         </executions>
       </plugin>
@@ -293,7 +300,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+          <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
           <systemPropertyVariables>
             <ecs.log.name>unit</ecs.log.name>
           </systemPropertyVariables>
@@ -312,7 +319,7 @@
         </executions>
         <configuration>
           <skipTests>${skipTests}</skipTests>
-          <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+          <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
           <systemPropertyVariables>
             <ecs.log.name>integration</ecs.log.name>
           </systemPropertyVariables>
@@ -364,13 +371,11 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.16.0</version>
         <configuration>
-          <source>25</source>
-          <target>25</target>
           <annotationProcessorPaths>
             <path>
               <groupId>org.projectlombok</groupId>
               <artifactId>lombok</artifactId>
-              <version>1.18.48</version>
+              <version>${lombok.version}</version>
             </path>
             <path>
               <groupId>org.mapstruct</groupId>

@@ -4,8 +4,8 @@ Spring Boot service that stores animals import notifications and publishes their
 
 ## Checks
 
-- `mvn verify` runs unit tests, integration tests (needs Docker) and the coverage gate.
-- Checkstyle runs in the `validate` phase with `config/checkstyle/code-quality.xml`. Run it alone with `mvn checkstyle:check@code-quality`.
+- `./mvnw verify` runs unit tests, integration tests (needs Docker) and the coverage gate.
+- Checkstyle runs in the `validate` phase with `config/checkstyle/code-quality.xml`. Run it alone with `./mvnw checkstyle:check@code-quality`.
 
 ## Code quality
 

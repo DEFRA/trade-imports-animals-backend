@@ -7,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.DependsOn;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -28,26 +27,28 @@ import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
 @Slf4j
 @Configuration
-@DependsOn("proxyConfig")
 public class AwsConfig {
 
     private final String region;
     private final AppAwsConfig appAwsConfig;
     private final ExternalCallRecorder externalCallRecorder;
+    private final ProxyConfig proxyConfig;
 
     public AwsConfig(
         @Value("${aws.region}") String region,
         AppAwsConfig appAwsConfig,
-        ExternalCallRecorder externalCallRecorder) {
+        ExternalCallRecorder externalCallRecorder,
+        ProxyConfig proxyConfig) {
         this.region = region;
         this.appAwsConfig = appAwsConfig;
         this.externalCallRecorder = externalCallRecorder;
+        this.proxyConfig = proxyConfig;
     }
 
     @Bean
     public S3Client s3Client() {
         S3ClientBuilder builder = S3Client.builder()
-            .httpClientBuilder(Apache5HttpClient.builder())
+            .httpClientBuilder(httpClientBuilder())
             .region(Region.of(region))
             .credentialsProvider(resolveCredentialsProvider())
             .overrideConfiguration(c -> c
@@ -61,7 +62,7 @@ public class AwsConfig {
     @Bean
     public SnsClient snsClient() {
         SnsClientBuilder builder = SnsClient.builder()
-            .httpClientBuilder(Apache5HttpClient.builder())
+            .httpClientBuilder(httpClientBuilder())
             .region(Region.of(region))
             .credentialsProvider(resolveCredentialsProvider())
             .overrideConfiguration(c -> c
@@ -72,6 +73,10 @@ public class AwsConfig {
                     externalCallRecorder, Dependency.SNS, Set.of("publish"))));
         applyEndpointOverride(builder);
         return builder.build();
+    }
+
+    private Apache5HttpClient.Builder httpClientBuilder() {
+        return Apache5HttpClient.builder().proxyConfiguration(proxyConfig.awsProxyConfiguration());
     }
 
     private boolean hasEndpointOverride() {

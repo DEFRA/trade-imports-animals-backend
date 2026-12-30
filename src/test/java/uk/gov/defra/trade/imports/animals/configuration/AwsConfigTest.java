@@ -15,7 +15,7 @@ class AwsConfigTest {
     private static final String ENDPOINT = "http://floci.example:4566";
 
     private AwsConfig awsConfigWith(AppAwsConfig appAwsConfig) {
-        return new AwsConfig("eu-west-2", appAwsConfig, null);
+        return new AwsConfig("eu-west-2", appAwsConfig, null, new ProxyConfig(""));
     }
 
     @Test
