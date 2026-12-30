@@ -8,7 +8,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.output.Slf4jLogConsumer;
 import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.DockerImageName;
+import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeDefinition;
 import software.amazon.awssdk.services.dynamodb.model.BillingMode;
@@ -27,8 +27,6 @@ import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 
 final class CdpUploaderTestSupport {
 
-    static final String CDP_UPLOADER_IMAGE = "defradigital/cdp-uploader:latest";
-    static final String FLOCI_IMAGE = "floci/floci:latest";
 
     static final String FLOCI_ALIAS = "floci";
 
@@ -62,7 +60,7 @@ final class CdpUploaderTestSupport {
      */
     static GenericContainer<?> cdpUploaderContainer(
         Network network, String alias, String consumerBuckets, String region) {
-        return new GenericContainer<>(DockerImageName.parse(CDP_UPLOADER_IMAGE))
+        return new GenericContainer<>(ContainerImages.named("cdp-uploader"))
             .withExposedPorts(CDP_UPLOADER_PORT)
             .withNetwork(network)
             .withNetworkAliases(alias)
@@ -91,7 +89,7 @@ final class CdpUploaderTestSupport {
      * enables every emulated AWS service by default, so no per-service selector is needed.
      */
     static FlociContainer flociContainer(Network network, String region) {
-        return new FlociContainer(DockerImageName.parse(FLOCI_IMAGE))
+        return new FlociContainer(ContainerImages.named("floci"))
             .withNetwork(network)
             .withNetworkAliases(FLOCI_ALIAS)
             .withRegion(region);

@@ -9,7 +9,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.net.Proxy;
 import java.net.ProxySelector;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +31,7 @@ import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.lifecycle.Startables;
-import org.testcontainers.utility.DockerImageName;
+import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.sns.SnsClient;
@@ -48,8 +50,6 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
     private static final byte[] DOCUMENT = "accompanying document".getBytes(StandardCharsets.UTF_8);
     private static final String TOPIC_NAME = "aws-through-cdp-proxy-it";
     private static final char[] TRUST_STORE_PASSWORD = "changeit".toCharArray();
-    private static final List<String> JVM_PROXY_PROPERTIES =
-        List.of("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort");
     private static final List<String> JVM_TRUST_STORE_PROPERTIES = List.of(
         "javax.net.ssl.trustStore", "javax.net.ssl.trustStorePassword", "javax.net.ssl.trustStoreType");
 
@@ -57,7 +57,7 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
 
     @SuppressWarnings("resource")
     private static final FlociContainer FLOCI = new FlociContainer(
-        DockerImageName.parse("floci/floci:latest"))
+        ContainerImages.named("floci"))
         .withRegion(AWS_REGION)
         .withTlsConfig(tls -> tls.enabled(true).selfSigned(true).awsHttpsPort(HTTPS_PORT))
         .withNetwork(NETWORK)
@@ -65,7 +65,7 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
 
     @SuppressWarnings("resource")
     private static final GenericContainer<?> SQUID = new GenericContainer<>(
-        DockerImageName.parse("ubuntu/squid:latest"))
+        ContainerImages.named("squid"))
         .withNetwork(NETWORK)
         .withExposedPorts(SQUID_PORT)
         .withCopyToContainer(Transferable.of("""
@@ -75,9 +75,7 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
             access_log stdio:/var/log/squid/access.log
             read_timeout 2 seconds
             """), "/etc/squid/squid.conf")
-        .waitingFor(Wait.forLogMessage(".*Accepting HTTP Socket connections.*", 1));
-
-    private static final ProxySelector JVM_DEFAULT_PROXY_SELECTOR = ProxySelector.getDefault();
+        .waitingFor(Wait.forListeningPort());
 
     private static final String TOPIC_ARN;
 
@@ -93,15 +91,13 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
         registry.add("app.aws.endpoint-override", () -> "https://" + FLOCI_TLS_HOST);
         registry.add("app.aws.access-key-id", FLOCI::getAccessKey);
         registry.add("app.aws.secret-access-key", FLOCI::getSecretKey);
-        registry.add("cdp.proxyUrl",
+        registry.add("HTTP_PROXY",
             () -> "http://%s:%d".formatted(SQUID.getHost(), SQUID.getMappedPort(SQUID_PORT)));
     }
 
     @AfterAll
-    static void restoreJvmNetworking() {
-        JVM_PROXY_PROPERTIES.forEach(System::clearProperty);
+    static void restoreJvmTrustStore() {
         JVM_TRUST_STORE_PROPERTIES.forEach(System::clearProperty);
-        ProxySelector.setDefault(JVM_DEFAULT_PROXY_SELECTOR);
     }
 
     @Autowired
@@ -109,6 +105,14 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
 
     @Autowired
     private SnsClient snsClient;
+
+    @Test
+    void startup_withHttpProxySet_leavesTheJvmWideProxySettingsUnset() {
+        assertThat(List.of("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort"))
+            .allSatisfy(property -> assertThat(System.getProperty(property)).as(property).isNull());
+        assertThat(ProxySelector.getDefault().select(URI.create("https://" + FLOCI_TLS_HOST)))
+            .containsExactly(Proxy.NO_PROXY);
+    }
 
     @Test
     void streamToOutput_shouldStreamTheDocument_whenS3IsReachedOverHttpsThroughTheProxy() throws Exception {
