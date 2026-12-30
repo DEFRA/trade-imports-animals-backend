@@ -1,22 +1,24 @@
 package uk.gov.defra.trade.imports.animals.integration.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static uk.gov.defra.trade.imports.animals.testsupport.PublishedEventSchemaUris.publishedEventSchemaUri;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import software.amazon.awssdk.services.sqs.model.Message;
+import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
+import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxPublishService;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 
 /**
  * End-to-end integration test for the outbox SNS relay against Floci.
@@ -27,6 +29,9 @@ class OutboxPollerIT extends OutboxIntegrationBase {
 
     @Autowired
     private OutboxPublishService outboxPublishService;
+
+    @Autowired
+    private OutboxConfig outboxConfig;
 
     @Test
     void publishUnpublishedEvents_shouldDeliverToSnsAndMarkPublishedAt() throws Exception {
@@ -56,9 +61,16 @@ class OutboxPollerIT extends OutboxIntegrationBase {
         assertThat(publishedMessage.get("timestamp")).isNotNull();
         assertThat(publishedMessage.get("metadata").get("correlationId").asText())
             .isEqualTo(TRACE_PREFIX + "001");
-        assertThat(publishedMessage.get("metadata").get("schemaVersion").asText()).isEqualTo("1");
+        assertThat(publishedMessage.get("metadata").get("schemaVersion").asText())
+            .isEqualTo("1.0.0");
+        String submittedSchemaUri = publishedEventSchemaUri(
+            outboxConfig, "gbn-ag-event-notification-submitted-v1.schema.json");
+        assertThat(publishedMessage.get("metadata").get("schemaUri").asText())
+            .isEqualTo(submittedSchemaUri);
         assertThat(publishedMessage.get("data").get("exchangedDocument").get("identifier")
             .asText()).isEqualTo(referenceNumber);
+        assertThat(publishedMessage.get("data").get("exchangedDocument").get("versionId")
+            .textValue()).isEqualTo("1");
         assertThat(publishedMessage.has("publishedAt")).isFalse();
 
         JsonNode attributes = snsEnvelope.get("MessageAttributes");
@@ -66,7 +78,37 @@ class OutboxPollerIT extends OutboxIntegrationBase {
             .isEqualTo("uk.gov.defra.imports.notification.NotificationSubmitted");
         assertThat(attributes.get("correlationId").get("Value").asText())
             .isEqualTo(TRACE_PREFIX + "001");
-        assertThat(attributes.get("schemaVersion").get("Value").asText()).isEqualTo("1");
+        assertThat(attributes.get("schemaVersion").get("Value").asText()).isEqualTo("1.0.0");
+        assertThat(attributes.get("schemaUri").get("Value").asText()).isEqualTo(submittedSchemaUri);
+    }
+
+    @Test
+    void publishUnpublishedEvents_shouldDeliverStoredEventWithBlankAttributes() throws Exception {
+        OutboxEvent seeded = seedUnpublishedEventWithBlankAttributes("GBN-AG-26-BLANK1");
+
+        assertThat(outboxPublishService.publishUnpublishedEvents()).isEqualTo(1);
+
+        assertThat(outboxEventRepository.findById(seeded.getEventId()).orElseThrow().getPublishedAt())
+            .isNotNull();
+        assertOnlyEventTypeAttributeDelivered(awaitSqsMessage());
+    }
+
+    @Test
+    void publishUnpublishedEvents_shouldDeliverEventWithGeneratedCorrelationId_whenRequestHasNoTracingHeader()
+        throws Exception {
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT)
+            .bodyValue(SaveNotificationDto.of(minimalNotificationDto()))
+            .exchange().expectStatus().isOk();
+
+        OutboxEvent stored = outboxEventRepository.findAll().getFirst();
+        assertThat(stored.getMetadata().getCorrelationId()).isNotBlank();
+
+        assertThat(outboxPublishService.publishUnpublishedEvents()).isEqualTo(1);
+
+        JsonNode attributes = objectMapper.readTree(awaitSqsMessage().body()).get("MessageAttributes");
+        assertThat(attributes.get("correlationId").get("Value").asText())
+            .isEqualTo(stored.getMetadata().getCorrelationId());
     }
 
     @Test
@@ -228,25 +270,11 @@ class OutboxPollerIT extends OutboxIntegrationBase {
             assertThat(List.of(aggregateIdOf(inFlight.get(0)),
                 aggregateIdOf(inFlight.get(1))))
                 .containsExactlyInAnyOrder(
-                    OutboxService.buildAggregateId(firstReference),
-                    OutboxService.buildAggregateId(secondReference));
+                    OutboxAggregateIds.aggregateIdOf(firstReference),
+                    OutboxAggregateIds.aggregateIdOf(secondReference));
         } finally {
             inFlight.forEach(this::deleteMessage);
         }
-    }
-
-    private static OutboxEvent unpublishedEvent(
-        String aggregateId, String eventId, Instant timestamp) {
-        return OutboxEvent.builder()
-            .eventId(eventId)
-            .aggregateId(aggregateId)
-            .aggregateType("Notification")
-            .subType("GBN-AG")
-            .aggregateVersion(1L)
-            .eventType("uk.gov.defra.imports.notification.NotificationCreated")
-            .timestamp(timestamp)
-            .data(Map.of("referenceNumber", eventId))
-            .build();
     }
 
     private String aggregateIdOf(Message message) throws Exception {

@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLine;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFieldsAndCause;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.S3_GET_OBJECT;
 import static uk.gov.defra.trade.imports.animals.testsupport.ExternalCallMeters.durationSampleCount;
@@ -27,6 +27,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -171,9 +172,13 @@ class S3DocumentServiceTest {
 
     assertThat(failureTotal(meterRegistry, S3_GET_OBJECT)).isZero();
     assertThat(durationSampleCount(meterRegistry, S3_GET_OBJECT)).isEqualTo(1);
-    ILoggingEvent line =
-        assertOneLine(lines, Level.INFO, "Client stopped reading document some-key from S3");
-    assertThat(line.getThrowableProxy().getMessage()).isEqualTo("Broken pipe");
+    assertOneLineWithFieldsAndCause(
+        lines,
+        Level.INFO,
+        "Client stopped reading document from S3",
+        Map.of("tenant.message", "s3Key some-key"),
+        IOException.class,
+        "Broken pipe");
   }
 
   private void s3Returns(InputStream body) {

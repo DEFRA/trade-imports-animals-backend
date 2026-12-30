@@ -1,8 +1,5 @@
 package uk.gov.defra.trade.imports.animals.outbox.gbnag;
 
-import lombok.extern.slf4j.Slf4j;
-
-@Slf4j
 public record Clause(String identifier, String content, String urlId) {
 
     static final String INTERNAL_MARKET_REASON = "internalMarket";
@@ -35,12 +32,10 @@ public record Clause(String identifier, String content, String urlId) {
         if (storedKey == null || storedKey.isBlank()) {
             return new Clause(identifier, null, null);
         }
-        if (code == null) {
-            log.warn("Notification {} sends {} value {} unchanged, as its list has no code for it",
-                referenceNumber, identifier, storedKey);
-            return new Clause(identifier, storedKey, urlId);
-        }
-        return new Clause(identifier, code, urlId);
+        return new Clause(
+            identifier,
+            CodedJourneyAnswer.publishedValue(identifier, storedKey, code, referenceNumber),
+            urlId);
     }
 
     private static String purposeCode(String reasonForImport) {

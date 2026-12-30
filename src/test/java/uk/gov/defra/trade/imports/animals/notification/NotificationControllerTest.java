@@ -10,6 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -24,14 +26,21 @@ import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.dest
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.species;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.transporters;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +53,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
@@ -538,6 +548,28 @@ class NotificationControllerTest {
                 .andExpect(jsonPath("$.id").value("507f1f77bcf86cd799439099"))
                 .andExpect(jsonPath("$.referenceNumber").value(REF_2))
                 .andExpect(jsonPath("$.status").value("DRAFT"));
+        }
+
+        @Test
+        void copy_shouldLogTheReferenceAndTheExpectedConcurrencyTokenUnderAFixedMessage() {
+            NotificationAggregate newNotification = new NotificationAggregate();
+            newNotification.setReferenceNumber(REF_2);
+            when(notificationService.copyNotification(eq(REF_1), eq(0L), any(), any(), anyString()))
+                .thenReturn(newNotification);
+
+            List<ILoggingEvent> lines = loggedBy(NotificationController.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/copy", REF_1)
+                        .queryParam("concurrencyToken", "0")
+                        .header(ORGANISATION_ID_HEADER, ORG_ID))
+                    .andExpect(status().isOk()));
+
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Notification copy requested",
+                Map.of(
+                    "event.reference", REF_1,
+                    "tenant.message", "expectedConcurrencyToken 0"));
         }
 
         @Test
@@ -1224,6 +1256,90 @@ class NotificationControllerTest {
                 argThat(a -> a != null && ORG_ID.equals(a.getOrganisationId())),
                 eq(ORG_ID));
         }
+
+        @Test
+        void softDelete_shouldLogTheActorIdAsUserId_whenTheActorCarriesOne() {
+            List<ILoggingEvent> lines = softDeleteLinesWithActor("{\"id\": \"contact-guid-001\"}");
+
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Notification soft delete requested",
+                Map.of("event.reference", REF_1, "user.id", "contact-guid-001"));
+        }
+
+        @Test
+        void softDelete_shouldLogNoUserId_whenTheActorCarriesNoId() {
+            List<ILoggingEvent> lines = softDeleteLinesWithActor("{\"displayName\": \"Jane Farmer\"}");
+
+            assertOneLineWithFields(
+                lines,
+                Level.INFO,
+                "Notification soft delete requested",
+                Map.of("event.reference", REF_1));
+        }
+
+        private List<ILoggingEvent> softDeleteLinesWithActor(String actorBody) {
+            NotificationAggregate deleted = new NotificationAggregate();
+            deleted.setReferenceNumber(REF_1);
+            when(notificationService.softDeleteNotification(eq(REF_1), any(), any(), anyString()))
+                .thenReturn(deleted);
+
+            return loggedBy(NotificationController.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/soft-delete", REF_1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(ORGANISATION_ID_HEADER, ORG_ID)
+                        .content(actorBody))
+                    .andExpect(status().isOk()));
+        }
+    }
+
+    @Nested
+    class TraderWriteRequestedLines {
+
+        private static final String ACTOR = "{\"id\": \"contact-guid-001\"}";
+        private static final String BODY_WITH_ACTOR =
+            "{\"notification\": {\"referenceNumber\": \"" + REF_1 + "\"}, \"actor\": " + ACTOR + "}";
+
+        @ParameterizedTest
+        @MethodSource("traderWriteRoutesCarryingAnActor")
+        void traderWriteRoute_shouldLogTheActorsIdAsUserId(
+            MockHttpServletRequestBuilder request, String message, Map<String, Object> otherFields) {
+            List<ILoggingEvent> lines = loggedBy(NotificationController.class, () ->
+                mockMvc.perform(request.header(ORGANISATION_ID_HEADER, ORG_ID))
+                    .andExpect(status().isOk()));
+
+            Map<String, Object> expectedFields = new LinkedHashMap<>(otherFields);
+            expectedFields.put("user.id", "contact-guid-001");
+            assertOneLineWithFields(lines, Level.INFO, message, expectedFields);
+        }
+
+        static Stream<Arguments> traderWriteRoutesCarryingAnActor() {
+            Map<String, Object> reference = Map.of("event.reference", REF_1);
+            Map<String, Object> referenceAndToken =
+                Map.of("event.reference", REF_1, "tenant.message", "expectedConcurrencyToken 3");
+            return Stream.of(
+                Arguments.of(post("/notifications")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(BODY_WITH_ACTOR), "Notification save requested", reference),
+                Arguments.of(put("/notifications/{referenceNumber}", REF_1)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(BODY_WITH_ACTOR), "Notification replace requested", reference),
+                Arguments.of(post("/notifications/{referenceNumber}/copy", REF_1)
+                    .queryParam("concurrencyToken", "3")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification copy requested", referenceAndToken),
+                Arguments.of(post("/notifications/{referenceNumber}/submit", REF_1)
+                    .queryParam("concurrencyToken", "3")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification submit requested", referenceAndToken),
+                Arguments.of(post("/notifications/{referenceNumber}/amend", REF_1)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification amend requested", reference),
+                Arguments.of(post("/notifications/{referenceNumber}/cancel-amend", REF_1)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(ACTOR), "Notification amendment cancel requested", reference));
+        }
     }
 
     @Nested
@@ -1257,6 +1373,20 @@ class NotificationControllerTest {
                 .andExpect(status().isBadRequest());
 
             verifyNoInteractions(notificationService);
+        }
+
+        @Test
+        void shouldLogOneRefusal_whenOrganisationHeaderMissing() {
+            List<ILoggingEvent> lines = loggedBy(TraderOrganisationHeaderFilter.class, () ->
+                mockMvc.perform(post("/notifications/{referenceNumber}/copy", REF_1)
+                        .queryParam("concurrencyToken", "0"))
+                    .andExpect(status().isBadRequest()));
+
+            assertOneLineWithFields(
+                lines,
+                Level.WARN,
+                "Refused request",
+                Map.of("event.reason", "organisation-header-missing"));
         }
     }
 }

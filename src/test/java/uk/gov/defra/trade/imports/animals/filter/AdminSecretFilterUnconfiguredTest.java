@@ -1,10 +1,10 @@
 package uk.gov.defra.trade.imports.animals.filter;
 
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static uk.gov.defra.trade.imports.animals.filter.AdminSecretFilterRefusal.assertOnlyRefusalLogged;
 import static uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter.TRACE_ID_HEADER_PROPERTY;
-import static uk.gov.defra.trade.imports.animals.notification.NotificationController.HEADER_USER_ID;
+import static uk.gov.defra.trade.imports.animals.testsupport.AdminRequests.deleteAllNotifications;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,10 +43,8 @@ class AdminSecretFilterUnconfiguredTest {
 
     @Test
     void deleteAll_shouldReturn401_whenTheServiceHasNoAdminSecretConfigured() throws Exception {
-        mockMvc.perform(delete("/notifications/all")
-                .header(AdminSecretFilter.HEADER_NAME, "any-secret-at-all")
-                .header(traceIdHeader, "trace-abc")
-                .header(HEADER_USER_ID, "user-123"))
+        mockMvc.perform(deleteAllNotifications(traceIdHeader)
+                .header(AdminSecretFilter.HEADER_NAME, "any-secret-at-all"))
             .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(notificationService);
@@ -54,11 +52,17 @@ class AdminSecretFilterUnconfiguredTest {
 
     @Test
     void deleteAll_shouldReturn401_whenTheServiceHasNoAdminSecretAndNoneIsOffered() throws Exception {
-        mockMvc.perform(delete("/notifications/all")
-                .header(traceIdHeader, "trace-abc")
-                .header(HEADER_USER_ID, "user-123"))
+        mockMvc.perform(deleteAllNotifications(traceIdHeader))
             .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void deleteAll_shouldLogTheRefusalUnderAFixedMessageWithItsReasonInEventReason() {
+        assertOnlyRefusalLogged(AdminSecretFilter.class, () ->
+            mockMvc.perform(deleteAllNotifications(traceIdHeader))
+                .andExpect(status().isUnauthorized()),
+            "admin-secret-not-configured");
     }
 }

@@ -18,7 +18,10 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
+import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.exceptions.OutboxWriteException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.outbox.gbnag.GbnAgEventDataMapper;
@@ -32,8 +35,8 @@ public class OutboxService {
 
     static final String AGGREGATE_TYPE = "Notification";
     static final String SUB_TYPE = "GBN-AG";
-    static final String SCHEMA_VERSION = "1";
-    static final String AGGREGATE_ID_PREFIX = "Imports.Notification.GBN-AG.";
+    static final String SCHEMA_VERSION = "1.0.0";
+    public static final String EVENT_SCHEMA_DIRECTORY = "schemas/profiles/imports/gb/events/";
 
     private static final Set<String> SUBMISSION_EVENT_WIRE_VALUES = OutboxEventType.SUBMISSION_EVENTS
         .stream().map(OutboxEventType::value).collect(Collectors.toUnmodifiableSet());
@@ -47,10 +50,12 @@ public class OutboxService {
     private final ObjectMapper objectMapper;
     private final GbnAgEventDataMapper gbnAgEventDataMapper;
     private final DocumentService documentService;
+    private final OutboxConfig outboxConfig;
 
     @Timed("service.appendEvent.time")
-    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String correlationId, Actor actor) {
-        String aggregateId = buildAggregateId(notificationAggregate.getReferenceNumber());
+    public void appendEvent(NotificationAggregate notificationAggregate, OutboxEventType eventType, String requestCorrelationId, Actor actor) {
+        String effectiveCorrelationId = correlationIdOf(requestCorrelationId);
+        String aggregateId = OutboxAggregateIds.aggregateIdOf(notificationAggregate.getReferenceNumber());
 
         Optional<OutboxEvent> latestEvent = outboxEventRepository
             .findTopByAggregateIdOrderByAggregateVersionDesc(aggregateId);
@@ -98,9 +103,9 @@ public class OutboxService {
             .organisationId(notificationAggregate.getOrganisationId())
             .data(data)
             .metadata(OutboxEventMetadata.builder()
-                .correlationId(correlationId)
+                .correlationId(effectiveCorrelationId)
                 .schemaVersion(SCHEMA_VERSION)
-                .schemaUrl(eventType.schemaUrl())
+                .schemaUri(schemaUriOf(eventType))
                 .build())
             .actor(actor)
             .statusChanges(statusChanges)
@@ -111,11 +116,25 @@ public class OutboxService {
         } catch (DuplicateKeyException e) {
             throw new OutboxWriteException(
                 "Duplicate aggregateVersion on outbox insert",
-                aggregateId, nextVersion, correlationId, e);
+                aggregateId, nextVersion, effectiveCorrelationId, e);
         }
 
-        log.info("Outbox event written: aggregateId={} version={} correlationId={}",
-            aggregateId, nextVersion, correlationId);
+        OutboxEventLog.about(log.atInfo(), event).log("Outbox event written");
+    }
+
+    private static String correlationIdOf(String requestCorrelationId) {
+        if (requestCorrelationId != null && !requestCorrelationId.isBlank()) {
+            return requestCorrelationId;
+        }
+        String generated = UUID.randomUUID().toString();
+        LogFields.withTenantMessage(log.atDebug(), NamedValuesText.of("correlationId", generated))
+            .log("No request correlation id, so one was generated");
+        return generated;
+    }
+
+    private String schemaUriOf(OutboxEventType eventType) {
+        return outboxConfig.schemas()
+            .rawContentUrl(EVENT_SCHEMA_DIRECTORY + eventType.schemaFileName());
     }
 
     private Integer computeVersionId(String aggregateId, OutboxEventType eventType) {
@@ -130,11 +149,7 @@ public class OutboxService {
 
     @Timed("service.findByReferenceNumber.time")
     public List<OutboxEvent> findByReferenceNumber(String referenceNumber) {
-        String aggregateId = buildAggregateId(referenceNumber);
+        String aggregateId = OutboxAggregateIds.aggregateIdOf(referenceNumber);
         return outboxEventRepository.findAllByAggregateIdOrderByAggregateVersionAsc(aggregateId);
-    }
-
-    public static String buildAggregateId(String referenceNumber) {
-        return AGGREGATE_ID_PREFIX + referenceNumber;
     }
 }

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.annotation.Timed;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +18,9 @@ import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.SnsException;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
+import uk.gov.defra.trade.imports.animals.logging.TraceContext;
 
 @Service
 @Slf4j
@@ -25,7 +30,7 @@ public class OutboxPublishService {
     static final String ATTR_EVENT_TYPE = "eventType";
     static final String ATTR_CORRELATION_ID = "correlationId";
     static final String ATTR_SCHEMA_VERSION = "schemaVersion";
-    static final String ATTR_SCHEMA_URL = "schemaUrl";
+    static final String ATTR_SCHEMA_URI = "schemaUri";
 
     private final OutboxEventRepository outboxEventRepository;
     private final SnsClient snsClient;
@@ -66,40 +71,52 @@ public class OutboxPublishService {
     private BatchOutcome publishBatch(List<OutboxEvent> events, String topicArn) {
         int published = 0;
         int skipped = 0;
-        boolean stoppedOnError = false;
         for (OutboxEvent event : events) {
-            if (event.getData() == null) {
-                log.error(
-                    "Skipping outbox event with null payload: eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion());
-                skipped++;
-                continue;
+            EventOutcome outcome =
+                TraceContext.runWithTraceId(correlationIdOf(event), () -> publishOne(event, topicArn));
+            if (outcome == EventOutcome.FAILED) {
+                return new BatchOutcome(published, skipped, true);
             }
-            try {
-                Instant publishedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-                event.setPublishedAt(publishedAt);
-                publishToSns(event, topicArn);
-                outboxEventRepository.save(event);
+            if (outcome == EventOutcome.PUBLISHED) {
                 published++;
-            } catch (JsonProcessingException e) {
-                event.setPublishedAt(null);
-                log.error(
-                    "Outbox event payload is not serializable; manual investigation required: "
-                        + "eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion(), e);
-                stoppedOnError = true;
-                break;
-            } catch (SnsException e) {
-                event.setPublishedAt(null);
-                log.error(
-                    "Failed to publish outbox event eventId={} aggregateId={} version={}",
-                    event.getEventId(), event.getAggregateId(), event.getAggregateVersion(), e);
-                stoppedOnError = true;
-                break;
+            } else {
+                skipped++;
             }
         }
-        return new BatchOutcome(published, skipped, stoppedOnError);
+        return new BatchOutcome(published, skipped, false);
     }
+
+    private EventOutcome publishOne(OutboxEvent event, String topicArn) {
+        if (event.getData() == null) {
+            OutboxEventLog.about(log.atError(), event).log("Skipping outbox event with null payload");
+            return EventOutcome.SKIPPED;
+        }
+        try {
+            Instant publishedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+            event.setPublishedAt(publishedAt);
+            publishToSns(event, topicArn);
+            outboxEventRepository.save(event);
+            return EventOutcome.PUBLISHED;
+        } catch (JsonProcessingException e) {
+            event.setPublishedAt(null);
+            OutboxEventLog.about(log.atError(), event)
+                .setCause(e)
+                .log("Outbox event payload is not serializable; manual investigation required");
+            return EventOutcome.FAILED;
+        } catch (SnsException e) {
+            event.setPublishedAt(null);
+            OutboxEventLog.about(log.atError(), event)
+                .setCause(e)
+                .log("Failed to publish outbox event");
+            return EventOutcome.FAILED;
+        }
+    }
+
+    private static String correlationIdOf(OutboxEvent event) {
+        return event.getMetadata() != null ? event.getMetadata().getCorrelationId() : null;
+    }
+
+    private enum EventOutcome { PUBLISHED, SKIPPED, FAILED }
 
     private record BatchOutcome(int published, int skipped, boolean stoppedOnError) {}
 
@@ -112,26 +129,57 @@ public class OutboxPublishService {
             .messageGroupId(event.getAggregateId())
             .messageDeduplicationId(event.getEventId())
             .build());
-        log.info("Published outbox event eventId={} aggregateId={} version={}",
-            event.getEventId(), event.getAggregateId(), event.getAggregateVersion());
+        OutboxEventLog.about(log.atInfo(), event).log("Published outbox event");
     }
 
     static Map<String, MessageAttributeValue> buildMessageAttributes(OutboxEvent event) {
         OutboxEventMetadata metadata = event.getMetadata();
-        String correlationId = metadata != null ? metadata.getCorrelationId() : "";
-        String schemaVersion = metadata != null ? metadata.getSchemaVersion() : "";
-        String schemaUrl = metadata != null ? metadata.getSchemaUrl() : "";
-        return Map.of(
-            ATTR_EVENT_TYPE, stringAttribute(event.getEventType()),
-            ATTR_CORRELATION_ID, stringAttribute(correlationId),
-            ATTR_SCHEMA_VERSION, stringAttribute(schemaVersion),
-            ATTR_SCHEMA_URL, stringAttribute(schemaUrl));
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put(ATTR_EVENT_TYPE, event.getEventType());
+        values.put(ATTR_CORRELATION_ID, metadata != null ? metadata.getCorrelationId() : null);
+        values.put(ATTR_SCHEMA_VERSION, metadata != null ? metadata.getSchemaVersion() : null);
+        values.put(ATTR_SCHEMA_URI, metadata != null ? metadata.getSchemaUri() : null);
+
+        Map<String, String> nonBlankValues = nonBlankEntries(values);
+        logOmittedAttributes(event, values.keySet(), nonBlankValues.keySet());
+        return stringAttributes(nonBlankValues);
+    }
+
+    private static Map<String, String> nonBlankEntries(Map<String, String> values) {
+        Map<String, String> nonBlank = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (entry.getValue() != null && !entry.getValue().isBlank()) {
+                nonBlank.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return nonBlank;
+    }
+
+    private static void logOmittedAttributes(
+        OutboxEvent event, Collection<String> allNames, Collection<String> keptNames) {
+        List<String> omitted = allNames.stream().filter(name -> !keptNames.contains(name)).toList();
+        if (!omitted.isEmpty()) {
+            LogFields.withTenantMessage(
+                    LogFields.withReference(
+                        log.atWarn(), OutboxAggregateIds.referenceNumberOf(event.getAggregateId())),
+                    NamedValuesText.of(
+                        "eventId", event.getEventId(),
+                        "version", event.getAggregateVersion(),
+                        "omittedAttributes", String.join(",", omitted)))
+                .log("Omitting blank SNS message attributes");
+        }
+    }
+
+    private static Map<String, MessageAttributeValue> stringAttributes(Map<String, String> values) {
+        Map<String, MessageAttributeValue> attributes = new LinkedHashMap<>();
+        values.forEach((name, value) -> attributes.put(name, stringAttribute(value)));
+        return attributes;
     }
 
     private static MessageAttributeValue stringAttribute(String value) {
         return MessageAttributeValue.builder()
             .dataType("String")
-            .stringValue(value != null ? value : "")
+            .stringValue(value)
             .build();
     }
 }

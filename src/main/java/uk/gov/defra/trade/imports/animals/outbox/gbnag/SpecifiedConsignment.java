@@ -22,7 +22,7 @@ public record SpecifiedConsignment(
     List<ConsignmentItem> includedConsignmentItem
 ) {
 
-    static SpecifiedConsignment from(Notification notification) {
+    static SpecifiedConsignment from(Notification notification, String referenceNumber) {
         Transport transport = notification.getTransport();
         AdditionalDetails additionalDetails = notification.getAdditionalDetails();
         return new SpecifiedConsignment(
@@ -31,7 +31,7 @@ public record SpecifiedConsignment(
             TradeParty.from(notification.getPlaceOfOrigin()),
             TradeParty.from(notification.getDestination()),
             TradeParty.from(notification.getImporter()),
-            TradeParty.from(transport != null ? transport.getTransporter() : null),
+            TradeParty.from(transport != null ? transport.getTransporter() : null, referenceNumber),
             TradeCountry.from(notification.getOrigin()),
             LogisticsLocation.from(transport != null ? transport.getPortOfEntry() : null),
             LogisticsLocation.cph(notification.getCphNumber()),

@@ -1,14 +1,18 @@
 package uk.gov.defra.trade.imports.animals.integration.outbox;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.floci.testcontainers.FlociContainer;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +37,11 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxEventMetadata;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
 
 /**
  * Base class for integration tests that publish to SNS and consume from SQS via Floci. Starts a
@@ -198,6 +206,40 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
             }
         }
         throw new AssertionError("No SNS message found for aggregateVersion " + aggregateVersion);
+    }
+
+    protected OutboxEvent seedUnpublishedEventWithBlankAttributes(String referenceNumber) {
+        OutboxEvent event = unpublishedEvent(
+            OutboxAggregateIds.aggregateIdOf(referenceNumber),
+            UUID.randomUUID().toString(),
+            Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        event.setMetadata(OutboxEventMetadata.builder()
+            .correlationId("")
+            .schemaVersion(" ")
+            .schemaUri(null)
+            .build());
+        return outboxEventRepository.save(event);
+    }
+
+    protected static OutboxEvent unpublishedEvent(
+        String aggregateId, String eventId, Instant timestamp) {
+        return OutboxEvent.builder()
+            .eventId(eventId)
+            .aggregateId(aggregateId)
+            .aggregateType("Notification")
+            .subType("GBN-AG")
+            .aggregateVersion(1L)
+            .eventType(OutboxEventType.NOTIFICATION_CREATED.value())
+            .timestamp(timestamp)
+            .data(Map.of("referenceNumber", eventId))
+            .build();
+    }
+
+    protected void assertOnlyEventTypeAttributeDelivered(Message message) throws Exception {
+        JsonNode attributes = objectMapper.readTree(message.body()).get("MessageAttributes");
+        List<String> names = new ArrayList<>();
+        attributes.fieldNames().forEachRemaining(names::add);
+        assertThat(names).containsExactly("eventType");
     }
 
     protected String createAndSubmitNotification(String traceId) {

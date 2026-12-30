@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.animals.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static uk.gov.defra.trade.imports.animals.testsupport.PublishedEventSchemaUris.publishedEventSchemaUri;
 
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
@@ -13,9 +14,11 @@ import org.bson.Document;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
+import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.notification.AdditionalDetails;
 import uk.gov.defra.trade.imports.animals.notification.Commodity;
 import uk.gov.defra.trade.imports.animals.notification.Address;
@@ -36,7 +39,7 @@ import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxService;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
 
@@ -45,6 +48,9 @@ class NotificationIT extends IntegrationBase {
     private static final String REF_FORMAT_REGEX = ReferenceNumberGenerator.REFERENCE_NUMBER_PATTERN;
     private static final String NONEXISTENT_REF = "GBN-AG-00-000000";
     private static final String OTHER_ORG_ID = "9999999";
+
+    @Autowired
+    private OutboxConfig outboxConfig;
 
     @BeforeEach
     void setUp() {
@@ -743,12 +749,13 @@ class NotificationIT extends IntegrationBase {
 
         OutboxEvent amendEvent = events.get(2);
         assertThat(amendEvent.getAggregateId())
-            .isEqualTo(OutboxService.buildAggregateId(referenceNumber));
+            .isEqualTo(OutboxAggregateIds.aggregateIdOf(referenceNumber));
         assertThat(amendEvent.getEventType())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationAmendmentRequested");
         assertThat(amendEvent.getAggregateVersion()).isEqualTo(3L);
         assertThat(amendEvent.getMetadata().getCorrelationId()).isEqualTo("trace-amend-001");
-        assertThat(amendEvent.getMetadata().getSchemaUrl()).isEqualTo(OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED.schemaUrl());
+        assertThat(amendEvent.getMetadata().getSchemaUri()).isEqualTo(publishedEventSchemaUri(
+            outboxConfig, "gbn-ag-event-notification-amendment-requested-v1.schema.json"));
         assertThat(gbnAgIdentifier(amendEvent)).isEqualTo(referenceNumber);
     }
 
@@ -982,8 +989,8 @@ class NotificationIT extends IntegrationBase {
         OutboxEvent resubmitEvent = outboxEventsOf(referenceNumber).getLast();
         assertThat(resubmitEvent.getEventType())
             .isEqualTo(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED.value());
-        assertThat(resubmitEvent.getMetadata().getSchemaUrl())
-            .isEqualTo(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED.schemaUrl());
+        assertThat(resubmitEvent.getMetadata().getSchemaUri()).isEqualTo(publishedEventSchemaUri(
+            outboxConfig, "gbn-ag-event-notification-submission-amended-v1.schema.json"));
     }
 
     @Test
@@ -1017,7 +1024,7 @@ class NotificationIT extends IntegrationBase {
             .findFirst().orElseThrow();
 
         assertThat(event.getAggregateId())
-            .isEqualTo(OutboxService.buildAggregateId(referenceNumber));
+            .isEqualTo(OutboxAggregateIds.aggregateIdOf(referenceNumber));
         assertThat(event.getAggregateType()).isEqualTo("Notification");
         assertThat(event.getSubType()).isEqualTo("GBN-AG");
         assertThat(event.getEventType())
@@ -1026,8 +1033,9 @@ class NotificationIT extends IntegrationBase {
         assertThat(event.getTimestamp()).isNotNull();
         assertThat(event.getEventId()).isNotNull();
         assertThat(event.getMetadata().getCorrelationId()).isEqualTo("trace-outbox-001");
-        assertThat(event.getMetadata().getSchemaVersion()).isEqualTo("1");
-        assertThat(event.getMetadata().getSchemaUrl()).isEqualTo(OutboxEventType.NOTIFICATION_SUBMITTED.schemaUrl());
+        assertThat(event.getMetadata().getSchemaVersion()).isEqualTo("1.0.0");
+        assertThat(event.getMetadata().getSchemaUri()).isEqualTo(publishedEventSchemaUri(
+            outboxConfig, "gbn-ag-event-notification-submitted-v1.schema.json"));
         assertThat(gbnAgIdentifier(event)).isEqualTo(referenceNumber);
         assertThat(event.getActor()).isNull();
         assertThat(event.getStatusChanges()).hasSize(2);
@@ -1170,7 +1178,7 @@ class NotificationIT extends IntegrationBase {
 
     private List<OutboxEvent> outboxEventsOf(String referenceNumber) {
         return outboxEventRepository.findAllByAggregateIdOrderByAggregateVersionAsc(
-            OutboxService.buildAggregateId(referenceNumber));
+            OutboxAggregateIds.aggregateIdOf(referenceNumber));
     }
 
     private NotificationAggregate submitAndRead(String referenceNumber) {
@@ -1268,10 +1276,10 @@ class NotificationIT extends IntegrationBase {
     }
 
     @SuppressWarnings("unchecked")
-    private static Object gbnAgVersionId(OutboxEvent event) {
+    private static String gbnAgVersionId(OutboxEvent event) {
         Map<String, Object> exchangedDocument =
             (Map<String, Object>) event.getData().get("exchangedDocument");
-        return exchangedDocument.get("versionId");
+        return (String) exchangedDocument.get("versionId");
     }
 
     @Test
@@ -1421,7 +1429,7 @@ class NotificationIT extends IntegrationBase {
         assertThat(deleteEvent.getEventType())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationSubmissionDeleted");
         assertThat(deleteEvent.getAggregateVersion()).isEqualTo(3L);
-        assertThat(gbnAgVersionId(deleteEvent)).isEqualTo(1);
+        assertThat(gbnAgVersionId(deleteEvent)).isEqualTo("1");
     }
 
     @Test
@@ -1436,7 +1444,7 @@ class NotificationIT extends IntegrationBase {
         OutboxEvent submitEvent = outboxEventRepository.findAll().stream()
             .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
             .findFirst().orElseThrow();
-        assertThat(gbnAgVersionId(submitEvent)).isEqualTo(1);
+        assertThat(gbnAgVersionId(submitEvent)).isEqualTo("1");
     }
 
     @Test
@@ -1459,8 +1467,8 @@ class NotificationIT extends IntegrationBase {
             .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
             .toList();
         assertThat(submitEvents).hasSize(2);
-        assertThat(gbnAgVersionId(submitEvents.get(0))).isEqualTo(1);
-        assertThat(gbnAgVersionId(submitEvents.get(1))).isEqualTo(2);
+        assertThat(gbnAgVersionId(submitEvents.get(0))).isEqualTo("1");
+        assertThat(gbnAgVersionId(submitEvents.get(1))).isEqualTo("2");
     }
 
     private void assertNotificationMappedFields(NotificationAggregate notificationAggregate) {
@@ -1762,10 +1770,10 @@ class NotificationIT extends IntegrationBase {
         // One NOTIFICATION_CREATED per notification (source + copy = 2 total)
         assertThat(createdEvents).hasSize(2);
         assertThat(createdEvents).anyMatch(
-            e -> e.getAggregateId().equals(OutboxService.buildAggregateId(copy.getReferenceNumber())));
+            e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(copy.getReferenceNumber())));
         // Source aggregate has exactly one event (its own NOTIFICATION_CREATED, not a second one from the copy)
         long sourceEventCount = allEvents.stream()
-            .filter(e -> e.getAggregateId().equals(OutboxService.buildAggregateId(source.getReferenceNumber())))
+            .filter(e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(source.getReferenceNumber())))
             .count();
         assertThat(sourceEventCount).isEqualTo(1);
     }
@@ -1803,7 +1811,7 @@ class NotificationIT extends IntegrationBase {
         assertThat(stored.getNotification().getConsignor()).isNull();
 
         boolean createdEventWritten = outboxEventRepository.findAll().stream()
-            .anyMatch(e -> e.getAggregateId().equals(OutboxService.buildAggregateId(copy.getReferenceNumber()))
+            .anyMatch(e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(copy.getReferenceNumber()))
                 && e.getEventType().endsWith("NotificationCreated"));
         assertThat(createdEventWritten).isTrue();
     }
@@ -2425,7 +2433,7 @@ class NotificationIT extends IntegrationBase {
         assertThat(storedCategory(germinalReference)).isEqualTo("GERMINAL_PRODUCTS");
         assertThat(outboxEventsOf(germinalReference)).isEmpty();
         assertThat(outboxEventRepository.findAll()).singleElement().satisfies(event -> {
-            assertThat(event.getAggregateId()).isEqualTo(OutboxService.buildAggregateId(liveReference));
+            assertThat(event.getAggregateId()).isEqualTo(OutboxAggregateIds.aggregateIdOf(liveReference));
             assertThat(event.getEventType()).isEqualTo(OutboxEventType.NOTIFICATION_CREATED.value());
             assertThat(event.getAggregateType()).isEqualTo("Notification");
             assertThat(event.getSubType()).isEqualTo("GBN-AG");

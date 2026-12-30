@@ -21,13 +21,17 @@ import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DELETED;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.DRAFT;
 import static uk.gov.defra.trade.imports.animals.notification.NotificationStatus.SUBMITTED;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.assertOneLineWithFields;
 import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedBy;
-import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.messagesOf;
+import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.loggedLinesOf;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.consignors;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.destinations;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.species;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.transporters;
 
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.LoggedLine;
+import uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs;
+import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,10 +46,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.TimeZone;
-import java.util.Map;
 import org.bson.Document;
 import org.mapstruct.factory.Mappers;
 import org.springframework.data.domain.Page;
@@ -132,7 +136,8 @@ class NotificationServiceTest {
             outboxEventRepository,
             new ObjectMapper().registerModule(new JavaTimeModule()),
             new GbnAgEventDataMapper(),
-            documentService);
+            documentService,
+            OutboxConfigs.outboxConfig());
         lockingTaskExecutor = new DefaultLockingTaskExecutor(lockProvider);
         lenient().when(lockProvider.lock(any()))
             .thenReturn(Optional.of(mock(SimpleLock.class)));
@@ -426,10 +431,17 @@ class NotificationServiceTest {
             List<ILoggingEvent> events = loggedBy(NotificationService.class,
                 () -> failureOfSaveWhoseThreeAttemptsCollide(new DuplicateKeyException("last collision")));
 
-            assertThat(messagesOf(events)).containsExactly(
-                "Reference number GBN-AG-26-ABC001 collided on persistence attempt 1/3",
-                "Reference number GBN-AG-26-ABC002 collided on persistence attempt 2/3",
-                "Reference number GBN-AG-26-ABC003 collided on persistence attempt 3/3");
+            assertThat(loggedLinesOf(events)).containsExactly(
+                collision("GBN-AG-26-ABC001", "attempt 1/3"),
+                collision("GBN-AG-26-ABC002", "attempt 2/3"),
+                collision("GBN-AG-26-ABC003", "attempt 3/3"));
+        }
+
+        private static LoggedLine collision(String referenceNumber, String attempt) {
+            return new LoggedLine(
+                Level.WARN,
+                "Reference number collided on persistence",
+                Map.of("event.reference", referenceNumber, "tenant.message", attempt));
         }
 
         @Test
@@ -721,6 +733,35 @@ class NotificationServiceTest {
         }
 
         @Test
+        void saveNotification_shouldLogOneWarningNamingTheOperationAndTheRetry_whenFirstLockAttemptFails() {
+            String referenceNumber = "GBN-AG-26-RETRY2";
+            NotificationAggregate existing = NotificationAggregate.builder()
+                .referenceNumber(referenceNumber)
+                .status(DRAFT)
+                .notification(Notification.builder().build())
+                .build();
+            when(notificationRepository.findByReferenceNumberAndOrganisationId(referenceNumber, ORG_ID))
+                .thenReturn(Optional.of(existing));
+            when(notificationRepository.save(any(NotificationAggregate.class))).thenReturn(existing);
+            when(lockProvider.lock(any()))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(mock(SimpleLock.class)));
+            NotificationDto dto = NotificationDto.builder()
+                .referenceNumber(referenceNumber).concurrencyToken(0L).build();
+
+            List<ILoggingEvent> events = loggedBy(NotificationService.class,
+                () -> notificationService.saveNotification(dto, "trace-retry", null, ORG_ID));
+
+            assertOneLineWithFields(
+                events.stream().filter(event -> event.getLevel() == Level.WARN).toList(),
+                Level.WARN,
+                "Outbox lock busy",
+                Map.of(
+                    "event.reference", referenceNumber,
+                    "tenant.message", "operation NOTIFICATION_EDITED, retry 1/2"));
+        }
+
+        @Test
         void saveNotification_shouldSaveBeforeAppendingOutboxEvent() {
             String referenceNumber = "GBN-AG-26-ORDER1";
             NotificationAggregate existing = NotificationAggregate.builder()
@@ -996,10 +1037,14 @@ class NotificationServiceTest {
             when(notificationRepository.findAllReferencesBy(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 50), 0));
 
-            List<String> messages = messagesOf(loggedBy(NotificationService.class, Level.DEBUG,
-                () -> notificationService.findAllReferenceNumbers(0)));
+            List<ILoggingEvent> events = loggedBy(NotificationService.class, Level.DEBUG,
+                () -> notificationService.findAllReferenceNumbers(0));
 
-            assertThat(messages).first().isEqualTo("Fetching notification reference numbers page 0 (size 50)");
+            assertThat(loggedLinesOf(events).getFirst()).isEqualTo(
+                new LoggedLine(
+                    Level.DEBUG,
+                    "Fetching notification reference numbers page",
+                    Map.of("tenant.message", "page 0, pageSize 50")));
         }
 
         @Test
@@ -1060,6 +1105,7 @@ class NotificationServiceTest {
     class DeleteByReferenceNumbers {
 
         private static final List<String> FOUND_REFERENCES = List.of("GBN-AG-26-000111", "GBN-AG-26-000222");
+        private static final String MISSING_REFERENCE = "GBN-AG-26-MSNG00";
 
         private void deleteFoundReferences() {
             NotificationReferenceOnly notificationRef1 = () -> FOUND_REFERENCES.get(0);
@@ -1094,26 +1140,34 @@ class NotificationServiceTest {
             assertThat(saved.getUserId()).isEqualTo(TEST_USER_ID);
         }
 
+        private Throwable deleteWithAMissingReference() {
+            String existingReference = FOUND_REFERENCES.get(0);
+            List<String> requestedReferences = List.of(existingReference, MISSING_REFERENCE);
+            NotificationReferenceOnly existingNotification = () -> existingReference;
+            when(notificationRepository.findAllReferencesByReferenceNumberIn(requestedReferences))
+                .thenReturn(List.of(existingNotification));
+
+            return catchThrowable(() -> notificationService.deleteByReferenceNumbers(requestedReferences,
+                new AuditContext(TEST_TRACE_ID, TEST_USER_ID)));
+        }
+
         @Test
-        void deleteByReferenceNumbers_shouldThrowNotFoundException_whenOneIsMissing() {
-            String existingRef = "GBN-AG-26-000111";
-            String missingRef = "GBN-AG-26-MSNG00";
-            NotificationReferenceOnly notificationRef1 = () -> existingRef;
+        void deleteByReferenceNumbers_shouldThrowNotFoundNamingTheMissingReference_whenAnyIsMissing() {
+            Throwable thrown = deleteWithAMissingReference();
 
-            when(
-                notificationRepository.findAllReferencesByReferenceNumberIn(List.of(existingRef, missingRef)))
-                .thenReturn(List.of(notificationRef1));
-            when(auditRepository.save(any(Audit.class))).thenReturn(new Audit());
+            assertThat(thrown).isInstanceOf(NotFoundException.class).hasMessageContaining(MISSING_REFERENCE);
+        }
 
-            List<String> referenceNumbers = List.of(existingRef, missingRef);
-            AuditContext auditContext = new AuditContext(TEST_TRACE_ID, TEST_USER_ID);
-
-            assertThatThrownBy(
-                () -> notificationService.deleteByReferenceNumbers(referenceNumbers, auditContext))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessageContaining(missingRef);
+        @Test
+        void deleteByReferenceNumbers_shouldDeleteNothing_whenAnyIsMissing() {
+            deleteWithAMissingReference();
 
             verify(notificationRepository, never()).deleteAllByReferenceNumberIn(anyList());
+        }
+
+        @Test
+        void deleteByReferenceNumbers_shouldAuditAFailure_whenAnyIsMissing() {
+            deleteWithAMissingReference();
 
             ArgumentCaptor<Audit> auditCaptor = ArgumentCaptor.forClass(Audit.class);
             verify(auditRepository).save(auditCaptor.capture());
@@ -1127,7 +1181,6 @@ class NotificationServiceTest {
 
             when(notificationRepository.findAllReferencesByReferenceNumberIn(List.of(missing1, missing2)))
                 .thenReturn(Collections.emptyList());
-            when(auditRepository.save(any(Audit.class))).thenReturn(new Audit());
 
             List<String> referenceNumbers = List.of(missing1, missing2);
             AuditContext auditContext = new AuditContext(TEST_TRACE_ID, TEST_USER_ID);
@@ -1137,9 +1190,19 @@ class NotificationServiceTest {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining(missing1)
                 .hasMessageContaining(missing2);
+        }
 
-            verify(notificationRepository, never()).deleteAllByReferenceNumberIn(anyList());
-            verify(auditRepository).save(any(Audit.class));
+        @Test
+        void deleteByReferenceNumbers_shouldLogTheMissingReferenceNumbers_whenAnyIsMissing() {
+            List<ILoggingEvent> lines = loggedBy(NotificationService.class, this::deleteWithAMissingReference);
+
+            assertOneLineWithFields(
+                lines,
+                Level.WARN,
+                "Notifications to delete not found",
+                Map.of(
+                    "tenant.message", "missingReferenceNumbers " + MISSING_REFERENCE,
+                    "event.reason", "notification-not-found"));
         }
 
         @Test
@@ -1154,21 +1217,12 @@ class NotificationServiceTest {
 
         @Test
         void deleteByReferenceNumbers_shouldCascadeDeleteDocuments_whenNotificationsDeleted() {
-            String referenceNumber = "GBN-AG-26-000111";
-            NotificationReferenceOnly notificationRef = () -> referenceNumber;
-
-            when(notificationRepository.findAllReferencesByReferenceNumberIn(List.of(referenceNumber)))
-                .thenReturn(List.of(notificationRef));
-            when(auditRepository.save(any(Audit.class))).thenReturn(new Audit());
-
-            notificationService.deleteByReferenceNumbers(List.of(referenceNumber),
-                new AuditContext(TEST_TRACE_ID, TEST_USER_ID));
+            deleteFoundReferences();
 
             InOrder inOrder = inOrder(notificationRepository, accompanyingDocumentRepository, uploadSessionRepository);
-            inOrder.verify(notificationRepository)
-                .deleteAllByReferenceNumberIn(List.of(referenceNumber));
-            inOrder.verify(accompanyingDocumentRepository).deleteAllByNotificationReferenceNumberIn(List.of(referenceNumber));
-            inOrder.verify(uploadSessionRepository).deleteAllByNotificationReferenceNumberIn(List.of(referenceNumber));
+            inOrder.verify(notificationRepository).deleteAllByReferenceNumberIn(FOUND_REFERENCES);
+            inOrder.verify(accompanyingDocumentRepository).deleteAllByNotificationReferenceNumberIn(FOUND_REFERENCES);
+            inOrder.verify(uploadSessionRepository).deleteAllByNotificationReferenceNumberIn(FOUND_REFERENCES);
         }
     }
 
@@ -2675,68 +2729,84 @@ class NotificationServiceTest {
             return stored;
         }
 
-        private List<String> messagesLoggedDuring(Runnable action) {
-            return messagesOf(loggedBy(NotificationService.class, action));
+        private static LoggedLine referenceLine(String message) {
+            return new LoggedLine(Level.INFO, message, Map.of("event.reference", REFERENCE));
+        }
+
+        private static LoggedLine savedLine(String category) {
+            return new LoggedLine(
+                Level.INFO,
+                "NotificationAggregate saved",
+                Map.of("event.reference", REFERENCE, "tenant.message", "category " + category));
+        }
+
+        private static LoggedLine statusChanged(String fromAndToStatus) {
+            return new LoggedLine(
+                Level.INFO,
+                "Notification status changed",
+                Map.of("event.reference", REFERENCE, "tenant.message", fromAndToStatus));
         }
 
         @Test
         void softDeleteNotification_shouldLogTheReferenceAndNothingChanged_whenAlreadyDeleted() {
             repositoryHoldsAndEchoesSaves(DELETED);
 
-            List<String> messages = messagesLoggedDuring(
-                () -> notificationService.softDeleteNotification(REFERENCE, "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.softDeleteNotification(REFERENCE, "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 is already DELETED, nothing changed");
+            assertThat(lines).containsExactly(
+                referenceLine("Notification is already DELETED, nothing changed"));
         }
 
         @Test
         void softDeleteNotification_shouldLogTheStatusChange() {
             repositoryHoldsAndEchoesSaves(DRAFT);
 
-            List<String> messages = messagesLoggedDuring(
-                () -> notificationService.softDeleteNotification(REFERENCE, "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.softDeleteNotification(REFERENCE, "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from DRAFT to DELETED");
+            assertThat(lines).containsExactly(statusChanged("fromStatus DRAFT, toStatus DELETED"));
         }
 
         @Test
         void submitNotification_shouldLogTheStatusChange() {
             repositoryHoldsAndEchoesSaves(AMEND);
 
-            List<String> messages = messagesLoggedDuring(
-                () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from AMEND to SUBMITTED");
+            assertThat(lines).containsExactly(statusChanged("fromStatus AMEND, toStatus SUBMITTED"));
         }
 
         @Test
         void amendNotification_shouldLogTheStatusChange() {
             repositoryHoldsAndEchoesSaves(SUBMITTED);
 
-            List<String> messages = messagesLoggedDuring(
-                () -> notificationService.amendNotification(REFERENCE, "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.amendNotification(REFERENCE, "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from SUBMITTED to AMEND");
+            assertThat(lines).containsExactly(statusChanged("fromStatus SUBMITTED, toStatus AMEND"));
         }
 
         @Test
         void cancelAmendNotification_shouldLogTheStatusChange() {
             repositoryHoldsAndEchoesSaves(AMEND).setPreAmendNotification(Notification.builder().build());
 
-            List<String> messages = messagesLoggedDuring(
-                () -> notificationService.cancelAmendNotification(REFERENCE, "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.cancelAmendNotification(REFERENCE, "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly("Notification GBN-AG-26-LOG001 status changed from AMEND to SUBMITTED");
+            assertThat(lines).containsExactly(statusChanged("fromStatus AMEND, toStatus SUBMITTED"));
         }
 
         @Test
         void replace_shouldLogOnlyTheUpdate_whenTheStatusStaysTheSame() {
             repositoryHoldsAndEchoesSaves(DRAFT);
 
-            List<String> messages = messagesLoggedDuring(() -> notificationService.replace(REFERENCE,
-                NotificationDto.builder().concurrencyToken(SUBMIT_TOKEN).build(), "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.replace(REFERENCE,
+                    NotificationDto.builder().concurrencyToken(SUBMIT_TOKEN).build(), "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly("Updating notification GBN-AG-26-LOG001");
+            assertThat(lines).containsExactly(referenceLine("Updating notification"));
         }
 
         @Test
@@ -2747,12 +2817,17 @@ class NotificationServiceTest {
             NotificationDto germinal = NotificationDto.builder()
                 .category(NotificationCategory.GERMINAL_PRODUCTS).build();
 
-            List<String> messages = messagesLoggedDuring(
-                () -> notificationService.saveNotification(germinal, "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.saveNotification(germinal, "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly(
-                "Notification GBN-AG-26-LOG001 of category germinal-products writes no outbox event, NOTIFICATION_CREATED not written",
-                "NotificationAggregate saved with reference number: GBN-AG-26-LOG001 and category: germinal-products");
+            assertThat(lines).containsExactly(
+                new LoggedLine(
+                    Level.INFO,
+                    "Notification category writes no outbox event",
+                    Map.of(
+                        "event.reference", REFERENCE,
+                        "tenant.message", "category germinal-products, eventType NOTIFICATION_CREATED")),
+                savedLine("germinal-products"));
         }
 
         @Test
@@ -2761,11 +2836,10 @@ class NotificationServiceTest {
             when(notificationRepository.save(any(NotificationAggregate.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-            List<String> messages = messagesLoggedDuring(
-                () -> notificationService.saveNotification(NotificationDto.builder().build(), "trace", null, ORG_ID));
+            List<LoggedLine> lines = loggedLinesOf(loggedBy(NotificationService.class,
+                () -> notificationService.saveNotification(NotificationDto.builder().build(), "trace", null, ORG_ID)));
 
-            assertThat(messages).containsExactly(
-                "NotificationAggregate saved with reference number: GBN-AG-26-LOG001 and category: live-animals");
+            assertThat(lines).containsExactly(savedLine("live-animals"));
         }
     }
 
@@ -2780,15 +2854,21 @@ class NotificationServiceTest {
                 .thenAnswer(inv -> inv.getArgument(0));
         }
 
-        private List<String> skipLinesLoggedDuring(Runnable action) {
-            return messagesOf(loggedBy(NotificationService.class, action)).stream()
-                .filter(message -> message.contains("writes no outbox event"))
+        private static final String SKIP_MESSAGE = "Notification category writes no outbox event";
+
+        private List<LoggedLine> skipLinesLoggedDuring(ThrowingRunnable action) {
+            return loggedLinesOf(loggedBy(NotificationService.class, action)).stream()
+                .filter(line -> SKIP_MESSAGE.equals(line.message()))
                 .toList();
         }
 
-        private String skipLine(String referenceNumber, OutboxEventType eventType) {
-            return "Notification " + referenceNumber + " of category germinal-products writes no outbox event, "
-                + eventType.name() + " not written";
+        private LoggedLine skipLine(String referenceNumber, OutboxEventType eventType) {
+            return new LoggedLine(
+                Level.INFO,
+                SKIP_MESSAGE,
+                Map.of(
+                    "event.reference", referenceNumber,
+                    "tenant.message", "category germinal-products, eventType " + eventType.name()));
         }
 
         private NotificationAggregate storedGerminal(String referenceNumber, NotificationStatus status) {
@@ -2811,7 +2891,7 @@ class NotificationServiceTest {
                 .build();
             AtomicReference<NotificationAggregate> created = new AtomicReference<>();
 
-            List<String> skipLines = skipLinesLoggedDuring(
+            List<LoggedLine> skipLines = skipLinesLoggedDuring(
                 () -> created.set(notificationService.saveNotification(germinalDto, "trace", trader, ORG_ID)));
 
             assertThat(created.get())
@@ -2830,7 +2910,7 @@ class NotificationServiceTest {
 
             AtomicReference<NotificationAggregate> saved = new AtomicReference<>();
 
-            List<String> skipLines = skipLinesLoggedDuring(
+            List<LoggedLine> skipLines = skipLinesLoggedDuring(
                 () -> saved.set(notificationService.saveNotification(dto, "trace", trader, ORG_ID)));
 
             assertThat(saved.get())
@@ -2847,7 +2927,7 @@ class NotificationServiceTest {
             storedGerminal("GBN-AG-26-GEV003", DRAFT);
             AtomicReference<NotificationAggregate> submitted = new AtomicReference<>();
 
-            List<String> skipLines = skipLinesLoggedDuring(() -> submitted.set(
+            List<LoggedLine> skipLines = skipLinesLoggedDuring(() -> submitted.set(
                 notificationService.submitNotification("GBN-AG-26-GEV003", SUBMIT_TOKEN, "trace", trader, ORG_ID)));
 
             assertThat(submitted.get().getStatus()).isEqualTo(SUBMITTED);
@@ -2861,7 +2941,7 @@ class NotificationServiceTest {
             storedGerminal("GBN-AG-26-GEV004", SUBMITTED);
             AtomicReference<NotificationAggregate> amended = new AtomicReference<>();
 
-            List<String> skipLines = skipLinesLoggedDuring(() -> amended.set(
+            List<LoggedLine> skipLines = skipLinesLoggedDuring(() -> amended.set(
                 notificationService.amendNotification("GBN-AG-26-GEV004", "trace", trader, ORG_ID)));
 
             assertThat(amended.get().getStatus()).isEqualTo(AMEND);
@@ -2876,7 +2956,7 @@ class NotificationServiceTest {
             notificationService.amendNotification("GBN-AG-26-GEV005", "trace", trader, ORG_ID);
             AtomicReference<NotificationAggregate> cancelled = new AtomicReference<>();
 
-            List<String> skipLines = skipLinesLoggedDuring(() -> cancelled.set(
+            List<LoggedLine> skipLines = skipLinesLoggedDuring(() -> cancelled.set(
                 notificationService.cancelAmendNotification("GBN-AG-26-GEV005", "trace", trader, ORG_ID)));
 
             assertThat(cancelled.get().getStatus()).isEqualTo(SUBMITTED);
@@ -2891,7 +2971,7 @@ class NotificationServiceTest {
             when(referenceNumberGenerator.generate()).thenReturn("GBN-AG-26-GEV007");
             AtomicReference<NotificationAggregate> copy = new AtomicReference<>();
 
-            List<String> skipLines = skipLinesLoggedDuring(() -> copy.set(
+            List<LoggedLine> skipLines = skipLinesLoggedDuring(() -> copy.set(
                 notificationService.copyNotification("GBN-AG-26-GEV006", 0L, "trace", trader, ORG_ID)));
 
             assertThat(copy.get())
@@ -2910,7 +2990,7 @@ class NotificationServiceTest {
             AtomicReference<NotificationAggregate> deletedDraft = new AtomicReference<>();
             AtomicReference<NotificationAggregate> deletedSubmitted = new AtomicReference<>();
 
-            List<String> skipLines = skipLinesLoggedDuring(() -> {
+            List<LoggedLine> skipLines = skipLinesLoggedDuring(() -> {
                 deletedDraft.set(
                     notificationService.softDeleteNotification("GBN-AG-26-GEV008", "trace", trader, ORG_ID));
                 deletedSubmitted.set(
@@ -2923,6 +3003,110 @@ class NotificationServiceTest {
                 skipLine("GBN-AG-26-GEV008", OutboxEventType.NOTIFICATION_DELETED),
                 skipLine("GBN-AG-26-GEV009", OutboxEventType.NOTIFICATION_SUBMISSION_DELETED));
             verifyNoOutboxEventSaved();
+        }
+    }
+
+    @Nested
+    class TraderAccessLog {
+
+        private static final String REFERENCE = "GBN-AG-26-DENY01";
+
+        private void givenTheNotificationBelongsToAnotherOrganisation() {
+            when(notificationRepository.findByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(true);
+        }
+
+        private void givenTheNotificationReferenceIsUnknown() {
+            when(notificationRepository.findByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(false);
+        }
+
+        private void givenTheFulfilmentsBelongToAnotherOrganisation() {
+            when(notificationRepository.findFulfilmentFieldsByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(true);
+        }
+
+        private void givenTheFulfilmentsReferenceIsUnknown() {
+            when(notificationRepository.findFulfilmentFieldsByReferenceNumberAndOrganisationId(REFERENCE, ORG_ID))
+                .thenReturn(Optional.empty());
+            when(notificationRepository.existsByReferenceNumber(REFERENCE)).thenReturn(false);
+        }
+
+        private void assertOnlyAccessDeniedLogged(ThrowingRunnable action) {
+            assertOneLineWithFields(
+                loggedBy(NotificationService.class, action),
+                Level.WARN,
+                "Trader notification access denied",
+                Map.of(
+                    "event.reference", REFERENCE,
+                    "event.reason", "notification-belongs-to-another-organisation"));
+        }
+
+        private void assertOnlyNotFoundLogged(ThrowingRunnable action) {
+            assertOneLineWithFields(
+                loggedBy(NotificationService.class, action),
+                Level.WARN,
+                "Trader notification not found",
+                Map.of(
+                    "event.reference", REFERENCE,
+                    "event.reason", "notification-not-found"));
+        }
+
+        @Test
+        void findFulfilmentsView_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
+            givenTheFulfilmentsBelongToAnotherOrganisation();
+
+            assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
+                () -> notificationService.findFulfilmentsView(REFERENCE, ORG_ID))
+                .isInstanceOf(ForbiddenException.class));
+        }
+
+        @Test
+        void findFulfilmentsView_shouldLogTheReference_whenReferenceNumberUnknown() {
+            givenTheFulfilmentsReferenceIsUnknown();
+
+            assertOnlyNotFoundLogged(() -> assertThatThrownBy(
+                () -> notificationService.findFulfilmentsView(REFERENCE, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+        }
+
+        @Test
+        void requireTraderAccess_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
+            givenTheNotificationBelongsToAnotherOrganisation();
+
+            assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
+                () -> notificationService.requireTraderAccess(REFERENCE, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+        }
+
+        @Test
+        void submitNotification_shouldLogTheRefusal_whenReferenceBelongsToAnotherOrganisation() {
+            givenTheNotificationBelongsToAnotherOrganisation();
+
+            assertOnlyAccessDeniedLogged(() -> assertThatThrownBy(
+                () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+        }
+
+        @Test
+        void requireTraderAccess_shouldLogTheReference_whenReferenceNumberUnknown() {
+            givenTheNotificationReferenceIsUnknown();
+
+            assertOnlyNotFoundLogged(() -> assertThatThrownBy(
+                () -> notificationService.requireTraderAccess(REFERENCE, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
+        }
+
+        @Test
+        void submitNotification_shouldLogTheReference_whenReferenceNumberUnknown() {
+            givenTheNotificationReferenceIsUnknown();
+
+            assertOnlyNotFoundLogged(() -> assertThatThrownBy(
+                () -> notificationService.submitNotification(REFERENCE, SUBMIT_TOKEN, "trace", null, ORG_ID))
+                .isInstanceOf(NotFoundException.class));
         }
     }
 

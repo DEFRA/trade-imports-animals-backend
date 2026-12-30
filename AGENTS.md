@@ -15,7 +15,7 @@ Spring Boot service that stores animals import notifications and publishes their
 - No history in code: no before/after narration, no `REMOVED_*`, no "renamed from".
 - A name predicts what the code returns and changes. No positional boolean flags, no metaphors. One concept keeps one name; a rename covers its whole vocabulary.
 - Set-up used by two tests goes in a shared helper, and promoting a helper deletes the local copies.
-- Every branch that changes an outcome logs once with the ids support searches by. Pass the throwable to `log.warn`/`log.error`, never only `getMessage()`. No request or response bodies at INFO.
+- Every branch that changes an outcome logs once with the ids support searches by. Log the throwable (Java) or `{ err }` (pino), never only its message, unless the failure is rethrown and logged in full where it is handled: then the line that rethrows it carries only `error.type` and `error.message` (`docs/best-practices/java/spring-boot.md` §15). The message is fixed text: each piece of context goes in the field [`docs/best-practices/logging.md`](https://github.com/DEFRA/trade-imports-workspace/blob/main/docs/best-practices/logging.md) maps for it, and a value no field holds goes in `tenant.message`. No personal or sensitive data, bodies included, in any field at any level, apart from the excerpt that guide's Rule 6 allows.
 - A test name states what its assertions prove, and the test fails without the change it covers.
 
 Canonical text: `.claude/rules/code-quality.md` in the trade-imports-workspace repo.

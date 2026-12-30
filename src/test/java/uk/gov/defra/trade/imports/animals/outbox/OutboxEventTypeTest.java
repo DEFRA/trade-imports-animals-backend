@@ -6,81 +6,52 @@ import org.junit.jupiter.api.Test;
 
 class OutboxEventTypeTest {
 
-    // These expected literals are hardcoded on purpose. Consuming tests assert against
-    // OutboxEventType.X.schemaUrl(), which is self-referential and would not catch a
-    // typo'd or swapped-between-constants URL. This test pins each constant's schemaUrl()
-    // to its exact governing schema URL so such a regression fails here.
-
     @Test
-    void notificationSubmitted_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_SUBMITTED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-submitted-v1.schema.json");
+    void notificationSubmitted_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_SUBMITTED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-submitted-v1.schema.json");
     }
 
     @Test
-    void notificationSubmissionAmended_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-submission-amended-v1.schema.json");
+    void notificationSubmissionAmended_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-submission-amended-v1.schema.json");
     }
 
     @Test
-    void notificationEdited_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_EDITED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-edited-v1.schema.json");
+    void notificationEdited_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_EDITED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-edited-v1.schema.json");
     }
 
     @Test
-    void notificationCreated_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_CREATED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-created-v1.schema.json");
+    void notificationCreated_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_CREATED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-created-v1.schema.json");
     }
 
     @Test
-    void notificationAmendmentRequested_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-amendment-requested-v1.schema.json");
+    void notificationAmendmentRequested_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_AMENDMENT_REQUESTED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-amendment-requested-v1.schema.json");
     }
 
     @Test
-    void notificationAmendmentCancelled_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-amendment-cancelled-v1.schema.json");
+    void notificationAmendmentCancelled_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_AMENDMENT_CANCELLED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-amendment-cancelled-v1.schema.json");
     }
 
     @Test
-    void notificationDeleted_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_DELETED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-deleted-v1.schema.json");
+    void notificationDeleted_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_DELETED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-deleted-v1.schema.json");
     }
 
     @Test
-    void notificationSubmissionDeleted_schemaUrl_matchesGoverningSchema() {
-        assertThat(OutboxEventType.NOTIFICATION_SUBMISSION_DELETED.schemaUrl())
-            .isEqualTo(
-                "https://github.com/DEFRA/trade-imports-schemas/blob/main/"
-                    + "schemas/profiles/imports/gb/events/"
-                    + "gbn-ag-event-notification-submission-deleted-v1.schema.json");
+    void notificationSubmissionDeleted_schemaFileName_matchesGoverningSchema() {
+        assertThat(OutboxEventType.NOTIFICATION_SUBMISSION_DELETED.schemaFileName())
+            .isEqualTo("gbn-ag-event-notification-submission-deleted-v1.schema.json");
     }
 
     @Test

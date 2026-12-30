@@ -16,7 +16,10 @@ import uk.gov.defra.trade.imports.animals.cdp.uploader.CdpScanResultPayload;
 import uk.gov.defra.trade.imports.animals.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.animals.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.animals.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.animals.logging.LogFields;
+import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 import uk.gov.defra.trade.imports.animals.notification.NotificationExpiry;
+import uk.gov.defra.trade.imports.animals.notification.NotificationLogFields;
 import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 
 @Service
@@ -53,17 +56,24 @@ public class DocumentService {
     return uploadSessionRepository
         .findByNotificationReferenceNumberAndCorrelationId(
             notificationReferenceNumber, correlationId)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found for notification " + notificationReferenceNumber
-                + " with correlationId: " + correlationId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(
+              UploadLogFields.forNotification(notificationReferenceNumber)
+                  .withCorrelationId(correlationId));
+          return new NotFoundException(
+              "No upload session found for notification " + notificationReferenceNumber
+                  + " with correlationId: " + correlationId);
+        });
   }
 
   @Transactional
   @Timed("service.claimUpload.time")
   public AccompanyingDocument claimUpload(String uploadId, ClaimUploadRequest request) {
     UploadSession session = uploadSessionRepository.findByUploadId(uploadId)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found with uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(UploadLogFields.forUpload(uploadId));
+          return new NotFoundException("No upload session found with uploadId: " + uploadId);
+        });
     AccompanyingDocument document = existingOrNewDocumentFor(session);
 
     document.setDocumentType(request.documentType());
@@ -72,9 +82,11 @@ public class DocumentService {
     document.setClaimed(true);
 
     AccompanyingDocument claimed = accompanyingDocumentRepository.save(document);
-    log.info("Claimed uploadId {} correlationId {} for notification {}", uploadId,
-        session.getCorrelationId(),
-        session.getNotificationReferenceNumber());
+    UploadLogFields.forNotification(session.getNotificationReferenceNumber())
+        .withUploadId(uploadId)
+        .withCorrelationId(session.getCorrelationId())
+        .addTo(log.atInfo())
+        .log("Claimed upload");
     return claimed;
   }
 
@@ -83,8 +95,11 @@ public class DocumentService {
   public void handleScanResult(CdpScanResultPayload payload) {
     String correlationId = extractCorrelationId(payload);
     UploadSession session = uploadSessionRepository.findByCorrelationId(correlationId)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found with correlationId: " + correlationId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(UploadLogFields.forCorrelationId(correlationId));
+          return new NotFoundException(
+              "No upload session found with correlationId: " + correlationId);
+        });
     AccompanyingDocument document = existingOrNewDocumentFor(session);
     boolean documentExisted = document.getId() != null;
 
@@ -92,13 +107,12 @@ public class DocumentService {
     document.setScanStatus(resolveScanStatus(payload));
 
     accompanyingDocumentRepository.save(document);
-    log.info(
-        "Scan result for uploadId {} correlationId {} notification {}: scanStatus {}, document {}",
-        document.getUploadId(),
-        document.getCorrelationId(),
-        document.getNotificationReferenceNumber(),
-        document.getScanStatus(),
-        documentExisted ? "already existed" : "created by this callback");
+    UploadLogFields.of(document)
+        .addTo(
+            log.atInfo(),
+            "scanStatus", document.getScanStatus(),
+            "documentExisted", documentExisted)
+        .log("Scan result recorded");
   }
 
   @Timed("service.deleteByUploadId.time")
@@ -106,8 +120,10 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     accompanyingDocumentRepository.delete(document);
     uploadSessionRepository.findByUploadId(uploadId).ifPresent(uploadSessionRepository::delete);
-    log.info("Deleted AccompanyingDocument and its session, uploadId {} correlationId {}",
-        uploadId, document.getCorrelationId());
+    UploadLogFields.forUpload(uploadId)
+        .withCorrelationId(document.getCorrelationId())
+        .addTo(log.atInfo())
+        .log("Deleted AccompanyingDocument and its session");
   }
 
   @Timed("service.findByNotificationReferenceNumber.time")
@@ -129,8 +145,9 @@ public class DocumentService {
   public void deleteForNotificationReferenceNumbers(List<String> notificationReferenceNumbers) {
     Objects.requireNonNull(
         notificationReferenceNumbers, "notificationReferenceNumbers must not be null");
-    log.info("Deleting accompanying documents and upload sessions for {} notification(s)",
-        notificationReferenceNumbers.size());
+    LogFields.withTenantMessage(
+            log.atInfo(), NamedValuesText.of(NotificationLogFields.NOTIFICATION_COUNT, notificationReferenceNumbers.size()))
+        .log("Deleting accompanying documents and upload sessions for notifications");
     accompanyingDocumentRepository
         .deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);
     uploadSessionRepository.deleteAllByNotificationReferenceNumberIn(notificationReferenceNumbers);
@@ -150,16 +167,23 @@ public class DocumentService {
   @Timed("service.findByUploadId.time")
   public AccompanyingDocument findByUploadId(String uploadId) {
     return accompanyingDocumentRepository.findByUploadId(uploadId)
-        .orElseThrow(
-            () -> new NotFoundException("No accompanying document found with uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          UploadLogFields.forUpload(uploadId)
+              .addTo(log.atWarn())
+              .addKeyValue(LogFields.EVENT_REASON, "accompanying-document-not-found")
+              .log("Accompanying document not found");
+          return new NotFoundException("No accompanying document found with uploadId: " + uploadId);
+        });
   }
 
   @Timed("service.notificationReferenceNumberForUploadId.time")
   public String notificationReferenceNumberForUploadId(String uploadId) {
     return uploadSessionRepository.findByUploadId(uploadId)
         .map(UploadSession::getNotificationReferenceNumber)
-        .orElseThrow(() -> new NotFoundException(
-            "No upload session found with uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          logUploadSessionNotFound(UploadLogFields.forUpload(uploadId));
+          return new NotFoundException("No upload session found with uploadId: " + uploadId);
+        });
   }
 
   @Timed("service.findFile.time")
@@ -167,14 +191,28 @@ public class DocumentService {
     AccompanyingDocument document = findByUploadId(uploadId);
     UploadedFile file = document.getFiles().stream()
         .findFirst()
-        .orElseThrow(
-            () -> new NotFoundException(
-                "No file found for uploadId: " + uploadId));
+        .orElseThrow(() -> {
+          UploadLogFields.of(document)
+              .addTo(log.atWarn())
+              .addKeyValue(LogFields.EVENT_REASON, "file-not-found")
+              .log("Uploaded file not found");
+          return new NotFoundException("No file found for uploadId: " + uploadId);
+        });
     if (file.s3Key() == null) {
+      UploadLogFields.of(document)
+          .addTo(log.atWarn())
+          .addKeyValue(LogFields.EVENT_REASON, "file-rejected")
+          .log("Rejected file is not available for download");
       throw new NotFoundException(
           "File for uploadId: " + uploadId + " was rejected and is not available for download");
     }
     return file;
+  }
+
+  private static void logUploadSessionNotFound(UploadLogFields fields) {
+    fields.addTo(log.atWarn())
+        .addKeyValue(LogFields.EVENT_REASON, "upload-session-not-found")
+        .log("Upload session not found");
   }
 
   private AccompanyingDocument existingOrNewDocumentFor(UploadSession session) {
@@ -194,8 +232,8 @@ public class DocumentService {
     Optional<NotificationExpiry> expiry =
         notificationRepository.findExpiryByReferenceNumber(notificationReferenceNumber);
     if (expiry.isEmpty()) {
-      log.warn("Notification {} not found, so its new document has no expireAt",
-          notificationReferenceNumber);
+      LogFields.withReference(log.atWarn(), notificationReferenceNumber)
+          .log("Notification not found, so its new document has no expireAt");
       return null;
     }
     return expiry.orElseThrow().getExpireAt();
@@ -204,18 +242,13 @@ public class DocumentService {
   private UploadSession saveSession(UploadSession session) {
     try {
       UploadSession saved = uploadSessionRepository.save(session);
-      log.info(
-          "Registered uploadId {} correlationId {} for notification {}",
-          session.getUploadId(),
-          session.getCorrelationId(),
-          session.getNotificationReferenceNumber());
+      UploadLogFields.of(session).addTo(log.atInfo()).log("Registered upload session");
       return saved;
     } catch (DuplicateKeyException _) {
-      log.warn(
-          "Duplicate uploadId {} or correlationId {} for notification {}",
-          session.getUploadId(),
-          session.getCorrelationId(),
-          session.getNotificationReferenceNumber());
+      UploadLogFields.of(session)
+          .addTo(log.atWarn())
+          .addKeyValue(LogFields.EVENT_REASON, "upload-session-exists")
+          .log("Refused duplicate upload session");
       throw new ConflictException(
           "An upload session already exists for uploadId " + session.getUploadId()
               + " or correlationId " + session.getCorrelationId());

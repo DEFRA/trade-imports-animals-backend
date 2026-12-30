@@ -22,11 +22,11 @@
     <java.version>25</java.version>
     <maven.compiler.source>25</maven.compiler.source>
     <maven.compiler.target>25</maven.compiler.target>
-    <httpcore5.version>5.4.4</httpcore5.version>
     <jjwt.version>0.13.0</jjwt.version>
-    <mapstruct.version>1.6.3</mapstruct.version>
+    <mapstruct.version>1.7.0</mapstruct.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <sonar.organization>defra</sonar.organization>
+    <amazon.awssdk.version>2.61.7</amazon.awssdk.version>
     <testcontainers.version>2.0.5</testcontainers.version>
   </properties>
 
@@ -35,7 +35,7 @@
       <dependency>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>bom</artifactId>
-        <version>2.60.0</version>
+        <version>${amazon.awssdk.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
@@ -112,12 +112,6 @@
       <version>${mapstruct.version}</version>
     </dependency>
     <dependency>
-      <groupId>org.apache.httpcomponents.client5</groupId>
-      <artifactId>httpclient5</artifactId>
-      <version>5.6.5</version>
-      <scope>runtime</scope>
-    </dependency>
-    <dependency>
       <groupId>com.github.ben-manes.caffeine</groupId>
       <artifactId>caffeine</artifactId>
     </dependency>
@@ -125,7 +119,7 @@
     <dependency>
       <groupId>org.springdoc</groupId>
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-      <version>2.10.1</version>
+      <version>2.10.3</version>
     </dependency>
 
     <!-- Logging: ECS Format -->
@@ -155,12 +149,7 @@
 
     <dependency>
       <groupId>software.amazon.awssdk</groupId>
-      <artifactId>cognitoidentity</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>software.amazon.awssdk</groupId>
-      <artifactId>sts</artifactId>
-      <scope>compile</scope>
+      <artifactId>apache5-client</artifactId>
     </dependency>
     <dependency>
       <groupId>software.amazon.awssdk</groupId>
@@ -198,17 +187,17 @@
     <dependency>
       <groupId>com.nimbusds</groupId>
       <artifactId>nimbus-jose-jwt</artifactId>
-      <version>10.11</version>
+      <version>10.11.1</version>
     </dependency>
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>
-      <version>7.12.0</version>
+      <version>7.13.0</version>
     </dependency>
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-provider-mongo</artifactId>
-      <version>7.12.0</version>
+      <version>7.13.0</version>
     </dependency>
 
     <!-- Testing -->
@@ -238,14 +227,14 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.floci</groupId>
-      <artifactId>testcontainers-floci</artifactId>
-      <version>2.17.0</version>
+      <groupId>org.awaitility</groupId>
+      <artifactId>awaitility</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>software.amazon.awssdk</groupId>
-      <artifactId>url-connection-client</artifactId>
+      <groupId>io.floci</groupId>
+      <artifactId>testcontainers-floci</artifactId>
+      <version>2.19.0</version>
       <scope>test</scope>
     </dependency>
   </dependencies>
@@ -258,9 +247,56 @@
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>http-client-convergence</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <dependencyConvergence>
+                  <includes>
+                    <include>org.apache.httpcomponents.client5:*</include>
+                    <include>org.apache.httpcomponents.core5:*</include>
+                    <include>software.amazon.awssdk:*</include>
+                  </includes>
+                </dependencyConvergence>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-clean-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>delete-ecs-logs</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>clean</goal>
+            </goals>
+            <configuration>
+              <excludeDefaultDirectories>true</excludeDefaultDirectories>
+              <filesets>
+                <fileset>
+                  <directory>${project.build.directory}/ecs-logs</directory>
+                </fileset>
+              </filesets>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+          <systemPropertyVariables>
+            <ecs.log.name>unit</ecs.log.name>
+          </systemPropertyVariables>
         </configuration>
       </plugin>
       <plugin>
@@ -277,6 +313,9 @@
         <configuration>
           <skipTests>${skipTests}</skipTests>
           <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+          <systemPropertyVariables>
+            <ecs.log.name>integration</ecs.log.name>
+          </systemPropertyVariables>
         </configuration>
       </plugin>
       <!-- JaCoCo Code Coverage -->
