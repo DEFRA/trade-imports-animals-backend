@@ -75,7 +75,7 @@ class AwsThroughCdpProxyIT extends IntegrationBase {
             access_log stdio:/var/log/squid/access.log
             read_timeout 2 seconds
             """), "/etc/squid/squid.conf")
-        .waitingFor(Wait.forLogMessage(".*Accepting HTTP Socket connections.*", 1));
+        .waitingFor(Wait.forListeningPort());
 
     private static final String TOPIC_ARN;
 

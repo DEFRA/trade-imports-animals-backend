@@ -1,1 +1,1 @@
-FROM ubuntu/squid:6.6-24.04_beta
+FROM ubuntu/squid:7.2-26.04
