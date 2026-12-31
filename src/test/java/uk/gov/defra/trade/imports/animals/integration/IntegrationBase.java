@@ -124,8 +124,8 @@ public abstract class IntegrationBase {
                     .formatted(OAUTH_CONTAINER.getHost(), OAUTH_CONTAINER.getMappedPort(8080)));
         registry.add("spring.security.jwt.aud", () -> "integration-test");
 
-        registry.add("spring.data.mongodb.uri", MONGO_CONTAINER::getReplicaSetUrl);
-        registry.add("spring.data.mongodb.ssl.enabled", () -> "false");
+        registry.add("spring.mongodb.uri", MONGO_CONTAINER::getReplicaSetUrl);
+        registry.add("spring.mongodb.ssl.enabled", () -> "false");
     }
 
     protected WebTestClient webClient(String clientType) {
