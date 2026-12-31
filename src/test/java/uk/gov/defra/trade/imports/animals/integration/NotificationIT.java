@@ -15,11 +15,10 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
-import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
-import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.notification.AdditionalDetails;
 import uk.gov.defra.trade.imports.animals.notification.Commodity;
@@ -28,10 +27,10 @@ import uk.gov.defra.trade.imports.animals.notification.ConsignmentParty;
 import uk.gov.defra.trade.imports.animals.notification.MeansOfTransport;
 import uk.gov.defra.trade.imports.animals.notification.Notification;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
+import uk.gov.defra.trade.imports.animals.notification.NotificationCategory;
 import uk.gov.defra.trade.imports.animals.notification.NotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 import uk.gov.defra.trade.imports.animals.notification.NotificationPageResponse;
-import uk.gov.defra.trade.imports.animals.notification.NotificationRepository;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.NotificationStatus;
 import uk.gov.defra.trade.imports.animals.notification.NotificationView;
@@ -41,7 +40,6 @@ import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transport;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEvent;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxEventType;
-import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 import uk.gov.defra.trade.imports.animals.outbox.OutboxAggregateIds;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.utils.NotificationTestData;
@@ -53,34 +51,15 @@ class NotificationIT extends IntegrationBase {
     private static final String OTHER_ORG_ID = "9999999";
 
     @Autowired
-    private NotificationRepository notificationRepository;
-
-    @Autowired
-    private AuditRepository auditRepository;
-
-
-    @Autowired
-    private UploadSessionRepository uploadSessionRepository;
-
-    @Autowired
-    private OutboxEventRepository outboxEventRepository;
-
-    @Autowired
     private OutboxConfig outboxConfig;
-
 
     @BeforeEach
     void setUp() {
-        notificationRepository.deleteAll();
-        auditRepository.deleteAll();
-        accompanyingDocumentRepository.deleteAll();
-        uploadSessionRepository.deleteAll();
-        outboxEventRepository.deleteAll();
+        clearStoredNotificationData();
     }
 
     @Test
     void post_shouldMapAllFieldsToNotificationAndSave() {
-        // Given
         Species species = NotificationTestData.species();
         Commodity complement = Commodity.builder()
             .name("Live bovine animals")
@@ -107,17 +86,8 @@ class NotificationIT extends IntegrationBase {
             .transport(transport)
             .build();
 
-        // When
-        NotificationAggregate created = webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDto))
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody(NotificationAggregate.class)
-            .returnResult().getResponseBody();
+        NotificationAggregate created = saveAndRead(notificationDto);
 
-        // Then — verify response
         assertThat(created).isNotNull();
         assertThat(created.getId()).isNotNull();
         assertThat(created.getReferenceNumber()).matches(REF_FORMAT_REGEX);
@@ -125,7 +95,6 @@ class NotificationIT extends IntegrationBase {
         assertNotificationMappedFields(created);
         assertThat(created.getNotification().getOrigin().getRegionOfOriginCode()).isEqualTo("GB-ENG");
 
-        // Verify persisted — reload via API
         NotificationAggregate persisted = NotificationTestSupport.findByReferenceNumber(mongoTemplate, created.getReferenceNumber())
             .orElseThrow();
         assertThat(persisted.getId()).isEqualTo(created.getId());
@@ -140,14 +109,7 @@ class NotificationIT extends IntegrationBase {
             .commodities(List.of(Commodity.builder().name("Live animals").build()))
             .build();
 
-        NotificationAggregate created = webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDto))
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody(NotificationAggregate.class)
-            .returnResult().getResponseBody();
+        NotificationAggregate created = saveAndRead(notificationDto);
 
         assertThat(created).isNotNull();
         assertThat(created.getNotification().getOrigin().getCountryCode()).isEqualTo("ES");
@@ -168,14 +130,7 @@ class NotificationIT extends IntegrationBase {
                 .build())
             .build();
 
-        NotificationAggregate created = webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDto))
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody(NotificationAggregate.class)
-            .returnResult().getResponseBody();
+        NotificationAggregate created = saveAndRead(notificationDto);
 
         assertThat(created.getNotification().getCommodities()).isNotNull().isEmpty();
 
@@ -186,7 +141,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void findAll_shouldReturnAllNotifications() {
-        // Given - create multiple notifications
         NotificationDto notificationDto1 = createNotificationDto("GB", "Live cattle");
         NotificationDto notificationDto2 = createNotificationDto("IE", "Live sheep");
         NotificationDto notificationDto3 = createNotificationDto("FR", "Live pigs");
@@ -195,11 +149,9 @@ class NotificationIT extends IntegrationBase {
         webClient("NoAuth").post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(notificationDto2)).exchange();
         webClient("NoAuth").post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(notificationDto3)).exchange();
 
-        // When — page-size is 2 in integration-test profile, so page 0 has 2 items
         NotificationPageResponse page0 = findAllNotificationsPage(1);
         NotificationPageResponse page1 = findAllNotificationsPage(2);
 
-        // Then
         assertThat(page0.totalElements()).isEqualTo(3);
         assertThat(page0.totalPages()).isEqualTo(2);
         assertThat(page0.content()).hasSize(2);
@@ -208,10 +160,8 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void findAll_shouldReturnEmptyPage_whenNoNotifications() {
-        // When
         NotificationPageResponse page = findAllNotificationsPage();
 
-        // Then
         assertThat(page.content()).isEmpty();
         assertThat(page.totalElements()).isZero();
         assertThat(page.totalPages()).isZero();
@@ -278,7 +228,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void findAll_shouldReturnNotificationsOrderedByArrivalDateDescending() {
-        // Given
         webClient("NoAuth")
             .post()
             .uri(NOTIFICATION_ENDPOINT)
@@ -298,11 +247,9 @@ class NotificationIT extends IntegrationBase {
             .exchange()
             .expectStatus().isOk();
 
-        // When — page-size is 2 in integration-test profile; all 3 fit across 2 pages
         NotificationPageResponse page0 = findAllNotificationsPage(1);
         NotificationPageResponse page1 = findAllNotificationsPage(2);
 
-        // Then — arrival dates across pages are ordered descending
         assertThat(page0.content()).hasSize(2);
         assertThat(page0.content())
             .extracting(n -> n.getTransport().getArrivalDate())
@@ -355,38 +302,11 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void findAll_notifications_with_null_arrivalDate_list_beforeThoseWithValid_ArrivalDates_whenSortedAscending() {
-        // Given — mix of dated and null/missing transport.arrivalDate notifications
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDtoWithArrivalDate("IE", LocalDate.parse("2026-06-15"))))
-            .exchange()
-            .expectStatus().isOk();
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDtoWithArrivalDate("FR", LocalDate.parse("2026-01-10"))))
-            .exchange()
-            .expectStatus().isOk();
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(createNotificationDto("GB", "Live cattle")))
-            .exchange()
-            .expectStatus().isOk();
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(createNotificationDto("DE", "Live animals",
-                Transport.builder().portOfEntry("GBFXT").build())))
-            .exchange()
-            .expectStatus().isOk();
+        createNotificationsWithAndWithoutArrivalDates();
 
-        // When — page-size=2; ascending sort must place nulls first (NULLS FIRST)
         NotificationPageResponse page0 = findAllNotificationsPage(1, "arrivalDate,asc");
         NotificationPageResponse page1 = findAllNotificationsPage(2, "arrivalDate,asc");
 
-        // Then — null arrival dates first, then dated items in ascending order
         assertThat(page0.totalElements()).isEqualTo(4);
         assertThat(page0.content()).hasSize(2);
         assertThat(page0.content())
@@ -400,38 +320,11 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void findAll_notifications_with_null_arrivalDate_list_afterThoseWithValid_ArrivalDates_whenSortedDescending() {
-        // Given — mix of dated and null/missing transport.arrivalDate notifications
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDtoWithArrivalDate("IE", LocalDate.parse("2026-06-15"))))
-            .exchange()
-            .expectStatus().isOk();
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(notificationDtoWithArrivalDate("FR", LocalDate.parse("2026-01-10"))))
-            .exchange()
-            .expectStatus().isOk();
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(createNotificationDto("GB", "Live cattle")))
-            .exchange()
-            .expectStatus().isOk();
-        webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(createNotificationDto("DE", "Live animals",
-                Transport.builder().portOfEntry("GBFXT").build())))
-            .exchange()
-            .expectStatus().isOk();
+        createNotificationsWithAndWithoutArrivalDates();
 
-        // When — page-size=2; descending sort must place nulls last (NULLS LAST)
         NotificationPageResponse page0 = findAllNotificationsPage(1, "arrivalDate,desc");
         NotificationPageResponse page1 = findAllNotificationsPage(2, "arrivalDate,desc");
 
-        // Then — dated items first in descending order, then null arrival dates
         assertThat(page0.totalElements()).isEqualTo(4);
         assertThat(page0.content()).hasSize(2);
         assertThat(page0.content())
@@ -472,11 +365,9 @@ class NotificationIT extends IntegrationBase {
 
         submit(submittedRef);
 
-        // When — page-size=2 in test profile
         NotificationPageResponse page0 = findAllNotificationsPage(1);
         NotificationPageResponse page1 = findAllNotificationsPage(2);
 
-        // Then — no status filter; drafts and submitted both appear, ordered by arrival date desc
         assertThat(page0.totalElements()).isEqualTo(3);
         List<NotificationView> all = new java.util.ArrayList<>(page0.content());
         all.addAll(page1.content());
@@ -499,7 +390,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void findAll_shouldExcludeDeletedNotifications() {
-        // Given — create three notifications, submit one, soft-delete one
         String draftRef = createDraftReference();
 
         String submittedRef = createDraftReference(createNotificationDto("IE", "Live sheep"));
@@ -512,7 +402,6 @@ class NotificationIT extends IntegrationBase {
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/soft-delete", deletedRef)
             .exchange().expectStatus().isOk();
 
-        // When
         List<NotificationView> notifications = findAllNotificationsPage(1).content();
 
         assertThat(notifications).hasSize(2);
@@ -526,12 +415,10 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void post_shouldAllowMultipleNotificationsWithNullReferenceNumber() {
-        // Given - create multiple notifications without explicitly setting referenceNumber
         NotificationDto notificationDto1 = createNotificationDto("GB", "Live cattle");
         NotificationDto notificationDto2 = createNotificationDto("IE", "Live sheep");
         NotificationDto notificationDto3 = createNotificationDto("FR", "Live pigs");
 
-        // When - save all notifications
         webClient("NoAuth")
             .post()
             .uri(NOTIFICATION_ENDPOINT)
@@ -553,7 +440,6 @@ class NotificationIT extends IntegrationBase {
             .exchange()
             .expectStatus().isOk();
 
-        // Then - verify all notifications were created with generated referenceNumbers
         NotificationPageResponse pageResponse = findAllNotificationsPage(1);
         NotificationPageResponse page1Response = findAllNotificationsPage(2);
         List<NotificationView> allNotifications = new java.util.ArrayList<>(pageResponse.content());
@@ -569,7 +455,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void post_shouldUpdateAllFieldsOnExistingNotification() {
-        // Given — create a notification with initial values for all fields
         Species initialSpecies = Species.builder()
             .value("OVI")
             .text("Ovine")
@@ -596,14 +481,9 @@ class NotificationIT extends IntegrationBase {
             .transport(Transport.builder().portOfEntry("GBBEL").arrivalDate(LocalDate.parse("2026-01-01")).build())
             .build();
 
-        NotificationAggregate created = webClient("NoAuth")
-            .post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(initial))
-            .exchange().expectStatus().isOk()
-            .expectBody(NotificationAggregate.class).returnResult()
-            .getResponseBody();
+        NotificationAggregate created = saveAndRead(initial);
         String referenceNumber = created.getReferenceNumber();
 
-        // When — update every field with new values
         Species updatedSpecies = NotificationTestData.species();
         Commodity updatedComplement = Commodity.builder()
             .name("Live bovine animals")
@@ -631,18 +511,12 @@ class NotificationIT extends IntegrationBase {
                 .build())
             .build();
 
-        NotificationAggregate updated = webClient("NoAuth")
-            .post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(updateDto))
-            .exchange().expectStatus().isOk()
-            .expectBody(NotificationAggregate.class).returnResult()
-            .getResponseBody();
+        NotificationAggregate updated = saveAndRead(updateDto);
 
-        // Then — verify response reflects updated values
         assertThat(updated).isNotNull();
         assertThat(updated.getReferenceNumber()).isEqualTo(referenceNumber);
         assertNotificationMappedFields(updated, "REF-updated");
 
-        // Verify only one notification exists and reload via API
         List<NotificationView> all = findAllNotifications();
         assertThat(all).hasSize(1);
         NotificationAggregate persisted = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
@@ -665,11 +539,7 @@ class NotificationIT extends IntegrationBase {
                 .build())
             .build();
 
-        NotificationAggregate created = webClient("NoAuth")
-            .post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(initial))
-            .exchange().expectStatus().isOk()
-            .expectBody(NotificationAggregate.class).returnResult()
-            .getResponseBody();
+        NotificationAggregate created = saveAndRead(initial);
         String referenceNumber = created.getReferenceNumber();
 
         NotificationDto updateDto = NotificationDto.builder()
@@ -687,11 +557,7 @@ class NotificationIT extends IntegrationBase {
                 .build())
             .build();
 
-        NotificationAggregate updated = webClient("NoAuth")
-            .post().uri(NOTIFICATION_ENDPOINT).bodyValue(SaveNotificationDto.of(updateDto))
-            .exchange().expectStatus().isOk()
-            .expectBody(NotificationAggregate.class).returnResult()
-            .getResponseBody();
+        NotificationAggregate updated = saveAndRead(updateDto);
 
         assertThat(updated).isNotNull();
         assertThat(updated.getNotification().getTransport().getMeansOfTransport()).isEqualTo(MeansOfTransport.VESSEL);
@@ -704,10 +570,8 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void amend_shouldTransitionStatusFromSubmittedToAmend() {
-        // Given — submitted notification
         String referenceNumber = createAndSubmitNotificationWithFullContent();
 
-        // When
         NotificationAggregate amended = webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
             .exchange()
@@ -715,7 +579,6 @@ class NotificationIT extends IntegrationBase {
             .expectBody(NotificationAggregate.class)
             .returnResult().getResponseBody();
 
-        // Then
         assertThat(amended).isNotNull();
         assertThat(amended.getReferenceNumber()).isEqualTo(referenceNumber);
         assertThat(amended.getStatus()).isEqualTo(NotificationStatus.AMEND);
@@ -724,17 +587,14 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void amend_shouldPersistPreAmendSnapshotInMongo() {
-        // Given — submitted notification with identifiable content
         String referenceNumber = createAndSubmitNotificationWithFullContent();
         NotificationAggregate beforeAmend = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber).orElseThrow();
 
-        // When
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
             .exchange()
             .expectStatus().isOk();
 
-        // Then — pre-amend snapshot captured in Mongo at amend start
         NotificationAggregate reloaded = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(NotificationStatus.AMEND);
         assertThat(reloaded.getPreAmendNotification()).isNotNull();
@@ -747,21 +607,15 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void amend_shouldWriteOutboxEventWithCorrectEnvelope() {
-        // Given — create and submit a notification
         String referenceNumber = createAndSubmitNotificationWithFullContent();
 
-        // When — amend with a trace ID
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
             .header(traceIdHeader, "trace-amend-001")
             .exchange()
             .expectStatus().isOk();
 
-        // Then — created + submitted + amendment-requested events exist in order
-        List<OutboxEvent> events = outboxEventRepository.findAll()
-            .stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
 
         assertThat(events).hasSize(3);
         assertThat(events.get(0).getEventType())
@@ -785,13 +639,10 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldCarryTheStoredPartyLiteral_onTheOutboxEvent() {
-        // Given — a notification whose consignor is a literal copy, as the frontend stores it
         String referenceNumber = createNotificationWithLiteralConsignor();
 
-        // When
         submitAs(referenceNumber, DEFAULT_TRADER_ORG_ID);
 
-        // Then — GBNAG carries exactly the stored details
         Map<String, Object> consignor = outboxConsignorParty(submittedOutboxEvent());
         assertThat(consignor).containsEntry("name", "Astra Rosales");
         assertThat((Map<String, Object>) consignor.get("postalAddress"))
@@ -805,7 +656,6 @@ class NotificationIT extends IntegrationBase {
                 .containsEntry("emailURIUniversalCommunication", "astra@example.com")
                 .containsEntry("telephoneUniversalCommunication", "+41 22 000 0000"));
 
-        // And — storage keeps the literal the frontend supplied
         NotificationAggregate stored = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
             .orElseThrow();
         assertThat(stored.getNotification().getConsignor()).isEqualTo(literalConsignor());
@@ -818,10 +668,8 @@ class NotificationIT extends IntegrationBase {
             Filters.eq("referenceNumber", referenceNumber),
             Updates.set("notification.consignor.addressId", "665f1c2ab3e4d51a2c9d0e77"));
 
-        // When
         submitAs(referenceNumber, DEFAULT_TRADER_ORG_ID);
 
-        // Then — the read ignores the unknown field and the event carries the literal
         NotificationAggregate stored = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
             .orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
@@ -841,7 +689,6 @@ class NotificationIT extends IntegrationBase {
             Filters.eq("referenceNumber", referenceNumber),
             Updates.set("notification.commodities.0.typeOfCommodity", "Domestic"));
 
-        // When — the stored draft is saved again by a client that still sends the field
         Document rawNotification = saveRawAndReadStoredNotification(referenceNumber, Map.of(
             "commodities", List.of(Map.of("name", "Live cattle", "typeOfCommodity", "Domestic"))));
         submitAs(referenceNumber, DEFAULT_TRADER_ORG_ID);
@@ -851,13 +698,12 @@ class NotificationIT extends IntegrationBase {
             .isEqualTo(NotificationStatus.SUBMITTED);
         assertThat(submittedOutboxEvent().getData().toString()).doesNotContain("typeOfCommodity");
 
-        // And — the re-save sheds the field from the stored document
         assertThat(rawNotification.getList("commodities", Document.class)).singleElement()
             .satisfies(commodity -> assertThat(commodity).doesNotContainKey("typeOfCommodity"));
     }
 
     @Test
-    void put_shouldAcceptTheSaveAndStoreNoConsignmentParty_whenAnOlderClientStillSendsOne() {
+    void put_shouldAcceptTheSaveAndStoreNoConsignmentParty_whenThePayloadCarriesOne() {
         String referenceNumber = createDraftReference(createNotificationDto("CH", "Live cattle"));
         Document storedNotification = saveRawAndReadStoredNotification(referenceNumber, Map.of(
             "origin", Map.of("countryCode", "CH", "requiresRegionCode", "no", "internalReference", "REF-123"),
@@ -881,10 +727,8 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void amend_shouldReturn400_whenNotificationNotSubmitted() {
-        // Given — draft notification
         String referenceNumber = createDraftReference();
 
-        // When / Then
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
             .exchange()
@@ -895,13 +739,11 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void cancelAmend_shouldRestoreBaselineAndRevertStatusInMongo() {
-        // Given — submitted notification reloaded from Mongo as the golden baseline
         String referenceNumber = createAndSubmitNotificationWithFullContent();
         NotificationAggregate submittedInMongo = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
             .orElseThrow();
         assertThat(submittedInMongo.getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
 
-        // When — start amendment (baseline written to Mongo via the real amend path)
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
             .exchange().expectStatus().isOk();
@@ -912,25 +754,17 @@ class NotificationIT extends IntegrationBase {
         assertThat(inAmendInMongo.getPreAmendNotification()).isNotNull();
         assertAmendableContentMatches(submittedInMongo.getNotification(), inAmendInMongo.getPreAmendNotification());
 
-        // Simulate trader edits persisted to Mongo during AMEND
-        inAmendInMongo.getNotification().getOrigin().setInternalReference("EDITED-REF");
-        inAmendInMongo.getNotification().getOrigin().setCountryCode("FR");
-        inAmendInMongo.getNotification().getCommodities().getFirst().setName("Changed commodity");
-        inAmendInMongo.getNotification().setReasonForImport("changedReason");
-        inAmendInMongo.getNotification().setCphNumber("99/999/9999");
-        notificationRepository.save(inAmendInMongo);
+        persistTraderEdits(inAmendInMongo);
 
         NotificationAggregate editedInMongo = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
             .orElseThrow();
         assertThat(editedInMongo.getNotification().getOrigin().getInternalReference()).isEqualTo("EDITED-REF");
         assertThat(editedInMongo.getPreAmendNotification()).isNotNull();
 
-        // When — cancel amendment via API
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", referenceNumber)
             .exchange().expectStatus().isOk();
 
-        // Then — status reverted, pre-amend snapshot cleared, amendable fields restored
         NotificationAggregate restoredInMongo = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
             .orElseThrow();
         assertThat(restoredInMongo.getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
@@ -951,10 +785,8 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void cancelAmend_shouldReturn400_whenNotificationNotInAmendStatus() {
-        // Given — submitted notification (not in AMEND)
         String referenceNumber = createAndSubmitNotificationWithFullContent();
 
-        // When / Then
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", referenceNumber)
             .exchange()
@@ -973,23 +805,18 @@ class NotificationIT extends IntegrationBase {
 
         long eventsBeforeCancel = outboxEventRepository.count();
 
-        // When
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", referenceNumber)
             .exchange().expectStatus().isOk();
 
-        // Then — NOTIFICATION_AMENDMENT_CANCELLED event added
         assertThat(outboxEventRepository.count()).isEqualTo(eventsBeforeCancel + 1);
-        OutboxEvent cancelEvent = outboxEventRepository.findAll().stream()
-            .max(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .orElseThrow();
+        OutboxEvent cancelEvent = outboxEventsOf(referenceNumber).getLast();
         assertThat(cancelEvent.getEventType())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationAmendmentCancelled");
     }
 
     @Test
     void submitFromAmend_shouldClearPreAmendSnapshot_andKeepEditedContent() {
-        // Given — notification amended with edited content
         String referenceNumber = createAndSubmitNotificationWithFullContent();
 
         webClient("NoAuth")
@@ -1001,10 +828,8 @@ class NotificationIT extends IntegrationBase {
         notificationRepository.save(inAmend);
         assertThat(inAmend.getPreAmendNotification()).isNotNull();
 
-        // When — resubmit amended notification
         NotificationAggregate resubmitted = submitAndRead(referenceNumber);
 
-        // Then — edited content kept, pre-amend snapshot cleared
         assertThat(resubmitted.getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
         assertThat(resubmitted.getNotification().getOrigin().getInternalReference()).isEqualTo("EDITED-AND-KEPT");
 
@@ -1012,9 +837,7 @@ class NotificationIT extends IntegrationBase {
         assertThat(reloaded.getPreAmendNotification()).isNull();
         assertThat(reloaded.getNotification().getOrigin().getInternalReference()).isEqualTo("EDITED-AND-KEPT");
 
-        OutboxEvent resubmitEvent = outboxEventRepository.findAll().stream()
-            .max(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .orElseThrow();
+        OutboxEvent resubmitEvent = outboxEventsOf(referenceNumber).getLast();
         assertThat(resubmitEvent.getEventType())
             .isEqualTo(OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED.value());
         assertThat(resubmitEvent.getMetadata().getSchemaUri()).isEqualTo(publishedEventSchemaUri(
@@ -1023,7 +846,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldReturn404_whenReferenceNumberDoesNotExist() {
-        // When / Then
         submitRequest(webClient("NoAuth"), NONEXISTENT_REF, 0L)
             .exchange()
             .expectStatus().isNotFound()
@@ -1035,21 +857,15 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldWriteOutboxEventWithCorrectEnvelope() {
-        // Given — create a notification
         String referenceNumber = createDraftReference();
 
-        // When — submit it with a trace ID
         submitRequest(referenceNumber)
             .header(traceIdHeader, "trace-outbox-001")
             .exchange()
             .expectStatus().isOk();
 
-        // Then — NOTIFICATION_CREATED (v1) + NOTIFICATION_SUBMITTED (v2) exist; verify envelope of v2
-        List<OutboxEvent> events = outboxEventRepository.findAll();
-        assertThat(events).hasSize(2);
-        OutboxEvent event = events.stream()
-            .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
-            .findFirst().orElseThrow();
+        assertThat(outboxEventRepository.findAll()).hasSize(2);
+        OutboxEvent event = submittedOutboxEvent();
 
         assertThat(event.getAggregateId())
             .isEqualTo(OutboxAggregateIds.aggregateIdOf(referenceNumber));
@@ -1070,7 +886,7 @@ class NotificationIT extends IntegrationBase {
         assertThat(event.getStatusChanges().getLast().getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
         assertThat(event.getStatusChanges().getLast().getDateChanged()).isNotNull();
         assertThat(event.getStatusChanges().getLast().getActor()).isNull();
-        // No accompanying documents: the key is omitted rather than sent as an empty array
+
         assertThat(gbnAgReferenceDocuments(event)).isNull();
     }
 
@@ -1204,6 +1020,11 @@ class NotificationIT extends IntegrationBase {
         assertThat(result.getUpdated()).isNotNull();
     }
 
+    private List<OutboxEvent> outboxEventsOf(String referenceNumber) {
+        return outboxEventRepository.findAllByAggregateIdOrderByAggregateVersionAsc(
+            OutboxAggregateIds.aggregateIdOf(referenceNumber));
+    }
+
     private NotificationAggregate submitAndRead(String referenceNumber) {
         return submitRequest(referenceNumber)
             .exchange().expectStatus().isOk()
@@ -1213,7 +1034,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldWriteActorAndStatusChanges_whenActorBodyProvided() {
-        // Given — create a notification
         String referenceNumber = createDraftReference();
 
         var actorBody = Map.of(
@@ -1224,17 +1044,13 @@ class NotificationIT extends IntegrationBase {
             "organisationId", "org-001"
         );
 
-        // When — submit with actor body
         submitRequest(referenceNumber)
             .bodyValue(actorBody)
             .exchange()
             .expectStatus().isOk();
 
-        List<OutboxEvent> events = outboxEventRepository.findAll();
-        assertThat(events).hasSize(2);
-        OutboxEvent event = events.stream()
-            .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
-            .findFirst().orElseThrow();
+        assertThat(outboxEventRepository.findAll()).hasSize(2);
+        OutboxEvent event = submittedOutboxEvent();
 
         assertThat(event.getActor()).isNotNull();
         assertThat(event.getActor().getId()).isEqualTo("contact-guid-001");
@@ -1251,7 +1067,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submitThenAmend_shouldAccumulateStatusChanges() {
-        // Given — create and submit (amend requires fulfilments on the stored notification)
         NotificationDto dto = createNotificationDto("GB", "Live cattle");
         dto.setFulfilments(sampleFulfilments());
         String referenceNumber = createDraftReference(dto);
@@ -1267,16 +1082,12 @@ class NotificationIT extends IntegrationBase {
             .bodyValue(submitActor)
             .exchange().expectStatus().isOk();
 
-        // When — amend
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
             .bodyValue(amendActor)
             .exchange().expectStatus().isOk();
 
-        List<OutboxEvent> events = outboxEventRepository.findAll()
-            .stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
 
         assertThat(events).hasSize(3);
         OutboxEvent amendEvent = events.get(2);
@@ -1310,24 +1121,15 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldIncrementAggregateVersion_onSubsequentSubmissions() {
-        // Given — create and submit a notification (version 1)
         String referenceNumber = createDraftReference();
 
         submit(referenceNumber);
 
-        // Reset status to DRAFT so we can submit again (simulates re-submission scenario)
-        NotificationAggregate notificationAggregate = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber).orElseThrow();
-        notificationAggregate.setStatus(NotificationStatus.DRAFT);
-        notificationRepository.save(notificationAggregate);
+        resetStatusToDraft(referenceNumber);
 
-        // When — submit again (version 2)
         submit(referenceNumber);
 
-        // Then — CREATED(v1) + SUBMITTED(v2) + SUBMITTED(v3) with incrementing versions
-        List<OutboxEvent> events = outboxEventRepository.findAll()
-            .stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
 
         assertThat(events).hasSize(3);
         assertThat(events.get(0).getAggregateVersion()).isEqualTo(1L);
@@ -1337,24 +1139,20 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldNotWriteOutboxEvent_whenNotificationDoesNotExist() {
-        // When
         submitRequest(webClient("NoAuth"), NONEXISTENT_REF, 0L)
             .exchange()
             .expectStatus().isNotFound();
 
-        // Then — no outbox events written
         assertThat(outboxEventRepository.findAll()).isEmpty();
     }
 
     @Test
     void post_shouldWriteNotificationCreatedEvent_whenCreatingDraftNotification() {
-        // When — create a draft notification
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT)
             .bodyValue(SaveNotificationDto.of(createNotificationDto("GB", "Live cattle")))
             .exchange().expectStatus().isOk();
 
-        // Then — NOTIFICATION_CREATED outbox event written at v1
         List<OutboxEvent> events = outboxEventRepository.findAll();
         assertThat(events).hasSize(1);
         assertThat(events.getFirst().getEventType())
@@ -1364,33 +1162,26 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void softDelete_shouldTransitionStatusToDeleted_whenNotificationIsDraft() {
-        // Given — create a notification (starts as DRAFT)
         String referenceNumber = createDraftReference();
 
-        // When — soft-delete the notification
         NotificationAggregate result = softDeleteAndRead(referenceNumber);
 
-        // Then — status transitions to DELETED
         assertSoftDeleted(result, referenceNumber);
     }
 
     @Test
     void softDelete_shouldTransitionStatusToDeleted_whenNotificationIsSubmitted() {
-        // Given — create and submit a notification
         String referenceNumber = createDraftReference();
 
         submit(referenceNumber);
 
-        // When — soft-delete the submitted notification
         NotificationAggregate result = softDeleteAndRead(referenceNumber);
 
-        // Then — status transitions to DELETED
         assertSoftDeleted(result, referenceNumber);
     }
 
     @Test
     void softDelete_shouldReturn404_whenReferenceNumberDoesNotExist() {
-        // When / Then
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/soft-delete", NONEXISTENT_REF)
             .exchange()
@@ -1403,14 +1194,12 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void softDelete_shouldBeIdempotent_whenNotificationIsAlreadyDeleted() {
-        // Given — create and soft-delete a notification
         String referenceNumber = createDraftReference();
 
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/soft-delete", referenceNumber)
             .exchange().expectStatus().isOk();
 
-        // When — a repeat soft-delete returns the already-DELETED notification unchanged (REST DELETE idempotency).
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/soft-delete", referenceNumber)
             .exchange()
@@ -1421,18 +1210,13 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void softDelete_shouldWriteNotificationDeletedEvent_whenDraft() {
-        // Given — create a DRAFT notification (NOTIFICATION_CREATED at v1)
         String referenceNumber = createDraftReference();
 
-        // When — soft-delete the draft
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/soft-delete", referenceNumber)
             .exchange().expectStatus().isOk();
 
-        // Then — NOTIFICATION_DELETED emitted at v2 (DRAFT never submitted, no versionId)
-        List<OutboxEvent> events = outboxEventRepository.findAll().stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
         assertThat(events).hasSize(2);
         OutboxEvent deleteEvent = events.get(1);
         assertThat(deleteEvent.getEventType())
@@ -1443,20 +1227,15 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void softDelete_shouldWriteNotificationSubmissionDeletedEvent_whenSubmitted() {
-        // Given — create and submit (NOTIFICATION_CREATED v1, NOTIFICATION_SUBMITTED v2)
         String referenceNumber = createDraftReference();
 
         submit(referenceNumber);
 
-        // When — soft-delete the submitted notification
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/soft-delete", referenceNumber)
             .exchange().expectStatus().isOk();
 
-        // Then — NOTIFICATION_SUBMISSION_DELETED emitted at v3, carrying versionId=1
-        List<OutboxEvent> events = outboxEventRepository.findAll().stream()
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
-            .toList();
+        List<OutboxEvent> events = outboxEventsOf(referenceNumber);
         assertThat(events).hasSize(3);
         OutboxEvent deleteEvent = events.get(2);
         assertThat(deleteEvent.getEventType())
@@ -1467,13 +1246,10 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldSetVersionIdToOne_onFirstSubmission() {
-        // Given — create a notification
         String referenceNumber = createDraftReference();
 
-        // When — submit
         submit(referenceNumber);
 
-        // Then — NOTIFICATION_SUBMITTED carries versionId=1
         OutboxEvent submitEvent = outboxEventRepository.findAll().stream()
             .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
             .findFirst().orElseThrow();
@@ -1482,23 +1258,16 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldIncrementVersionId_onResubmission() {
-        // Given — create, submit, force back to DRAFT, submit again
         String referenceNumber = createDraftReference();
 
         submit(referenceNumber);
 
-        NotificationAggregate notificationAggregate =
-            NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber).orElseThrow();
-        notificationAggregate.setStatus(NotificationStatus.DRAFT);
-        notificationRepository.save(notificationAggregate);
+        resetStatusToDraft(referenceNumber);
 
-        // When — resubmit
         submit(referenceNumber);
 
-        // Then — second NOTIFICATION_SUBMITTED carries versionId=2
-        List<OutboxEvent> submitEvents = outboxEventRepository.findAll().stream()
+        List<OutboxEvent> submitEvents = outboxEventsOf(referenceNumber).stream()
             .filter(e -> e.getEventType().endsWith("NotificationSubmitted"))
-            .sorted(java.util.Comparator.comparingLong(OutboxEvent::getAggregateVersion))
             .toList();
         assertThat(submitEvents).hasSize(2);
         assertThat(gbnAgVersionId(submitEvents.get(0))).isEqualTo("1");
@@ -1593,24 +1362,15 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void copy_shouldCreateNewDraftCarryingTheSourceFulfilmentsPayloadWithEmptyContent() {
-        // Given — a source notification with a full set of content fields and a fulfilments payload
         Document fulfilment = fulfilment("FR");
         NotificationDto sourceDto = sourceNotificationWithAllOperators();
         sourceDto.setFulfilments(List.of(fulfilment));
 
-        NotificationAggregate source = webClient("NoAuth")
-            .post()
-            .uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(sourceDto))
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody(NotificationAggregate.class)
-            .returnResult().getResponseBody();
+        NotificationAggregate source = saveAndRead(sourceDto);
 
         assertThat(source).isNotNull();
         String sourceRef = source.getReferenceNumber();
 
-        // When — copy via the dedicated copy endpoint
         NotificationAggregate copy = webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -1630,7 +1390,6 @@ class NotificationIT extends IntegrationBase {
         assertThat(copy.getNotification().getConsignor()).isNull();
         assertThat(copy.getNotification().getTransport()).isNull();
 
-        // Then — the source's own content and fulfilments are unchanged
         assertSourceUnchangedAfterCopy(sourceRef);
         NotificationAggregate original = NotificationTestSupport.findByReferenceNumber(mongoTemplate, sourceRef).orElseThrow();
         assertThat(original.getNotification().getConsignor()).isEqualTo(NotificationTestData.consignors().getFirst());
@@ -1639,20 +1398,12 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void copy_shouldReturn400_whenSourceNotificationIsDeleted() {
-        // Given — create a source notification and capture the version the user's browser
-        // would have last seen. Someone else then soft-deletes it.
-        NotificationAggregate source = webClient("NoAuth")
-            .post().uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(createNotificationDto("DE", "Live cattle")))
-            .exchange().expectStatus().isOk()
-            .expectBody(NotificationAggregate.class).returnResult().getResponseBody();
+        NotificationAggregate source = saveAndRead(createNotificationDto("DE", "Live cattle"));
 
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/soft-delete", source.getReferenceNumber())
             .exchange().expectStatus().isOk();
 
-        // When — the user with the stale copy clicks copy. 
-        // Then — the status guard fires with 400.
         webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -1665,7 +1416,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void copy_shouldCreateNewDraftFromSubmittedNotification() {
-        // Given — create a notification carrying a fulfilments payload and submit it
         Document fulfilment = fulfilment("IE");
         NotificationDto sourceDto = createNotificationDto("IE", "Live cattle");
         sourceDto.setFulfilments(List.of(fulfilment));
@@ -1676,7 +1426,6 @@ class NotificationIT extends IntegrationBase {
         Long submittedVersion = NotificationTestSupport.findByReferenceNumber(mongoTemplate, sourceRef)
             .orElseThrow().getConcurrencyToken();
 
-        // When — copy the submitted notification
         NotificationAggregate copy = webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -1688,7 +1437,6 @@ class NotificationIT extends IntegrationBase {
             .expectBody(NotificationAggregate.class)
             .returnResult().getResponseBody();
 
-        // Then — copy is a new DRAFT with a different reference number, carrying the source's payload
         assertThat(copy).isNotNull();
         assertThat(copy.getReferenceNumber()).isNotEqualTo(sourceRef);
         assertThat(copy.getReferenceNumber()).matches(REF_FORMAT_REGEX);
@@ -1698,7 +1446,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void copy_shouldCreateNewDraftFromThePreAmendFulfilmentsPayload_whenSourceIsAmending() {
-        // Given — a submitted notification, amended, whose payload is then changed again
         Document submittedFulfilment = fulfilment("FR");
         Document inProgressFulfilment = fulfilment("DE");
         NotificationDto sourceDto = createNotificationDto("FR", "Live cattle");
@@ -1712,11 +1459,10 @@ class NotificationIT extends IntegrationBase {
 
         NotificationDto edit = createNotificationDto("FR", "Live cattle");
         edit.setFulfilments(List.of(inProgressFulfilment));
-        putWhileAmending(referenceNumber, edit);
+        putReplacement(referenceNumber, edit);
 
         Long amendVersion = currentConcurrencyToken(referenceNumber);
 
-        // When — the amendment is copied
         NotificationAggregate copy = webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -1728,22 +1474,14 @@ class NotificationIT extends IntegrationBase {
             .expectBody(NotificationAggregate.class)
             .returnResult().getResponseBody();
 
-        // Then — the copy carries the submitted payload, not the edit in progress
         assertThat(copy).isNotNull();
         assertThat(copy.getFulfilments()).containsExactly(submittedFulfilment);
     }
 
     @Test
     void copy_shouldReturn409StaleConcurrencyToken_whenExpectedTokenDoesNotMatchSource() {
-        // Given — source starts at version 0 after POST.
-        NotificationAggregate oldVersion = webClient("NoAuth")
-            .post().uri(NOTIFICATION_ENDPOINT)
-            .bodyValue(SaveNotificationDto.of(createNotificationDto("GB", "Live cattle")))
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody(NotificationAggregate.class).returnResult().getResponseBody();
+        NotificationAggregate oldVersion = saveAndRead(createNotificationDto("GB", "Live cattle"));
 
-        // A PUT edit advances the source to version 1.
         NotificationDto newVersion = NotificationDto.builder()
             .referenceNumber(oldVersion.getReferenceNumber())
             .origin(Origin.builder().countryCode("GB").requiresRegionCode("no").internalReference("EDITED").build())
@@ -1756,8 +1494,6 @@ class NotificationIT extends IntegrationBase {
             .exchange()
             .expectStatus().isOk();
 
-        // When — copy with the stake version 0 (eg in another browser)
-        // Then return CONFLICT to prevent non-WYSIWYG copies.
         webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -1774,7 +1510,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void copy_shouldReturn404_whenSourceNotificationDoesNotExist() {
-        // When / Then
         webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -1790,22 +1525,19 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void copy_shouldWriteNotificationCreatedEvent_forNewNotification() {
-        // Given — source notification
-        NotificationAggregate source = createAndRead(createNotificationDto("GB", "Live cattle"));
+        NotificationAggregate source = saveAndRead(createNotificationDto("GB", "Live cattle"));
 
-        // When — copy it
         NotificationAggregate copy = copyAndRead(source);
 
-        // Then — NOTIFICATION_CREATED written for the new notification (not for the source)
         List<OutboxEvent> allEvents = outboxEventRepository.findAll();
         List<OutboxEvent> createdEvents = allEvents.stream()
             .filter(e -> e.getEventType().endsWith("NotificationCreated"))
             .toList();
-        // One NOTIFICATION_CREATED per notification (source + copy = 2 total)
+
         assertThat(createdEvents).hasSize(2);
         assertThat(createdEvents).anyMatch(
             e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(copy.getReferenceNumber())));
-        // Source aggregate has exactly one event (its own NOTIFICATION_CREATED, not a second one from the copy)
+
         long sourceEventCount = allEvents.stream()
             .filter(e -> e.getAggregateId().equals(OutboxAggregateIds.aggregateIdOf(source.getReferenceNumber())))
             .count();
@@ -1814,7 +1546,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void copy_shouldStoreTheSourceFulfilmentsPayloadWithEmptyContent_andEmitNotificationCreated_whenSourceIsSubmitted() {
-        // Given — a submitted notification whose consignor is a literal copy and carries a fulfilments payload
         Document fulfilment = fulfilment("CH");
         NotificationDto sourceDto = createNotificationDto("CH", "Live cattle");
         sourceDto.setConsignor(literalConsignor());
@@ -1825,7 +1556,6 @@ class NotificationIT extends IntegrationBase {
         NotificationAggregate source = NotificationTestSupport.findByReferenceNumber(mongoTemplate, sourceRef).orElseThrow();
         Long version = source.getConcurrencyToken();
 
-        // When
         NotificationAggregate copy = webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -1837,7 +1567,6 @@ class NotificationIT extends IntegrationBase {
             .expectBody(NotificationAggregate.class).returnResult()
             .getResponseBody();
 
-        // Then
         assertThat(copy).isNotNull();
         NotificationAggregate stored = NotificationTestSupport.findByReferenceNumber(mongoTemplate, copy.getReferenceNumber())
             .orElseThrow();
@@ -1852,14 +1581,12 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void findFulfilments_shouldReturnFulfilmentView_forExistingNotification() {
-        // Given — create a notification carrying a fulfilments payload
         Document fulfilment = new Document("obligationId", "abc").append("value", "42");
         NotificationDto dto = createNotificationDto("GB", "Live cattle");
         dto.setFulfilments(List.of(fulfilment));
 
         String referenceNumber = createDraftReference(dto);
 
-        // When / Then
         webClient("NoAuth")
             .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/fulfilments", referenceNumber)
             .exchange()
@@ -1893,7 +1620,7 @@ class NotificationIT extends IntegrationBase {
     void findFulfilments_shouldReportAnswersDiffering_whenANotificationAnswerChangesDuringAmendment() {
         String referenceNumber = startAmendment();
 
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
 
         assertThat(answersDifferFromSubmitted(referenceNumber)).isTrue();
     }
@@ -1904,7 +1631,7 @@ class NotificationIT extends IntegrationBase {
         NotificationDto fulfilmentsOnlyChange = sourceNotificationWithAllOperators();
         fulfilmentsOnlyChange.setFulfilments(List.of(new Document("obligationId", "edited")));
 
-        putWhileAmending(referenceNumber, fulfilmentsOnlyChange);
+        putReplacement(referenceNumber, fulfilmentsOnlyChange);
 
         assertThat(answersDifferFromSubmitted(referenceNumber)).isFalse();
     }
@@ -1912,9 +1639,9 @@ class NotificationIT extends IntegrationBase {
     @Test
     void findFulfilments_shouldReportAnswersNotDiffering_whenTheChangedAnswerIsReverted() {
         String referenceNumber = startAmendment();
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
 
-        putWhileAmending(referenceNumber, sourceNotificationWithAllOperators());
+        putReplacement(referenceNumber, sourceNotificationWithAllOperators());
 
         assertThat(answersDifferFromSubmitted(referenceNumber)).isFalse();
     }
@@ -1922,7 +1649,7 @@ class NotificationIT extends IntegrationBase {
     @Test
     void submit_shouldSetTheAnswersDifferFlagFalse_whenAnAmendmentIsResubmitted() {
         String referenceNumber = startAmendment();
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
 
         submit(referenceNumber);
 
@@ -1933,7 +1660,7 @@ class NotificationIT extends IntegrationBase {
     @Test
     void cancelAmend_shouldReportAnswersNotDiffering_whenAChangedAmendmentIsCancelled() {
         String referenceNumber = startAmendment();
-        changeInternalReferenceWhileAmending(referenceNumber);
+        changeInternalReference(referenceNumber);
         assertThat(answersDifferFromSubmitted(referenceNumber)).isTrue();
 
         webClient("NoAuth")
@@ -1969,7 +1696,6 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void put_shouldReturn409StaleConcurrencyToken_whenTokenIsStale() {
-        // Given a notification with a version that has been progressed by an update.
         String ref = createDraftReference();
         Long staleVersion = currentConcurrencyToken(ref);
 
@@ -1985,7 +1711,6 @@ class NotificationIT extends IntegrationBase {
             .exchange()
             .expectStatus().isOk();
 
-        // When — a second PUT is attempted using the stale version
         NotificationDto staleEdit = NotificationDto.builder()
             .referenceNumber(ref)
             .origin(Origin.builder().countryCode("GB").requiresRegionCode("no").internalReference("STALE").build())
@@ -1993,7 +1718,6 @@ class NotificationIT extends IntegrationBase {
             .concurrencyToken(staleVersion)
             .build();
 
-        // Then — the update is rejected with 409 STALE_CONCURRENCY_TOKEN
         webClient("NoAuth")
             .put().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}", ref)
             .bodyValue(SaveNotificationDto.of(staleEdit))
@@ -2004,18 +1728,15 @@ class NotificationIT extends IntegrationBase {
             .jsonPath("$.code").isEqualTo("STALE_CONCURRENCY_TOKEN")
             .jsonPath("$.title").isEqualTo("Stale Concurrency Token");
 
-        // And the stored notification reflects the first PUT's write, not the stale one.
         NotificationAggregate stored = NotificationTestSupport.findByReferenceNumber(mongoTemplate, ref).orElseThrow();
         assertThat(stored.getNotification().getOrigin().getInternalReference()).isEqualTo("FIRST");
     }
 
     @Test
     void submit_shouldReturn409StaleConcurrencyToken_whenNotificationChangedSinceTokenWasRead() {
-        // Given — the submitter read the notification at its created version
         String ref = createDraftReference();
         Long reviewedToken = currentConcurrencyToken(ref);
 
-        // And another tab or user then edits it
         webClient("NoAuth")
             .put().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}", ref)
             .bodyValue(SaveNotificationDto.of(NotificationDto.builder()
@@ -2028,7 +1749,6 @@ class NotificationIT extends IntegrationBase {
             .expectStatus().isOk();
         long eventsBeforeSubmit = outboxEventRepository.count();
 
-        // When — submit at the token the submitter read
         webClient("NoAuth")
             .post()
             .uri(uriBuilder -> uriBuilder
@@ -2041,7 +1761,6 @@ class NotificationIT extends IntegrationBase {
             .jsonPath("$.status").isEqualTo(409)
             .jsonPath("$.code").isEqualTo("STALE_CONCURRENCY_TOKEN");
 
-        // Then — it stays a draft and no submission event is written
         NotificationAggregate stored = NotificationTestSupport.findByReferenceNumber(mongoTemplate, ref).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(NotificationStatus.DRAFT);
         assertThat(stored.getSubmittedAt()).isNull();
@@ -2050,11 +1769,9 @@ class NotificationIT extends IntegrationBase {
 
     @Test
     void submit_shouldReturn400_whenConcurrencyTokenMissing() {
-        // Given — a draft notification
         String ref = createDraftReference();
         long eventsBeforeSubmit = outboxEventRepository.count();
 
-        // When — submit without a concurrency token
         webClient("NoAuth")
             .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/submit", ref)
             .exchange()
@@ -2063,7 +1780,6 @@ class NotificationIT extends IntegrationBase {
             .expectBody()
             .jsonPath("$.errors.concurrencyToken").exists();
 
-        // Then — it stays a draft and no submission event is written
         assertThat(NotificationTestSupport.findByReferenceNumber(mongoTemplate, ref).orElseThrow().getStatus())
             .isEqualTo(NotificationStatus.DRAFT);
         assertThat(outboxEventRepository.count()).isEqualTo(eventsBeforeSubmit);
@@ -2210,7 +1926,22 @@ class NotificationIT extends IntegrationBase {
         return referenceNumber;
     }
 
-    /** The consignor as the frontend stores it: a literal copy of the picked address. */
+    private void persistTraderEdits(NotificationAggregate amending) {
+        amending.getNotification().getOrigin().setInternalReference("EDITED-REF");
+        amending.getNotification().getOrigin().setCountryCode("FR");
+        amending.getNotification().getCommodities().getFirst().setName("Changed commodity");
+        amending.getNotification().setReasonForImport("changedReason");
+        amending.getNotification().setCphNumber("99/999/9999");
+        notificationRepository.save(amending);
+    }
+
+    private void resetStatusToDraft(String referenceNumber) {
+        NotificationAggregate stored =
+            NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber).orElseThrow();
+        stored.setStatus(NotificationStatus.DRAFT);
+        notificationRepository.save(stored);
+    }
+
     private static ConsignmentParty literalConsignor() {
         return ConsignmentParty.builder()
             .name("Astra Rosales")
@@ -2257,6 +1988,14 @@ class NotificationIT extends IntegrationBase {
     private NotificationDto notificationDtoWithArrivalDate(String countryCode, LocalDate arrivalDate) {
         return createNotificationDto(countryCode, "Live animals",
             Transport.builder().arrivalDate(arrivalDate).build());
+    }
+
+    private void createNotificationsWithAndWithoutArrivalDates() {
+        createDraftReference(notificationDtoWithArrivalDate("IE", LocalDate.parse("2026-06-15")));
+        createDraftReference(notificationDtoWithArrivalDate("FR", LocalDate.parse("2026-01-10")));
+        createDraftReference(createNotificationDto("GB", "Live cattle"));
+        createDraftReference(createNotificationDto("DE", "Live animals",
+            Transport.builder().portOfEntry("GBFXT").build()));
     }
 
     private List<Document> sampleFulfilments() {
@@ -2314,7 +2053,7 @@ class NotificationIT extends IntegrationBase {
         return referenceNumber;
     }
 
-    private void putWhileAmending(String referenceNumber, NotificationDto dto) {
+    private void putReplacement(String referenceNumber, NotificationDto dto) {
         dto.setReferenceNumber(referenceNumber);
         dto.setConcurrencyToken(currentConcurrencyToken(referenceNumber));
         webClient("NoAuth")
@@ -2323,23 +2062,302 @@ class NotificationIT extends IntegrationBase {
             .exchange().expectStatus().isOk();
     }
 
-    private void changeInternalReferenceWhileAmending(String referenceNumber) {
+    private void changeInternalReference(String referenceNumber) {
         NotificationDto internalReferenceChange = sourceNotificationWithAllOperators();
         internalReferenceChange.getOrigin().setInternalReference("EDITED-REF");
-        putWhileAmending(referenceNumber, internalReferenceChange);
+        putReplacement(referenceNumber, internalReferenceChange);
     }
 
-    private boolean answersDifferFromSubmitted(String referenceNumber) {
-        Map<?, ?> fulfilmentsView = webClient("NoAuth")
+    private Map<String, Object> fulfilmentsView(String referenceNumber) {
+        Map<String, Object> view = webClient("NoAuth")
             .get().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/fulfilments", referenceNumber)
             .exchange()
             .expectStatus().isOk()
-            .expectBody(Map.class)
+            .expectBody(new ParameterizedTypeReference<Map<String, Object>>() { })
             .returnResult()
             .getResponseBody();
-        assertThat(fulfilmentsView).isNotNull();
-        assertThat(fulfilmentsView.get("answersDifferFromSubmitted")).isInstanceOf(Boolean.class);
-        return (Boolean) fulfilmentsView.get("answersDifferFromSubmitted");
+        assertThat(view).isNotNull();
+        return view;
+    }
+
+    private boolean answersDifferFromSubmitted(String referenceNumber) {
+        Object answersDiffer = fulfilmentsView(referenceNumber).get("answersDifferFromSubmitted");
+        assertThat(answersDiffer).isInstanceOf(Boolean.class);
+        return (Boolean) answersDiffer;
+    }
+
+    @Test
+    void post_shouldStoreTheCategoryAtTheRootOfTheRecord() {
+        NotificationAggregate germinal = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        NotificationAggregate live = createInCategory(NotificationCategory.LIVE_ANIMALS);
+
+        assertThat(storedCategory(germinal.getReferenceNumber())).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(storedCategory(live.getReferenceNumber())).isEqualTo("LIVE_ANIMALS");
+        assertThat(germinal.getCategory()).isEqualTo(NotificationCategory.GERMINAL_PRODUCTS);
+    }
+
+    @Test
+    void writes_shouldLeaveTheStoredCategoryAsItWasCreated() {
+        String referenceNumber = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+
+        NotificationDto replacement = sourceNotificationWithAllOperators();
+        replacement.setCategory(NotificationCategory.LIVE_ANIMALS);
+        putReplacement(referenceNumber, replacement);
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        submit(referenceNumber);
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", referenceNumber)
+            .exchange().expectStatus().isOk();
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", referenceNumber)
+            .exchange().expectStatus().isOk();
+        assertThat(storedCategory(referenceNumber)).isEqualTo("GERMINAL_PRODUCTS");
+    }
+
+    @Test
+    void copy_shouldKeepTheSourceCategory() {
+        NotificationAggregate source = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+
+        NotificationAggregate copy = copyAndRead(source);
+
+        assertThat(storedCategory(copy.getReferenceNumber())).isEqualTo("GERMINAL_PRODUCTS");
+    }
+
+    @Test
+    void copy_shouldKeepALiveAnimalsSourceAsLiveAnimals() {
+        NotificationAggregate source = createInCategory(NotificationCategory.LIVE_ANIMALS);
+
+        NotificationAggregate copy = copyAndRead(source);
+
+        assertThat(storedCategory(copy.getReferenceNumber())).isEqualTo("LIVE_ANIMALS");
+    }
+
+    @Test
+    void findFulfilments_shouldReturnTheCategoryAndCountARecordWithNoneAsLiveAnimals() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String uncategorisedReference = createDraftReference();
+
+        assertThat(storedCategory(uncategorisedReference)).isNull();
+        assertThat(fulfilmentsCategory(germinalReference)).isEqualTo("germinal-products");
+        assertThat(fulfilmentsCategory(uncategorisedReference)).isEqualTo("live-animals");
+    }
+
+    @Test
+    void save_shouldSaveAndSubmitARecordWithNoCategoryAsLiveAnimals() {
+        String referenceNumber = createDraftReference();
+
+        NotificationDto replacement = sourceNotificationWithAllOperators();
+        putReplacement(referenceNumber, replacement);
+        submit(referenceNumber);
+
+        assertThat(fulfilmentsCategory(referenceNumber)).isEqualTo("live-animals");
+        assertThat(findNotificationsIn("live-animals", null).content())
+            .extracting(NotificationView::getReferenceNumber).containsExactly(referenceNumber);
+        assertThat(findAllNotificationsPage().content())
+            .extracting(NotificationView::getStatus).containsExactly(NotificationStatus.SUBMITTED);
+        assertThat(outboxEventsOf(referenceNumber))
+            .extracting(OutboxEvent::getEventType)
+            .containsExactly(
+                OutboxEventType.NOTIFICATION_CREATED.value(),
+                OutboxEventType.NOTIFICATION_EDITED.value(),
+                OutboxEventType.NOTIFICATION_SUBMITTED.value());
+    }
+
+    @Test
+    void findAll_shouldListEachCategoryOnItsOwn() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String liveReference = createInCategory(NotificationCategory.LIVE_ANIMALS).getReferenceNumber();
+        String uncategorisedReference = createDraftReference();
+
+        assertThat(findNotificationsIn("germinal-products", null).content())
+            .extracting(NotificationView::getReferenceNumber).containsExactly(germinalReference);
+        assertThat(findNotificationsIn("live-animals", null).content())
+            .extracting(NotificationView::getReferenceNumber)
+            .containsExactlyInAnyOrder(liveReference, uncategorisedReference);
+        assertThat(findAllNotificationsPage().content())
+            .extracting(NotificationView::getReferenceNumber)
+            .containsExactlyInAnyOrder(liveReference, uncategorisedReference);
+        assertThat(findNotificationsIn("live-animals", germinalReference).content()).isEmpty();
+        assertThat(findNotificationsIn("germinal-products", germinalReference).content()).hasSize(1);
+    }
+
+    @Test
+    void findAll_shouldRefuseAnUnknownCategory() {
+        webClient("NoAuth")
+            .get().uri(NOTIFICATION_ENDPOINT + "?category=plants")
+            .exchange()
+            .expectStatus().isBadRequest();
+    }
+
+    @Test
+    void post_shouldRefuseAnUnknownCategory() {
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT)
+            .bodyValue(Map.of("notification", Map.of("category", "plants")))
+            .exchange()
+            .expectStatus().isBadRequest();
+    }
+
+    @Test
+    void post_shouldWriteOnlyTheLiveAnimalsCreatedEvent_whenCreatingOneNotificationInEachCategory() {
+        String germinalReference = createInCategory(NotificationCategory.GERMINAL_PRODUCTS).getReferenceNumber();
+        String liveReference = createInCategory(NotificationCategory.LIVE_ANIMALS).getReferenceNumber();
+
+        assertThat(storedCategory(germinalReference)).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(outboxEventsOf(germinalReference)).isEmpty();
+        assertThat(outboxEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getAggregateId()).isEqualTo(OutboxAggregateIds.aggregateIdOf(liveReference));
+            assertThat(event.getEventType()).isEqualTo(OutboxEventType.NOTIFICATION_CREATED.value());
+            assertThat(event.getAggregateType()).isEqualTo("Notification");
+            assertThat(event.getSubType()).isEqualTo("GBN-AG");
+            assertThat(event.getAggregateVersion()).isEqualTo(1L);
+            assertThat(event.getEventId()).isNotNull();
+            assertThat(event.getTimestamp()).isNotNull();
+            assertThat(event.getMetadata()).isNotNull();
+            assertThat(event.getStatusChanges()).hasSize(1);
+        });
+    }
+
+    @Test
+    void lifecycle_shouldStoreAGerminalNotificationAtEveryStepAndWriteNoOutboxEvent() {
+        NotificationAggregate source = createInCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        String sourceReference = source.getReferenceNumber();
+
+        putReplacement(sourceReference, sourceNotificationWithAllOperators());
+        submit(sourceReference);
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/amend", sourceReference)
+            .exchange().expectStatus().isOk();
+        assertThat(NotificationTestSupport.storedDocument(mongoTemplate, sourceReference).getString("status"))
+            .isEqualTo("AMEND");
+        webClient("NoAuth")
+            .post().uri(NOTIFICATION_ENDPOINT + "/{referenceNumber}/cancel-amend", sourceReference)
+            .exchange().expectStatus().isOk();
+        NotificationAggregate submittedSource =
+            NotificationTestSupport.findByReferenceNumber(mongoTemplate, sourceReference).orElseThrow();
+        String copyReference = copyAndRead(submittedSource).getReferenceNumber();
+        assertSoftDeleted(softDeleteAndRead(sourceReference), sourceReference);
+
+        assertThat(storedCategory(sourceReference)).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(storedCategory(copyReference)).isEqualTo("GERMINAL_PRODUCTS");
+        assertThat(submittedSource.getStatus()).isEqualTo(NotificationStatus.SUBMITTED);
+        assertThat(outboxEventsOf(sourceReference)).isEmpty();
+        assertThat(outboxEventsOf(copyReference)).isEmpty();
+    }
+
+    @Test
+    void post_shouldReadBackAGerminalNotificationsCommodityCodeTemperatureSpeciesQuantityPackagesAndWeight() {
+        NotificationAggregate saved = createGerminalWithQuantities();
+
+        List<Commodity> commodities = saved.getNotification().getCommodities();
+
+        assertThat(commodities).extracting(Commodity::getCommodityCode).containsExactly("05111000", "05119985");
+        assertThat(commodities).extracting(Commodity::getTemperature).containsExactly("chilled", "chilled");
+        Species semen = commodities.getFirst().getSpecies().getFirst();
+        assertThat(semen.getText()).isEqualTo("Bos taurus");
+        assertThat(semen.getQuantity()).isEqualTo(40);
+        assertThat(semen.getNoOfPackages()).isEqualTo(2);
+        assertThat(semen.getTotalGrossWeight()).isEqualByComparingTo("24.50");
+        assertThat(semen.getTotalGrossWeight().scale()).isEqualTo(2);
+    }
+
+    @Test
+    void submit_shouldPublishATradeLineQuantityOfTheLargestInteger() {
+        NotificationDto dto = createNotificationDto("GB", "Live cattle");
+        dto.setCategory(NotificationCategory.LIVE_ANIMALS);
+        dto.setCommodities(List.of(Commodity.builder()
+            .name("Live cattle")
+            .commodityCode("0102")
+            .species(List.of(Species.builder().value("BOV").text("Bovine").noOfAnimals(Integer.MAX_VALUE).build()))
+            .build()));
+        String referenceNumber = saveAndRead(dto).getReferenceNumber();
+
+        submit(referenceNumber);
+
+        assertThat(gbnAgTradeLineQuantities(submittedOutboxEvent())).containsExactly(Integer.MAX_VALUE);
+    }
+
+    @Test
+    void save_shouldKeepANumberOfAnimalsOfTheLargestInteger() {
+        String referenceNumber = createDraftReference();
+        String largestInteger = String.valueOf(Integer.MAX_VALUE);
+
+        saveRawAndReadStoredNotification(referenceNumber, Map.of("commodities", List.of(Map.of(
+            "name", "Live cattle",
+            "totalNoOfAnimals", largestInteger,
+            "species", List.of(Map.of("value", "BOV", "noOfAnimals", largestInteger))))));
+
+        Commodity commodity = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getNotification().getCommodities().getFirst();
+        assertThat(commodity.getTotalNoOfAnimals()).isEqualTo(Integer.MAX_VALUE);
+        assertThat(commodity.getSpecies().getFirst().getNoOfAnimals()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void save_shouldKeepAGerminalSpeciesIdentificationAnswersWithDateOnlyDates() {
+        String referenceNumber = createDraftReference();
+
+        Document storedNotification = saveRawAndReadStoredNotification(referenceNumber, Map.of("commodities", List.of(Map.of(
+            "name", "05111000",
+            "species", List.of(Map.of(
+                "value", "1148346",
+                "donorNameOrId", "Donor-7731",
+                "collectionDate", "2026-03-27",
+                "productionDate", "2026-04-02",
+                "identificationMark", "MARK-5521"))))));
+
+        Species storedSpecies = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getNotification().getCommodities().getFirst().getSpecies().getFirst();
+        assertThat(storedSpecies)
+            .extracting(Species::getDonorNameOrId, Species::getCollectionDate, Species::getProductionDate,
+                Species::getIdentificationMark)
+            .containsExactly("Donor-7731", LocalDate.parse("2026-03-27"), LocalDate.parse("2026-04-02"), "MARK-5521");
+        Document rawSpecies = ((List<Document>) storedNotification.getList("commodities", Document.class)
+            .getFirst().get("species")).getFirst();
+        assertThat(rawSpecies.get("collectionDate")).isEqualTo("2026-03-27");
+        assertThat(rawSpecies.get("productionDate")).isEqualTo("2026-04-02");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> gbnAgTradeLineQuantities(OutboxEvent event) {
+        Map<String, Object> consignment = (Map<String, Object>) event.getData().get("specifiedConsignment");
+        List<Map<String, Object>> items = (List<Map<String, Object>>) consignment.get("includedConsignmentItem");
+        return items.stream()
+            .flatMap(item -> ((List<Map<String, Object>>) item.get("includedTradeLineItem")).stream())
+            .map(line -> ((List<Map<String, Object>>) line.get("specifiedLineTradeDelivery")).getFirst())
+            .map(delivery -> ((Map<String, Object>) delivery.get("productUnitQuantity")).get("content"))
+            .toList();
+    }
+
+    private NotificationAggregate createGerminalWithQuantities() {
+        NotificationDto dto = createNotificationDto("GB", "Germinal products");
+        dto.setCategory(NotificationCategory.GERMINAL_PRODUCTS);
+        dto.setCommodities(NotificationTestData.germinalCommodities());
+        return saveAndRead(dto);
+    }
+
+    private NotificationAggregate createInCategory(NotificationCategory category) {
+        NotificationDto dto = createNotificationDto("GB", "Live cattle");
+        dto.setCategory(category);
+        return saveAndRead(dto);
+    }
+
+    private String storedCategory(String referenceNumber) {
+        return NotificationTestSupport.storedDocument(mongoTemplate, referenceNumber).getString("category");
+    }
+
+    private String fulfilmentsCategory(String referenceNumber) {
+        return (String) fulfilmentsView(referenceNumber).get("category");
+    }
+
+    private NotificationPageResponse findNotificationsIn(String category, String referenceNumber) {
+        return findAllNotificationsPage(1, null, referenceNumber, category);
     }
 
 }

@@ -121,7 +121,7 @@ public class NotificationService {
         notificationAggregate.setConcurrencyToken(dto.getConcurrencyToken());
         LogFields.withReference(log.atInfo(), referenceNumber).log("Updating notification");
         setNotificationDetails(dto, notificationAggregate);
-        return saveWithStatusAndOutboxEvent(notificationAggregate, referenceNumber, correlationId,
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(notificationAggregate, referenceNumber, correlationId,
             notificationAggregate.getStatus(), OutboxEventType.NOTIFICATION_EDITED, actor);
     }
 
@@ -157,6 +157,7 @@ public class NotificationService {
                     "answers", copyingPreAmendSnapshot ? "pre-amendment" : "own"))
             .log("Copying notification");
         NotificationDto copyDto = NotificationDto.builder()
+            .category(source.getCategory())
             .fulfilments(fulfilmentsToCopy == null ? null : deepCopyFulfilments(fulfilmentsToCopy))
             .build();
         return createNotification(copyDto, correlationId, actor, organisationId);
@@ -182,9 +183,10 @@ public class NotificationService {
 
     @Timed("service.findDashboardPage.time")
     public NotificationPageResponse findDashboardPage(
-        int page, String sort, String referenceNumber, String organisationId) {
+        int page, String sort, String referenceNumber, NotificationCategory category, String organisationId) {
         List<NotificationStatus> dashboardStatuses = List.of(
             NotificationStatus.DRAFT, NotificationStatus.SUBMITTED, NotificationStatus.AMEND);
+        List<NotificationCategory> categories = NotificationCategory.countedAs(category).storedValuesMatched();
         var pageable = PageRequest.of(page - 1, listPageSize, NotificationSort.toSort(sort));
 
         String trimmedReferenceNumber = StringUtils.trimToNull(referenceNumber);
@@ -192,8 +194,8 @@ public class NotificationService {
             LogFields.withReference(log.atDebug(), trimmedReferenceNumber)
                 .log("Fetching notification by reference for dashboard");
             Page<NotificationView> matched = notificationRepository
-                .findViewByReferenceNumberAndStatusInAndOrganisationId(
-                    trimmedReferenceNumber, dashboardStatuses, organisationId)
+                .findViewByReferenceNumberAndStatusInAndOrganisationIdAndCategoryIn(
+                    trimmedReferenceNumber, dashboardStatuses, organisationId, categories)
                 .<Page<NotificationView>>map(notification ->
                     new PageImpl<>(List.of(notification), pageable, 1))
                 .orElseGet(() -> Page.empty(pageable));
@@ -207,8 +209,8 @@ public class NotificationService {
         LogFields.withTenantMessage(
                 log.atDebug(), NamedValuesText.of("page", page, "pageSize", listPageSize, "sort", sort))
             .log("Fetching notifications page");
-        Page<NotificationView> result = notificationRepository.findAllViewByStatusInAndOrganisationId(
-            dashboardStatuses, organisationId, pageable);
+        Page<NotificationView> result = notificationRepository.findAllViewByStatusInAndOrganisationIdAndCategoryIn(
+            dashboardStatuses, organisationId, categories, pageable);
         LogFields.withTenantMessage(
                 log.atDebug(), NamedValuesText.of(
                     NotificationLogFields.NOTIFICATION_COUNT, result.getNumberOfElements(),
@@ -239,7 +241,7 @@ public class NotificationService {
             ? OutboxEventType.NOTIFICATION_SUBMISSION_AMENDED
             : OutboxEventType.NOTIFICATION_SUBMITTED;
 
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -269,7 +271,7 @@ public class NotificationService {
         }
         notificationAggregate.setPreAmendFulfilments(deepCopyFulfilments(currentFulfilments));
 
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -302,7 +304,7 @@ public class NotificationService {
         notificationAggregate.setPreAmendFulfilments(null);
         notificationAggregate.setPreAmendNotification(null);
         notificationAggregate.setAnswersDifferFromSubmitted(false);
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -311,7 +313,7 @@ public class NotificationService {
             actor);
     }
 
-    private NotificationAggregate saveWithStatusAndOutboxEvent(
+    private NotificationAggregate saveWithStatusAndOutboxEventWhereCategoryWritesOne(
         NotificationAggregate notification,
         String referenceNumber,
         String correlationId,
@@ -327,7 +329,7 @@ public class NotificationService {
                 notification.setStatus(targetStatus);
                 notification.setUpdated(clock.instant());
                 NotificationAggregate saved = notificationRepository.save(notification);
-                outboxService.appendEvent(saved, eventType, correlationId, actor);
+                appendOutboxEventWhereCategoryWritesOne(saved, eventType, correlationId, actor);
                 if (previousStatus != null && previousStatus != targetStatus) {
                     LogFields.withTenantMessage(
                             LogFields.withReference(log.atInfo(), saved.getReferenceNumber()),
@@ -336,6 +338,23 @@ public class NotificationService {
                 }
                 return saved;
             });
+    }
+
+    private void appendOutboxEventWhereCategoryWritesOne(
+        NotificationAggregate saved,
+        OutboxEventType eventType,
+        String correlationId,
+        Actor actor) {
+        if (NotificationCategory.writesOutboxEvents(saved.getCategory())) {
+            outboxService.appendEvent(saved, eventType, correlationId, actor);
+            return;
+        }
+        LogFields.withTenantMessage(
+                LogFields.withReference(log.atInfo(), saved.getReferenceNumber()),
+                NamedValuesText.of(
+                    "category", NotificationCategory.countedAsSetId(saved.getCategory()),
+                    "eventType", eventType.name()))
+            .log("Notification category writes no outbox event");
     }
 
     private void applySubmission(NotificationAggregate notification) {
@@ -411,7 +430,7 @@ public class NotificationService {
         OutboxEventType eventType = notificationAggregate.getStatus() == NotificationStatus.DRAFT
             ? OutboxEventType.NOTIFICATION_DELETED
             : OutboxEventType.NOTIFICATION_SUBMISSION_DELETED;
-        return saveWithStatusAndOutboxEvent(
+        return saveWithStatusAndOutboxEventWhereCategoryWritesOne(
             notificationAggregate,
             referenceNumber,
             correlationId,
@@ -549,6 +568,7 @@ public class NotificationService {
         NotificationAggregate notificationAggregate = new NotificationAggregate();
         notificationAggregate.setCreated(clock.instant());
         notificationAggregate.setOrganisationId(organisationId);
+        notificationAggregate.setCategory(dto.getCategory());
         stampExpiry(notificationAggregate);
         setNotificationDetails(dto, notificationAggregate);
         int maxAttempts = 3;
@@ -556,14 +576,16 @@ public class NotificationService {
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             notificationAggregate.setReferenceNumber(referenceNumberGenerator.generate());
             try {
-                NotificationAggregate saved = saveWithStatusAndOutboxEvent(
+                NotificationAggregate saved = saveWithStatusAndOutboxEventWhereCategoryWritesOne(
                     notificationAggregate,
                     notificationAggregate.getReferenceNumber(),
                     correlationId,
                     NotificationStatus.DRAFT,
                     OutboxEventType.NOTIFICATION_CREATED,
                     actor);
-                LogFields.withReference(log.atInfo(), saved.getReferenceNumber())
+                LogFields.withTenantMessage(
+                        LogFields.withReference(log.atInfo(), saved.getReferenceNumber()),
+                        NamedValuesText.of("category", NotificationCategory.countedAsSetId(saved.getCategory())))
                     .log("NotificationAggregate saved");
                 return saved;
             } catch (DuplicateKeyException collision) {

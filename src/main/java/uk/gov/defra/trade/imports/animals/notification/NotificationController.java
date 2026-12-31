@@ -184,7 +184,8 @@ public class NotificationController {
     @Operation(summary = "List notifications",
         description = "Returns a paginated list of import notifications. "
             + "Optional sort: arrivalDate,desc (default), arrivalDate,asc, createdAt,desc, createdAt,asc. "
-            + "Optional referenceNumber: exact match against a complete notification reference number.")
+            + "Optional referenceNumber: exact match against a complete notification reference number. "
+            + "Optional category: live-animals (default) or germinal-products.")
     @ApiResponse(responseCode = "200", description = "Paginated notifications returned",
         content = @Content(schema = @Schema(implementation = NotificationPageResponse.class)))
     @Timed("controller.findDashboardPage.time")
@@ -192,16 +193,21 @@ public class NotificationController {
         @RequestParam(defaultValue = "1") @Min(1) int page,
         @RequestParam(required = false) String sort,
         @RequestParam(required = false) String referenceNumber,
+        @RequestParam(required = false) NotificationCategory category,
         @RequestHeader(value = TraderOrganisationHeaderFilter.ORGANISATION_ID_HEADER) String organisationId) {
         LogFields.withTenantMessage(
-                log.atDebug(), NamedValuesText.of("page", page, "sort", sort, "referenceNumber", referenceNumber))
+                log.atDebug(), NamedValuesText.of(
+                    "page", page,
+                    "sort", sort,
+                    "referenceNumber", referenceNumber,
+                    "category", NotificationCategory.countedAsSetId(category)))
             .log("Dashboard page requested");
-        return notificationService.findDashboardPage(page, sort, referenceNumber, organisationId);
+        return notificationService.findDashboardPage(page, sort, referenceNumber, category, organisationId);
     }
 
     @GetMapping("/{referenceNumber}/fulfilments")
     @Operation(summary = "Get fulfilment view by reference number",
-        description = "Returns the fulfilment-view projection (referenceNumber, concurrencyToken, status, created and submitted dates, opaque fulfilments payload, and whether an open amendment's answers differ from the submitted version) of the notification at the given reference.")
+        description = "Returns the fulfilment-view projection (referenceNumber, concurrencyToken, status, category, created and submitted dates, opaque fulfilments payload, and whether an open amendment's answers differ from the submitted version) of the notification at the given reference.")
     @ApiResponse(responseCode = "200", description = "Fulfilment view returned",
         content = @Content(schema = @Schema(implementation = NotificationFulfilmentsView.class)))
     @ApiResponse(responseCode = "404", description = "Notification not found", content = @Content)

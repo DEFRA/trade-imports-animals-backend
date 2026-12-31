@@ -16,6 +16,8 @@ public class NotificationFulfilmentsView {
 
     NotificationStatus status;
 
+    NotificationCategory category;
+
     Instant created;
 
     Instant submittedAt;
@@ -29,6 +31,7 @@ public class NotificationFulfilmentsView {
             .referenceNumber(notificationAggregate.getReferenceNumber())
             .concurrencyToken(notificationAggregate.getConcurrencyToken())
             .status(notificationAggregate.getStatus())
+            .category(NotificationCategory.countedAs(notificationAggregate.getCategory()))
             .created(notificationAggregate.getCreated())
             .submittedAt(notificationAggregate.getSubmittedAt())
             .fulfilments(notificationAggregate.getFulfilments())

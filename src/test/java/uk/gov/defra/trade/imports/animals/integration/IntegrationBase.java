@@ -29,6 +29,9 @@ import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
+import uk.gov.defra.trade.imports.animals.accompanyingdocument.UploadSessionRepository;
+import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
+import uk.gov.defra.trade.imports.animals.outbox.OutboxEventRepository;
 import uk.gov.defra.trade.imports.animals.filter.RequestTracingFilter;
 import uk.gov.defra.trade.imports.animals.filter.TraderOrganisationHeaderFilter;
 import uk.gov.defra.trade.imports.animals.notification.Commodity;
@@ -44,18 +47,6 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
 import uk.gov.defra.trade.imports.animals.notification.Origin;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 
-/**
- * Base class for Spring Boot integration tests, activating the {@code integration-test} profile
- * on a random port and starting two shared Testcontainers in a static block: a
- * {@link OAuthMockServerContainer mock OAuth2 server} (token + JWKS issuer) and a MongoDB
- * container wired in via {@code spring.data.mongodb.uri}.
- *
- * <p>{@link #webClient(String)} returns a {@link WebTestClient} pre-authenticated with a token
- * minted by the mock OAuth server using {@code clientType} as the {@code client_id}.
- * {@link #webClient(String)} also sends
- * {@link TraderOrganisationHeaderFilter#ORGANISATION_ID_HEADER} defaulting to
- * {@link #DEFAULT_TRADER_ORG_ID}.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("integration-test")
 public abstract class IntegrationBase {
@@ -73,6 +64,26 @@ public abstract class IntegrationBase {
 
     @Autowired
     protected AccompanyingDocumentRepository accompanyingDocumentRepository;
+
+    @Autowired
+    protected NotificationRepository notificationRepository;
+
+    @Autowired
+    protected AuditRepository auditRepository;
+
+    @Autowired
+    protected UploadSessionRepository uploadSessionRepository;
+
+    @Autowired
+    protected OutboxEventRepository outboxEventRepository;
+
+    protected void clearStoredNotificationData() {
+        notificationRepository.deleteAll();
+        auditRepository.deleteAll();
+        accompanyingDocumentRepository.deleteAll();
+        uploadSessionRepository.deleteAll();
+        outboxEventRepository.deleteAll();
+    }
 
     @Value(RequestTracingFilter.TRACE_ID_HEADER_PROPERTY)
     protected String traceIdHeader;
@@ -154,10 +165,10 @@ public abstract class IntegrationBase {
     }
 
     protected String createDraftReference(NotificationDto dto) {
-        return createAndRead(dto).getReferenceNumber();
+        return saveAndRead(dto).getReferenceNumber();
     }
 
-    protected NotificationAggregate createAndRead(NotificationDto dto) {
+    protected NotificationAggregate saveAndRead(NotificationDto dto) {
         return createNotificationWith(webClient("NoAuth"), dto);
     }
 
@@ -196,12 +207,20 @@ public abstract class IntegrationBase {
 
     protected NotificationPageResponse findAllNotificationsPage(
         int page, String sort, String referenceNumber) {
+        return findAllNotificationsPage(page, sort, referenceNumber, null);
+    }
+
+    protected NotificationPageResponse findAllNotificationsPage(
+        int page, String sort, String referenceNumber, String category) {
         String uri = NOTIFICATION_ENDPOINT + "?page=" + page;
         if (sort != null) {
             uri += "&sort=" + sort;
         }
         if (referenceNumber != null) {
             uri += "&referenceNumber=" + referenceNumber;
+        }
+        if (category != null) {
+            uri += "&category=" + category;
         }
         return webClient("NoAuth")
             .get()

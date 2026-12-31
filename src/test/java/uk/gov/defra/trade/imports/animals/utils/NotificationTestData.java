@@ -1,7 +1,9 @@
 package uk.gov.defra.trade.imports.animals.utils;
 
+import java.math.BigDecimal;
 import java.util.List;
 import uk.gov.defra.trade.imports.animals.notification.Address;
+import uk.gov.defra.trade.imports.animals.notification.Commodity;
 import uk.gov.defra.trade.imports.animals.notification.ConsignmentParty;
 import uk.gov.defra.trade.imports.animals.notification.Species;
 import uk.gov.defra.trade.imports.animals.notification.Transporter;
@@ -20,6 +22,26 @@ public final class NotificationTestData {
             .passport("UK0123456700999")
             .microchip("900123456789012")
             .build();
+    }
+
+    public static List<Commodity> germinalCommodities() {
+        return List.of(
+            Commodity.builder()
+                .name("05111000")
+                .commodityCode("05111000")
+                .temperature("chilled")
+                .species(List.of(
+                    Species.builder().value("1148346").text("Bos taurus").commonName("Domestic Cattle")
+                        .quantity(40).noOfPackages(2).totalGrossWeight(new BigDecimal("24.50")).build()))
+                .build(),
+            Commodity.builder()
+                .name("05119985")
+                .commodityCode("05119985")
+                .temperature("chilled")
+                .species(List.of(
+                    Species.builder().value("749313").text("Bubalus bubalis").commonName("Water Buffalo")
+                        .quantity(7).noOfPackages(1).totalGrossWeight(new BigDecimal("3.10")).build()))
+                .build());
     }
 
     public static List<ConsignmentParty> consignors() {

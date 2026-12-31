@@ -796,12 +796,29 @@ class GbnAgMapperTest {
                 assertThat(buffalo.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(3);
                 assertThat(buffalo.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(2);
             });
-        assertThat(lines).allSatisfy(line -> {
+        assertThat(lines).isNotEmpty().allSatisfy(line -> {
             assertThat(line.applicableClassification()).singleElement()
                 .satisfies(c -> assertThat(c.classCode().value()).isEqualTo("0102"));
             assertThat(line.commonName()).isNull();
             assertThat(line.description()).isNull();
         });
+    }
+
+    @Test
+    void shouldPublishATradeLineQuantityOfTheLargestInteger() {
+        NotificationAggregate notificationAggregate = NotificationAggregate.builder()
+            .referenceNumber("GBN-AG-26-BIGCNT")
+            .notification(Notification.builder()
+                .commodities(List.of(Commodity.builder()
+                    .commodityCode("0102")
+                    .species(List.of(Species.builder()
+                        .value("1148346").text("Bos taurus").noOfAnimals(Integer.MAX_VALUE).build()))
+                    .build()))
+                .build())
+            .build();
+
+        assertThat(firstLineOf(notificationAggregate).specifiedLineTradeDelivery().getFirst()
+            .productUnitQuantity().content()).isEqualTo(Integer.MAX_VALUE);
     }
 
     @Test
@@ -1203,8 +1220,6 @@ class GbnAgMapperTest {
             .containsOnly(tuple(null, null));
     }
 
-    // The frontend keeps a code entered before the trader answered "no", so a stored code alone
-    // must not reach the event.
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"no", "No", "false"})
