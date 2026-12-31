@@ -1,7 +1,5 @@
 package uk.gov.defra.trade.imports.animals.outbox;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.annotation.Timed;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -16,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentService;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
@@ -47,7 +47,7 @@ public class OutboxService {
         OutboxEventType.NOTIFICATION_DELETED);
 
     private final OutboxEventRepository outboxEventRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final GbnAgEventDataMapper gbnAgEventDataMapper;
     private final DocumentService documentService;
     private final OutboxConfig outboxConfig;
@@ -88,7 +88,7 @@ public class OutboxService {
         List<AccompanyingDocument> claimedScannedDocuments = documentService
             .findClaimedScannedCleanByNotificationReferenceNumber(notificationAggregate.getReferenceNumber());
 
-        Map<String, Object> data = objectMapper.convertValue(
+        Map<String, Object> data = jsonMapper.convertValue(
             gbnAgEventDataMapper.toGbnAgEventData(notificationAggregate, versionId, claimedScannedDocuments),
             MAP_TYPE);
 
