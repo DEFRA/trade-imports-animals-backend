@@ -8,7 +8,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.16</version>
+    <version>4.1.4</version>
     <relativePath/>
   </parent>
 
@@ -16,7 +16,7 @@
   <artifactId>trade-imports-animals-backend</artifactId>
   <version>0.1.0</version>
   <name>Trade Imports Animals Backend</name>
-  <description>Trade Imports Animals Backend - Spring Boot 3.5 with Java 25</description>
+  <description>Trade Imports Animals Backend - Spring Boot 4.1 with Java 25</description>
 
   <properties>
     <java.version>25</java.version>
@@ -26,37 +26,15 @@
     <amazon.awssdk.version>2.61.7</amazon.awssdk.version>
     <shedlock.version>7.13.0</shedlock.version>
     <lombok.version>1.18.48</lombok.version>
-    <tomcat.version>10.1.63</tomcat.version>
-    <netty.version>4.1.142.Final</netty.version>
-    <testcontainers.version>2.0.5</testcontainers.version>
     <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <groupId>org.apache.tomcat.embed</groupId>
-        <artifactId>tomcat-embed-core</artifactId>
-        <version>${tomcat.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>io.netty</groupId>
-        <artifactId>netty-bom</artifactId>
-        <version>${netty.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-      <dependency>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>bom</artifactId>
         <version>${amazon.awssdk.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>org.testcontainers</groupId>
-        <artifactId>testcontainers-bom</artifactId>
-        <version>${testcontainers.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
@@ -67,7 +45,7 @@
     <!-- Spring Boot Starters -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-web</artifactId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -83,11 +61,12 @@
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-aop</artifactId>
+      <artifactId>spring-boot-starter-aspectj</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.retry</groupId>
       <artifactId>spring-retry</artifactId>
+      <version>2.0.13</version>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -117,7 +96,7 @@
     <dependency>
       <groupId>org.springdoc</groupId>
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-      <version>2.10.3</version>
+      <version>3.2.0</version>
     </dependency>
 
     <!-- Logging: ECS Format -->
@@ -181,7 +160,12 @@
     <!-- Testing -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-test</artifactId>
+      <artifactId>spring-boot-starter-webmvc-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-restclient</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -254,6 +238,10 @@
                     <include>com.fasterxml.jackson.datatype:*</include>
                     <include>com.fasterxml.jackson.module:*</include>
                     <include>com.fasterxml.jackson.dataformat:*</include>
+                    <include>tools.jackson.core:*</include>
+                    <include>tools.jackson.datatype:*</include>
+                    <include>tools.jackson.module:*</include>
+                    <include>tools.jackson.dataformat:*</include>
                     <include>net.javacrumbs.shedlock:*</include>
                   </includes>
                 </dependencyConvergence>
