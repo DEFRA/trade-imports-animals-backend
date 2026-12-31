@@ -19,7 +19,7 @@ public class Commodity {
 
     private String description;
 
-    private Long totalNoOfAnimals;
+    private Integer totalNoOfAnimals;
     private Integer totalNoOfPackages;
     private String temperature;
     @Builder.Default

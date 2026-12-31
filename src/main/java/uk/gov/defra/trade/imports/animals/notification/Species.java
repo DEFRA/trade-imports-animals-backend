@@ -17,7 +17,7 @@ public class Species {
     private String value;
     private String text;
     private String commonName;
-    private Long noOfAnimals;
+    private Integer noOfAnimals;
     private Integer noOfPackages;
     private Integer quantity;
     private BigDecimal totalGrossWeight;

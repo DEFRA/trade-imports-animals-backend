@@ -165,10 +165,10 @@ public abstract class IntegrationBase {
     }
 
     protected String createDraftReference(NotificationDto dto) {
-        return createAndRead(dto).getReferenceNumber();
+        return saveAndRead(dto).getReferenceNumber();
     }
 
-    protected NotificationAggregate createAndRead(NotificationDto dto) {
+    protected NotificationAggregate saveAndRead(NotificationDto dto) {
         return createNotificationWith(webClient("NoAuth"), dto);
     }
 

@@ -186,7 +186,7 @@ The region of origin code reaches the event only when the region-of-origin answe
 
 The event carries no `exchangedDocument.issuer`: the contact address page is out of the journey.
 
-A trade line's quantity (`specifiedLineTradeDelivery.productUnitQuantity.content`) is its species' number of animals (`TradeLineItem.fromSpecies`). A commodity with no species line publishes its total number of animals (`fromComplementTotals`). The number of animals is a `Long` and is published as entered, so a count above 2,147,483,647 reaches the event unchanged.
+A trade line's quantity (`specifiedLineTradeDelivery.productUnitQuantity.content`) is its species' number of animals (`TradeLineItem.fromSpecies`). A commodity with no species line publishes its total number of animals (`fromComplementTotals`). The number of animals is an `Integer` and is published as entered.
 
 `applicableClassification` carries no `urlId`, and that is the contract rather than a gap: a commodity code comes from Defra MDM, which serves no dereferenceable list, so nothing names one. See "MDM-sourced value spaces" in `schemas/README.md` in trade-imports-schemas.
 

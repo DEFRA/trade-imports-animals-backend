@@ -488,7 +488,7 @@ class NotificationServiceTest {
                 .build();
             List<Commodity> commodities = List.of(Commodity.builder()
                 .name("Fish")
-                .totalNoOfAnimals(5L)
+                .totalNoOfAnimals(5)
                 .species(List.of(species()))
                 .build());
             AdditionalDetails additionalDetails = new AdditionalDetails("HUMAN_CONSUMPTION", "true");
@@ -1959,7 +1959,7 @@ class NotificationServiceTest {
                 .name("Cattle")
                 .commodityCode("0102")
                 .description("Live cattle")
-                .totalNoOfAnimals(10L)
+                .totalNoOfAnimals(10)
                 .totalNoOfPackages(5)
                 .species(List.of(species()))
                 .build();

@@ -143,9 +143,20 @@ class NotificationControllerTest {
     @Nested
     class PostNotification {
 
+        private NotificationAggregate stubSavedNotification(String id, String referenceNumber, Origin origin) {
+            NotificationAggregate savedNotification = new NotificationAggregate();
+            savedNotification.setNotification(new Notification());
+            savedNotification.setId(id);
+            savedNotification.setReferenceNumber(referenceNumber);
+            savedNotification.getNotification().setOrigin(origin);
+
+            when(notificationService.saveNotification(any(NotificationDto.class), any(), any(), anyString()))
+                .thenReturn(savedNotification);
+            return savedNotification;
+        }
+
         @Test
         void post_shouldCreateNotificationAndReturnReferenceNumber() throws Exception {
-            // Given
             Origin origin = Origin.builder()
                 .countryCode("GB")
                 .requiresRegionCode("true")
@@ -154,7 +165,7 @@ class NotificationControllerTest {
             Species species = species();
             Commodity complement = Commodity.builder()
                 .name("Live bovine animals")
-                .totalNoOfAnimals(5L)
+                .totalNoOfAnimals(5)
                 .species(List.of(species))
                 .build();
             NotificationDto notificationDto = NotificationDto.builder()
@@ -166,21 +177,14 @@ class NotificationControllerTest {
                 .transport(Transport.builder().transporter(transporters().getFirst()).build())
                 .build();
 
-            NotificationAggregate savedNotification = new NotificationAggregate();
-            savedNotification.setNotification(new Notification());
-            savedNotification.setId("507f1f77bcf86cd799439011");
-            savedNotification.setReferenceNumber(REF_1);
-            savedNotification.getNotification().setOrigin(origin);
-            savedNotification.getNotification().setCommodities(List.of(complement));
-            savedNotification.getNotification().setReasonForImport("PERMANENT");
-            savedNotification.getNotification().setConsignor(consignors().getFirst());
-            savedNotification.getNotification().setDestination(destinations().getFirst());
-            savedNotification.getNotification().setTransport(Transport.builder().transporter(transporters().getFirst()).build());
+            Notification savedContent =
+                stubSavedNotification("507f1f77bcf86cd799439011", REF_1, origin).getNotification();
+            savedContent.setCommodities(List.of(complement));
+            savedContent.setReasonForImport("PERMANENT");
+            savedContent.setConsignor(consignors().getFirst());
+            savedContent.setDestination(destinations().getFirst());
+            savedContent.setTransport(Transport.builder().transporter(transporters().getFirst()).build());
 
-            when(notificationService.saveNotification(any(NotificationDto.class), any(), any(), anyString()))
-                .thenReturn(savedNotification);
-
-            // When & Then
             mockMvc.perform(post("/notifications")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID)
@@ -212,7 +216,6 @@ class NotificationControllerTest {
 
         @Test
         void post_shouldAcceptNotificationWithAllOriginFields() throws Exception {
-            // Given
             Origin origin = Origin.builder()
                 .countryCode("FR")
                 .requiresRegionCode("false")
@@ -222,16 +225,8 @@ class NotificationControllerTest {
                 .origin(origin)
                 .build();
 
-            NotificationAggregate savedNotification = new NotificationAggregate();
-            savedNotification.setNotification(new Notification());
-            savedNotification.setId("507f1f77bcf86cd799439012");
-            savedNotification.setReferenceNumber(REF_2);
-            savedNotification.getNotification().setOrigin(origin);
+            stubSavedNotification("507f1f77bcf86cd799439012", REF_2, origin);
 
-            when(notificationService.saveNotification(any(NotificationDto.class), any(), any(), anyString()))
-                .thenReturn(savedNotification);
-
-            // When & Then
             mockMvc.perform(post("/notifications")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID)
@@ -256,14 +251,7 @@ class NotificationControllerTest {
                 .origin(origin)
                 .build();
 
-            NotificationAggregate savedNotification = new NotificationAggregate();
-            savedNotification.setNotification(new Notification());
-            savedNotification.setId("507f1f77bcf86cd799439088");
-            savedNotification.setReferenceNumber(REF_2);
-            savedNotification.getNotification().setOrigin(origin);
-
-            when(notificationService.saveNotification(any(NotificationDto.class), any(), any(), anyString()))
-                .thenReturn(savedNotification);
+            stubSavedNotification("507f1f77bcf86cd799439088", REF_2, origin);
 
             mockMvc.perform(post("/notifications")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -278,7 +266,6 @@ class NotificationControllerTest {
 
         @Test
         void post_shouldAcceptNotificationWithRegionOfOriginCodeAndPerUnitAnimalIdentifiers() throws Exception {
-            // Given
             Origin origin = Origin.builder()
                 .countryCode("FR")
                 .requiresRegionCode("yes")
@@ -309,7 +296,7 @@ class NotificationControllerTest {
                 .build();
             Commodity complement = Commodity.builder()
                 .name("Cow")
-                .totalNoOfAnimals(2L)
+                .totalNoOfAnimals(2)
                 .totalNoOfPackages(1)
                 .species(List.of(species))
                 .build();
@@ -327,22 +314,15 @@ class NotificationControllerTest {
                 .transport(transport)
                 .build();
 
-            NotificationAggregate savedNotification = new NotificationAggregate();
-            savedNotification.setNotification(new Notification());
-            savedNotification.setId("507f1f77bcf86cd799439099");
-            savedNotification.setReferenceNumber(REF_3);
-            savedNotification.getNotification().setOrigin(origin);
-            savedNotification.getNotification().setCommodities(List.of(complement));
-            savedNotification.getNotification().setPurposeInInternalMarket("Breeding");
-            savedNotification.getNotification().setDestinationCountry("DE");
-            savedNotification.getNotification().setPortOfExit("GB DVR");
-            savedNotification.getNotification().setExitDate(LocalDate.parse("2026-12-20"));
-            savedNotification.getNotification().setTransport(transport);
+            Notification savedContent =
+                stubSavedNotification("507f1f77bcf86cd799439099", REF_3, origin).getNotification();
+            savedContent.setCommodities(List.of(complement));
+            savedContent.setPurposeInInternalMarket("Breeding");
+            savedContent.setDestinationCountry("DE");
+            savedContent.setPortOfExit("GB DVR");
+            savedContent.setExitDate(LocalDate.parse("2026-12-20"));
+            savedContent.setTransport(transport);
 
-            when(notificationService.saveNotification(any(NotificationDto.class), any(), any(), anyString()))
-                .thenReturn(savedNotification);
-
-            // When & Then
             mockMvc.perform(post("/notifications")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID)
@@ -386,7 +366,6 @@ class NotificationControllerTest {
 
         @Test
         void post_shouldAcceptNotificationWithExistingId() throws Exception {
-            // Given
             String existingId = "507f1f77bcf86cd799439011";
             Origin origin = Origin.builder()
                 .countryCode("DE")
@@ -398,16 +377,8 @@ class NotificationControllerTest {
                 .origin(origin)
                 .build();
 
-            NotificationAggregate savedNotification = new NotificationAggregate();
-            savedNotification.setNotification(new Notification());
-            savedNotification.setId(existingId);
-            savedNotification.setReferenceNumber(REF_3);
-            savedNotification.getNotification().setOrigin(origin);
+            stubSavedNotification(existingId, REF_3, origin);
 
-            when(notificationService.saveNotification(any(NotificationDto.class), any(), any(), anyString()))
-                .thenReturn(savedNotification);
-
-            // When & Then
             mockMvc.perform(post("/notifications")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID)
@@ -464,7 +435,6 @@ class NotificationControllerTest {
 
         @Test
         void post_shouldForwardTraceIdHeader_toSaveNotification() throws Exception {
-            // Given
             NotificationDto notificationDto = NotificationDto.builder()
                 .origin(Origin.builder().countryCode("GB").requiresRegionCode("true").internalReference("REF").build())
                 .build();
@@ -473,7 +443,6 @@ class NotificationControllerTest {
             when(notificationService.saveNotification(any(NotificationDto.class), any(), any(), anyString()))
                 .thenReturn(saved);
 
-            // When & Then
             mockMvc.perform(post("/notifications")
                     .header(traceIdHeader,"my-trace-id")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -532,7 +501,6 @@ class NotificationControllerTest {
 
         @Test
         void copy_shouldReturn200WithNewDraftNotification() throws Exception {
-            // Given
             NotificationAggregate newNotification = new NotificationAggregate();
             newNotification.setId("507f1f77bcf86cd799439099");
             newNotification.setReferenceNumber(REF_2);
@@ -540,7 +508,6 @@ class NotificationControllerTest {
 
             when(notificationService.copyNotification(eq(REF_1), eq(0L), any(), any(), anyString())).thenReturn(newNotification);
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/copy", REF_1)
                     .queryParam("concurrencyToken", "0")
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -648,6 +615,14 @@ class NotificationControllerTest {
 
         private static final Long SUBMIT_TOKEN = 3L;
 
+        private NotificationAggregate submittedNotification() {
+            NotificationAggregate submitted = new NotificationAggregate();
+            submitted.setId("notif-id-001");
+            submitted.setReferenceNumber(REF_1);
+            submitted.setStatus(NotificationStatus.SUBMITTED);
+            return submitted;
+        }
+
         @Test
         void submit_shouldReturn400_whenConcurrencyTokenMissing() throws Exception {
             mockMvc.perform(post("/notifications/{referenceNumber}/submit", REF_1)
@@ -688,16 +663,11 @@ class NotificationControllerTest {
 
         @Test
         void submit_shouldReturn200WithSubmittedNotification() throws Exception {
-            // Given
-            NotificationAggregate submitted = new NotificationAggregate();
-            submitted.setId("notif-id-001");
-            submitted.setReferenceNumber(REF_1);
-            submitted.setStatus(NotificationStatus.SUBMITTED);
+            NotificationAggregate submitted = submittedNotification();
 
             when(notificationService.submitNotification(eq(REF_1), eq(SUBMIT_TOKEN), anyString(), any(), anyString()))
                 .thenReturn(submitted);
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/submit", REF_1)
                     .queryParam("concurrencyToken", String.valueOf(SUBMIT_TOKEN))
                     .contentType(MediaType.APPLICATION_JSON)
@@ -709,16 +679,11 @@ class NotificationControllerTest {
 
         @Test
         void submit_shouldPassTraceIdAsCorrelationId() throws Exception {
-            // Given
-            NotificationAggregate submitted = new NotificationAggregate();
-            submitted.setId("notif-id-001");
-            submitted.setReferenceNumber(REF_1);
-            submitted.setStatus(NotificationStatus.SUBMITTED);
+            NotificationAggregate submitted = submittedNotification();
 
             when(notificationService.submitNotification(eq(REF_1), eq(SUBMIT_TOKEN), eq("trace-abc"), eq(null), eq(ORG_ID)))
                 .thenReturn(submitted);
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/submit", REF_1)
                     .queryParam("concurrencyToken", String.valueOf(SUBMIT_TOKEN))
                     .header(traceIdHeader,"trace-abc")
@@ -731,12 +696,10 @@ class NotificationControllerTest {
 
         @Test
         void submit_shouldReturn404_whenReferenceNumberUnknown() throws Exception {
-            // Given
             when(notificationService.submitNotification(eq(NONEXISTENT_REF), eq(SUBMIT_TOKEN), anyString(), any(), anyString()))
                 .thenThrow(new NotFoundException(
                     "Cannot find notification with reference number: " + NONEXISTENT_REF));
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/submit", NONEXISTENT_REF)
                     .queryParam("concurrencyToken", String.valueOf(SUBMIT_TOKEN))
                     .contentType(MediaType.APPLICATION_JSON)
@@ -748,12 +711,10 @@ class NotificationControllerTest {
 
         @Test
         void submit_shouldReturn400_whenNotificationNotInSubmittableState() throws Exception {
-            // Given
             when(notificationService.submitNotification(eq(REF_1), eq(SUBMIT_TOKEN), anyString(), any(), anyString()))
                 .thenThrow(new BadRequestException(
                     "Cannot submit notification with status: DELETED"));
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/submit", REF_1)
                     .queryParam("concurrencyToken", String.valueOf(SUBMIT_TOKEN))
                     .contentType(MediaType.APPLICATION_JSON)
@@ -765,11 +726,7 @@ class NotificationControllerTest {
 
         @Test
         void submit_shouldPassActorToService_whenActorBodyProvided() throws Exception {
-            // Given
-            NotificationAggregate submitted = new NotificationAggregate();
-            submitted.setId("notif-id-001");
-            submitted.setReferenceNumber(REF_1);
-            submitted.setStatus(NotificationStatus.SUBMITTED);
+            NotificationAggregate submitted = submittedNotification();
 
             when(notificationService.submitNotification(eq(REF_1), eq(SUBMIT_TOKEN), anyString(), any(), anyString()))
                 .thenReturn(submitted);
@@ -784,7 +741,6 @@ class NotificationControllerTest {
                 }
                 """;
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/submit", REF_1)
                     .queryParam("concurrencyToken", String.valueOf(SUBMIT_TOKEN))
                     .contentType(MediaType.APPLICATION_JSON)
@@ -808,7 +764,6 @@ class NotificationControllerTest {
 
         @Test
         void amend_shouldReturn200WithAmendNotification() throws Exception {
-            // Given
             NotificationAggregate amended = new NotificationAggregate();
             amended.setId("notif-id-001");
             amended.setReferenceNumber(REF_1);
@@ -817,7 +772,6 @@ class NotificationControllerTest {
             when(notificationService.amendNotification(eq(REF_1), anyString(), any(), anyString()))
                 .thenReturn(amended);
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/amend", REF_1)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -828,7 +782,6 @@ class NotificationControllerTest {
 
         @Test
         void amend_shouldPassTraceIdAsCorrelationId() throws Exception {
-            // Given
             NotificationAggregate amended = new NotificationAggregate();
             amended.setId("notif-id-001");
             amended.setReferenceNumber(REF_1);
@@ -837,7 +790,6 @@ class NotificationControllerTest {
             when(notificationService.amendNotification(eq(REF_1), eq("trace-xyz"), eq(null), eq(ORG_ID)))
                 .thenReturn(amended);
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/amend", REF_1)
                     .header(traceIdHeader,"trace-xyz")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -849,12 +801,10 @@ class NotificationControllerTest {
 
         @Test
         void amend_shouldReturn404_whenReferenceNumberUnknown() throws Exception {
-            // Given
             when(notificationService.amendNotification(eq(NONEXISTENT_REF), anyString(), any(), anyString()))
                 .thenThrow(new NotFoundException(
                     "Cannot find notification with reference number: " + NONEXISTENT_REF));
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/amend", NONEXISTENT_REF)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -865,12 +815,10 @@ class NotificationControllerTest {
 
         @Test
         void amend_shouldReturn400_whenNotificationNotInAmendableState() throws Exception {
-            // Given
             when(notificationService.amendNotification(eq(REF_1), anyString(), any(), anyString()))
                 .thenThrow(new BadRequestException(
                     "Cannot amend notification with status: DRAFT"));
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/amend", REF_1)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -885,7 +833,6 @@ class NotificationControllerTest {
 
         @Test
         void cancelAmend_shouldReturn200WithSubmittedNotification() throws Exception {
-            // Given
             NotificationAggregate restored = new NotificationAggregate();
             restored.setId("notif-id-001");
             restored.setReferenceNumber(REF_1);
@@ -893,7 +840,6 @@ class NotificationControllerTest {
 
             when(notificationService.cancelAmendNotification(eq(REF_1), any(), any(), anyString())).thenReturn(restored);
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/cancel-amend", REF_1)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -985,11 +931,9 @@ class NotificationControllerTest {
 
         @Test
         void findDashboardPage_shouldReturnEmptyPage() throws Exception {
-            // Given
             when(notificationService.findDashboardPage(eq(1), isNull(), isNull(), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(Collections.emptyList(), 1, 25, 0, 0, 0));
 
-            // When & Then
             mockMvc.perform(get("/notifications")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -1005,7 +949,6 @@ class NotificationControllerTest {
 
         @Test
         void findDashboardPage_shouldReturnPageOfNotifications() throws Exception {
-            // Given
             NotificationView notification1 = testView(REF_1, NotificationStatus.DRAFT,
                 Origin.builder().countryCode("GB").requiresRegionCode("true").internalReference("REF-GB-001").build(),
                 List.of(Commodity.builder().name("Live cattle").build()),
@@ -1022,7 +965,6 @@ class NotificationControllerTest {
                 new NotificationPageResponse(List.of(notification1, notification2), 1, 25, 2, 2,
                     1));
 
-            // When & Then
             mockMvc.perform(get("/notifications")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -1051,11 +993,9 @@ class NotificationControllerTest {
 
         @Test
         void findDashboardPage_shouldPassPageParam() throws Exception {
-            // Given
             when(notificationService.findDashboardPage(eq(2), isNull(), isNull(), isNull(), eq(ORG_ID))).thenReturn(
                 new NotificationPageResponse(Collections.emptyList(), 2, 25, 0, 120, 3));
 
-            // When & Then
             mockMvc.perform(get("/notifications")
                     .param("page", "2")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -1115,7 +1055,6 @@ class NotificationControllerTest {
 
         @Test
         void findFulfilments_shouldReturn200WithTheFulfilmentsView() throws Exception {
-            // Given
             NotificationFulfilmentsView view = NotificationFulfilmentsView.builder()
                 .referenceNumber(REF_1)
                 .concurrencyToken(0L)
@@ -1127,7 +1066,6 @@ class NotificationControllerTest {
                 .build();
             when(notificationService.findFulfilmentsView(eq(REF_1), eq(ORG_ID))).thenReturn(view);
 
-            // When / Then
             mockMvc.perform(get("/notifications/{referenceNumber}/fulfilments", REF_1)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -1142,12 +1080,10 @@ class NotificationControllerTest {
 
         @Test
         void findFulfilments_shouldReturn404_whenReferenceNumberUnknown() throws Exception {
-            // Given
             when(notificationService.findFulfilmentsView(eq(NONEXISTENT_REF), eq(ORG_ID)))
                 .thenThrow(new NotFoundException(
                     "Cannot find notification with reference number: " + NONEXISTENT_REF));
 
-            // When / Then
             mockMvc.perform(get("/notifications/{referenceNumber}/fulfilments", NONEXISTENT_REF)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -1162,7 +1098,6 @@ class NotificationControllerTest {
 
         @Test
         void softDelete_shouldReturn200WithDeletedNotification() throws Exception {
-            // Given
             NotificationAggregate deleted = new NotificationAggregate();
             deleted.setId("notif-id-001");
             deleted.setReferenceNumber(REF_1);
@@ -1170,7 +1105,6 @@ class NotificationControllerTest {
 
             when(notificationService.softDeleteNotification(eq(REF_1), any(), any(), anyString())).thenReturn(deleted);
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/soft-delete", REF_1)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -1181,12 +1115,10 @@ class NotificationControllerTest {
 
         @Test
         void softDelete_shouldReturn404_whenReferenceNumberUnknown() throws Exception {
-            // Given
             when(notificationService.softDeleteNotification(eq(NONEXISTENT_REF), any(), any(), anyString()))
                 .thenThrow(new NotFoundException(
                     "Cannot find notification with reference number: " + NONEXISTENT_REF));
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/soft-delete", NONEXISTENT_REF)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))
@@ -1197,11 +1129,9 @@ class NotificationControllerTest {
 
         @Test
         void softDelete_shouldReturn400_whenNotificationNotInDeletableState() throws Exception {
-            // Given
             when(notificationService.softDeleteNotification(eq(REF_1), any(), any(), anyString()))
                 .thenThrow(new BadRequestException("Cannot delete notification with status: DELETED"));
 
-            // When & Then
             mockMvc.perform(post("/notifications/{referenceNumber}/soft-delete", REF_1)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(ORGANISATION_ID_HEADER, ORG_ID))

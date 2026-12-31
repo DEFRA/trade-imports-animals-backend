@@ -16,7 +16,7 @@ public final class NotificationTestData {
         return Species.builder()
             .value("BOV")
             .text("Bovine")
-            .noOfAnimals(10L)
+            .noOfAnimals(10)
             .noOfPackages(5)
             .earTag("UK01234567890")
             .passport("UK0123456700999")

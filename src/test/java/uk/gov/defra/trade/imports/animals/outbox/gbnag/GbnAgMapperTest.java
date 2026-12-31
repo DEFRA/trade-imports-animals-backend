@@ -266,7 +266,7 @@ class GbnAgMapperTest {
             });
             assertThat(line.specifiedLineTradeDelivery().getFirst().productUnitQuantity())
                 .satisfies(q -> {
-                    assertThat(q.content()).isEqualTo(20L);
+                    assertThat(q.content()).isEqualTo(20);
                     assertThat(q.unitCode()).isNull();
                 });
             assertThat(line.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(1);
@@ -771,13 +771,13 @@ class GbnAgMapperTest {
             .notification(Notification.builder()
                 .commodities(List.of(Commodity.builder()
                         .commodityCode("0102")
-                        .totalNoOfAnimals(15L)
+                        .totalNoOfAnimals(15)
                         .totalNoOfPackages(3)
                         .species(List.of(
                             Species.builder().value("1148346").text("Bos taurus")
-                                .noOfAnimals(12L).noOfPackages(1).build(),
+                                .noOfAnimals(12).noOfPackages(1).build(),
                             Species.builder().value("749313").text("Bubalus bubalis")
-                                .noOfAnimals(3L).noOfPackages(2).build()))
+                                .noOfAnimals(3).noOfPackages(2).build()))
                         .build()))
                 .build())
             .build();
@@ -788,12 +788,12 @@ class GbnAgMapperTest {
         assertThat(lines).satisfiesExactly(
             cattle -> {
                 assertThat(cattle.scientificName()).isEqualTo("Bos taurus");
-                assertThat(cattle.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(12L);
+                assertThat(cattle.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(12);
                 assertThat(cattle.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(1);
             },
             buffalo -> {
                 assertThat(buffalo.scientificName()).isEqualTo("Bubalus bubalis");
-                assertThat(buffalo.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(3L);
+                assertThat(buffalo.specifiedLineTradeDelivery().getFirst().productUnitQuantity().content()).isEqualTo(3);
                 assertThat(buffalo.physicalReferencedLogisticsPackage().getFirst().itemQuantity()).isEqualTo(2);
             });
         assertThat(lines).isNotEmpty().allSatisfy(line -> {
@@ -805,20 +805,20 @@ class GbnAgMapperTest {
     }
 
     @Test
-    void shouldPublishATradeLineQuantityAboveTheLargestInteger() {
+    void shouldPublishATradeLineQuantityOfTheLargestInteger() {
         NotificationAggregate notificationAggregate = NotificationAggregate.builder()
             .referenceNumber("GBN-AG-26-BIGCNT")
             .notification(Notification.builder()
                 .commodities(List.of(Commodity.builder()
                     .commodityCode("0102")
                     .species(List.of(Species.builder()
-                        .value("1148346").text("Bos taurus").noOfAnimals(3_000_000_000L).build()))
+                        .value("1148346").text("Bos taurus").noOfAnimals(Integer.MAX_VALUE).build()))
                     .build()))
                 .build())
             .build();
 
         assertThat(firstLineOf(notificationAggregate).specifiedLineTradeDelivery().getFirst()
-            .productUnitQuantity().content()).isEqualTo(3_000_000_000L);
+            .productUnitQuantity().content()).isEqualTo(Integer.MAX_VALUE);
     }
 
     @Test
@@ -1359,7 +1359,7 @@ class GbnAgMapperTest {
                             .value("1148346")
                             .text("Bos taurus")
                             .commonName("Domestic cattle")
-                            .noOfAnimals(1L)
+                            .noOfAnimals(1)
                             .noOfPackages(1)
                             .build()))
                         .build(),
@@ -1371,7 +1371,7 @@ class GbnAgMapperTest {
                             .value("923501")
                             .text("Felis catus")
                             .commonName("Cat")
-                            .noOfAnimals(1L)
+                            .noOfAnimals(1)
                             .noOfPackages(1)
                             .build()))
                         .build()))
@@ -1396,12 +1396,12 @@ class GbnAgMapperTest {
             .referenceNumber("GBN-AG-26-NOCODE")
             .notification(Notification.builder()
                 .commodities(List.of(Commodity.builder()
-                        .totalNoOfAnimals(1L)
+                        .totalNoOfAnimals(1)
                         .totalNoOfPackages(1)
                         .species(List.of(Species.builder()
                             .value("1148346")
                             .text("Bos taurus")
-                            .noOfAnimals(1L)
+                            .noOfAnimals(1)
                             .noOfPackages(1)
                             .build()))
                         .build()))
@@ -1440,13 +1440,13 @@ class GbnAgMapperTest {
                     .name("Cow")
                     .commodityCode("01020000")
                     .description("Live bovine animals")
-                    .totalNoOfAnimals(20L)
+                    .totalNoOfAnimals(20)
                     .totalNoOfPackages(1)
                     .species(List.of(Species.builder()
                         .value("1148346")
                         .text("Bos taurus")
                         .commonName("Domestic cattle")
-                        .noOfAnimals(20L)
+                        .noOfAnimals(20)
                         .noOfPackages(1)
                         .earTag("UK01234567890")
                         .passport("UK0123456700999")
