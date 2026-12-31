@@ -7,7 +7,6 @@ import com.mongodb.WriteConcern;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.connection.ConnectionPoolSettings;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +21,7 @@ import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.MongoTransactionManager;
 import org.springframework.data.mongodb.config.EnableMongoAuditing;
 import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
+import org.springframework.data.mongodb.core.convert.MongoCustomConversions.BigDecimalRepresentation;
 import uk.gov.defra.trade.imports.animals.configuration.tls.TrustStoreConfiguration;
 import uk.gov.defra.trade.imports.animals.metrics.MongoAvailability;
 import uk.gov.defra.trade.imports.animals.metrics.MongoCallRecorder;
@@ -78,9 +78,10 @@ public class MongoConfig {
 
   @Bean
   MongoCustomConversions mongoCustomConversions() {
-    return new MongoCustomConversions(List.of(
-        new LocalDateStringConverters.LocalDateToStringConverter(),
-        new LocalDateStringConverters.StringToLocalDateConverter()));
+    return MongoCustomConversions.create(conversions -> conversions
+        .registerConverter(new LocalDateStringConverters.LocalDateToStringConverter())
+        .registerConverter(new LocalDateStringConverters.StringToLocalDateConverter())
+        .bigDecimal(BigDecimalRepresentation.STRING));
   }
 
   @Bean
