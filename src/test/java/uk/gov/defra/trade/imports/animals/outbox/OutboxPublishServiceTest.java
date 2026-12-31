@@ -20,11 +20,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outbo
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +40,9 @@ import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import software.amazon.awssdk.services.sns.model.SnsException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxPublishServiceTest {
@@ -66,7 +64,7 @@ class OutboxPublishServiceTest {
 
     @BeforeEach
     void setUp() {
-        ObjectMapper objectMapper = createObjectMapper();
+        JsonMapper objectMapper = createJsonMapper();
         outboxPublishService = new OutboxPublishService(
             outboxEventRepository, snsClient, objectMapper, outboxConfig());
     }
@@ -118,7 +116,7 @@ class OutboxPublishServiceTest {
 
             verify(snsClient).publish(publishCaptor.capture());
             assertThat(event.getPublishedAt()).isNotNull();
-            JsonNode envelope = createObjectMapper().readTree(publishCaptor.getValue().message());
+            JsonNode envelope = createJsonMapper().readTree(publishCaptor.getValue().message());
             assertThat(envelope.get("publishedAt")).isNull();
         }
 
@@ -202,7 +200,7 @@ class OutboxPublishServiceTest {
 
         @Test
         void shouldSkipWhenTopicArnNotConfigured() {
-            ObjectMapper objectMapper = createObjectMapper();
+            JsonMapper objectMapper = createJsonMapper();
             OutboxPublishService service = new OutboxPublishService(
                 outboxEventRepository, snsClient, objectMapper, outboxConfigWithTopicArn(" "));
 
@@ -311,7 +309,7 @@ class OutboxPublishServiceTest {
             throws Exception {
             OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             stubPendingEvents(List.of(event));
-            JsonProcessingException failure = new JsonProcessingException("not serializable") {};
+            JacksonException failure = new JacksonException("not serializable") {};
             OutboxPublishService service = serviceWhoseMapperFailsWith(failure);
 
             assertOneLineWithFieldsAndCause(
@@ -401,7 +399,7 @@ class OutboxPublishServiceTest {
                 .findByPublishedAtIsNullOrderByTimestampAscAggregateVersionAsc(any(Pageable.class)))
                 .thenReturn(List.of(event));
             OutboxPublishService service =
-                serviceWhoseMapperFailsWith(new JsonProcessingException("not serializable") {});
+                serviceWhoseMapperFailsWith(new JacksonException("not serializable") {});
 
             int published = service.publishUnpublishedEvents();
 
@@ -414,7 +412,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldSetFifoFields_evenWhenTopicArnHasNoFifoSuffix() {
             OutboxPublishService fifoService = new OutboxPublishService(
-                outboxEventRepository, snsClient, createObjectMapper(),
+                outboxEventRepository, snsClient, createJsonMapper(),
                 outboxConfigWithTopicArn("arn:aws:sns:eu-west-2:000000000000:no-suffix"));
             OutboxEvent event = unpublishedEvent(REFERENCE_NUMBER, 1L, "trace-001");
             when(outboxEventRepository
@@ -446,7 +444,7 @@ class OutboxPublishServiceTest {
         @Test
         void shouldStopAtMaxEventsPerRun_leavingRemainderUnpublished() {
             OutboxPublishService boundedService = new OutboxPublishService(
-                outboxEventRepository, snsClient, createObjectMapper(),
+                outboxEventRepository, snsClient, createJsonMapper(),
                 outboxConfigWithMaxEventsPerRun(15));
             List<OutboxEvent> backlog = backlogOf(25);
             stubRepositoryServing(backlog);
@@ -517,9 +515,8 @@ class OutboxPublishServiceTest {
         }
     }
 
-    private OutboxPublishService serviceWhoseMapperFailsWith(JsonProcessingException failure)
-        throws JsonProcessingException {
-        ObjectMapper failingMapper = mock(ObjectMapper.class);
+    private OutboxPublishService serviceWhoseMapperFailsWith(JacksonException failure) {
+        JsonMapper failingMapper = mock(JsonMapper.class);
         when(failingMapper.writeValueAsString(any())).thenThrow(failure);
         return new OutboxPublishService(
             outboxEventRepository, snsClient, failingMapper, outboxConfig());
@@ -580,35 +577,33 @@ class OutboxPublishServiceTest {
             Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().stringValue()));
     }
 
-    private static ObjectMapper createObjectMapper() {
-        return new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    private static JsonMapper createJsonMapper() {
+        return JsonMapper.builder().build();
     }
 
     private static void assertPublishedEnvelope(String messageJson, OutboxEvent event) throws Exception {
-        ObjectMapper mapper = createObjectMapper();
+        JsonMapper mapper = createJsonMapper();
         JsonNode body = mapper.readTree(messageJson);
-        assertThat(body.get("eventId").asText()).isEqualTo(event.getEventId());
-        assertThat(body.get("aggregateId").asText()).isEqualTo(event.getAggregateId());
-        assertThat(body.get("aggregateType").asText()).isEqualTo(event.getAggregateType());
-        assertThat(body.get("subType").asText()).isEqualTo(event.getSubType());
+        assertThat(body.get("eventId").asString()).isEqualTo(event.getEventId());
+        assertThat(body.get("aggregateId").asString()).isEqualTo(event.getAggregateId());
+        assertThat(body.get("aggregateType").asString()).isEqualTo(event.getAggregateType());
+        assertThat(body.get("subType").asString()).isEqualTo(event.getSubType());
         assertThat(body.get("aggregateVersion").asLong()).isEqualTo(event.getAggregateVersion());
-        assertThat(body.get("eventType").asText()).isEqualTo(event.getEventType());
+        assertThat(body.get("eventType").asString()).isEqualTo(event.getEventType());
         Instant publishedTimestamp = body.get("timestamp").isNumber()
             ? Instant.ofEpochSecond((long) body.get("timestamp").asDouble())
-            : Instant.parse(body.get("timestamp").asText());
+            : Instant.parse(body.get("timestamp").asString());
         assertThat(publishedTimestamp).isEqualTo(event.getTimestamp());
         JsonNode metadata = body.get("metadata");
-        assertThat(metadata.fieldNames()).toIterable()
+        assertThat(metadata.propertyNames())
             .containsExactlyInAnyOrder("correlationId", "schemaVersion", "schemaUri");
-        assertThat(metadata.get("correlationId").asText())
+        assertThat(metadata.get("correlationId").asString())
             .isEqualTo(event.getMetadata().getCorrelationId());
-        assertThat(metadata.get("schemaVersion").asText())
+        assertThat(metadata.get("schemaVersion").asString())
             .isEqualTo(event.getMetadata().getSchemaVersion());
-        assertThat(metadata.get("schemaUri").asText())
+        assertThat(metadata.get("schemaUri").asString())
             .isEqualTo(event.getMetadata().getSchemaUri());
-        assertThat(body.get("data").get("referenceNumber").asText())
+        assertThat(body.get("data").get("referenceNumber").asString())
             .isEqualTo(event.getData().get("referenceNumber"));
         assertThat(body.has("publishedAt")).isFalse();
     }

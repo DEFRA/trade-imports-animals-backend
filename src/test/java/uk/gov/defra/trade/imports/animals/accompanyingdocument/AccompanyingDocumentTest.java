@@ -3,28 +3,24 @@ package uk.gov.defra.trade.imports.animals.accompanyingdocument;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.json.JsonMapper;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.file.FileStatus;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.file.UploadedFile;
 
 class AccompanyingDocumentTest {
 
-  private ObjectMapper objectMapper;
+  private JsonMapper objectMapper;
 
   @BeforeEach
   void setUp() {
-    objectMapper = new ObjectMapper();
-    objectMapper.registerModule(new JavaTimeModule());
+    objectMapper = JsonMapper.builder().build();
   }
 
   @Nested
@@ -99,26 +95,26 @@ class AccompanyingDocumentTest {
   class FileStatusJsonSerialisation {
 
     @Test
-    void fileStatus_complete_serialisesToUppercaseString() throws JsonProcessingException {
+    void fileStatus_complete_serialisesToUppercaseString() {
       String json = objectMapper.writeValueAsString(FileStatus.COMPLETE);
       assertThat(json).isEqualTo("\"COMPLETE\"");
     }
 
     @Test
-    void fileStatus_rejected_serialisesToUppercaseString() throws JsonProcessingException {
+    void fileStatus_rejected_serialisesToUppercaseString() {
       String json = objectMapper.writeValueAsString(FileStatus.REJECTED);
       assertThat(json).isEqualTo("\"REJECTED\"");
     }
 
     // cdp-uploader sends lowercase; @JsonAlias on the enum is what makes that round-trip.
     @Test
-    void fileStatus_complete_deserialisesFromLowercaseAlias() throws JsonProcessingException {
+    void fileStatus_complete_deserialisesFromLowercaseAlias() {
       FileStatus status = objectMapper.readValue("\"complete\"", FileStatus.class);
       assertThat(status).isEqualTo(FileStatus.COMPLETE);
     }
 
     @Test
-    void fileStatus_rejected_deserialisesFromLowercaseAlias() throws JsonProcessingException {
+    void fileStatus_rejected_deserialisesFromLowercaseAlias() {
       FileStatus status = objectMapper.readValue("\"rejected\"", FileStatus.class);
       assertThat(status).isEqualTo(FileStatus.REJECTED);
     }
@@ -128,16 +124,13 @@ class AccompanyingDocumentTest {
   class DateOfIssueJsonRoundTrip {
 
     @Test
-    void dateOfIssue_roundTrip_survivesJsonSerialiseDeserialise() throws JsonProcessingException {
+    void dateOfIssue_roundTrip_survivesJsonSerialiseDeserialise() {
       LocalDate original = LocalDate.parse("2026-01-15");
 
       AccompanyingDocument doc = AccompanyingDocument.builder()
           .uploadId("upload-round-trip-1")
           .dateOfIssue(original)
           .build();
-
-      // application.yml turns timestamps off; without this the date is written as [2026,1,15].
-      objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
       String json = objectMapper.writeValueAsString(doc);
       AccompanyingDocument deserialised = objectMapper.readValue(json, AccompanyingDocument.class);
@@ -151,13 +144,13 @@ class AccompanyingDocumentTest {
   class DocumentTypeJsonSerialisation {
 
     @Test
-    void documentType_itahc_serialisesToUppercaseString() throws JsonProcessingException {
+    void documentType_itahc_serialisesToUppercaseString() {
       String json = objectMapper.writeValueAsString(DocumentType.ITAHC);
       assertThat(json).isEqualTo("\"ITAHC\"");
     }
 
     @Test
-    void documentType_itahc_deserialisesFromUppercaseString() throws JsonProcessingException {
+    void documentType_itahc_deserialisesFromUppercaseString() {
       DocumentType type = objectMapper.readValue("\"ITAHC\"", DocumentType.class);
       assertThat(type).isEqualTo(DocumentType.ITAHC);
     }
@@ -173,37 +166,37 @@ class AccompanyingDocumentTest {
   class ScanStatusJsonSerialisation {
 
     @Test
-    void scanStatus_pending_serialisesToUppercaseString() throws JsonProcessingException {
+    void scanStatus_pending_serialisesToUppercaseString() {
       String json = objectMapper.writeValueAsString(ScanStatus.PENDING);
       assertThat(json).isEqualTo("\"PENDING\"");
     }
 
     @Test
-    void scanStatus_complete_serialisesToUppercaseString() throws JsonProcessingException {
+    void scanStatus_complete_serialisesToUppercaseString() {
       String json = objectMapper.writeValueAsString(ScanStatus.COMPLETE);
       assertThat(json).isEqualTo("\"COMPLETE\"");
     }
 
     @Test
-    void scanStatus_rejected_serialisesToUppercaseString() throws JsonProcessingException {
+    void scanStatus_rejected_serialisesToUppercaseString() {
       String json = objectMapper.writeValueAsString(ScanStatus.REJECTED);
       assertThat(json).isEqualTo("\"REJECTED\"");
     }
 
     @Test
-    void scanStatus_pending_deserialisesFromUppercaseString() throws JsonProcessingException {
+    void scanStatus_pending_deserialisesFromUppercaseString() {
       ScanStatus status = objectMapper.readValue("\"PENDING\"", ScanStatus.class);
       assertThat(status).isEqualTo(ScanStatus.PENDING);
     }
 
     @Test
-    void scanStatus_complete_deserialisesFromUppercaseString() throws JsonProcessingException {
+    void scanStatus_complete_deserialisesFromUppercaseString() {
       ScanStatus status = objectMapper.readValue("\"COMPLETE\"", ScanStatus.class);
       assertThat(status).isEqualTo(ScanStatus.COMPLETE);
     }
 
     @Test
-    void scanStatus_rejected_deserialisesFromUppercaseString() throws JsonProcessingException {
+    void scanStatus_rejected_deserialisesFromUppercaseString() {
       ScanStatus status = objectMapper.readValue("\"REJECTED\"", ScanStatus.class);
       assertThat(status).isEqualTo(ScanStatus.REJECTED);
     }

@@ -7,8 +7,8 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.joran.JoranConfigurator;
 import ch.qos.logback.classic.util.LogbackMDCAdapter;
 import ch.qos.logback.core.joran.spi.JoranException;
-import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedConsole;
 
 class LogbackSpringConfigTest {
@@ -32,10 +32,10 @@ class LogbackSpringConfigTest {
     }
 
     JsonNode line = console.firstJsonLineWithMessage("Console line");
-    assertThat(line.path("log.level").asText()).isEqualTo("INFO");
-    assertThat(line.path("service.name").asText()).isEqualTo("trade-imports-animals-backend");
-    assertThat(line.path("service.version").asText()).isEqualTo("1.2.3");
-    assertThat(line.path("log").path("logger").asText())
+    assertThat(line.path("log.level").asString()).isEqualTo("INFO");
+    assertThat(line.path("service.name").asString()).isEqualTo("trade-imports-animals-backend");
+    assertThat(line.path("service.version").asString()).isEqualTo("1.2.3");
+    assertThat(line.path("log").path("logger").asString())
         .isEqualTo(LogbackSpringConfigTest.class.getName());
   }
 }

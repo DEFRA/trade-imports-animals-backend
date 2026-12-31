@@ -2,10 +2,9 @@ package uk.gov.defra.trade.imports.animals.accompanyingdocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class DocumentTypeTest {
 
@@ -24,11 +23,10 @@ class DocumentTypeTest {
       "PACKING_OR_SPECIES_LIST",
       "OTHER");
 
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final JsonMapper objectMapper = JsonMapper.builder().build();
 
   @Test
-  void shouldHoldTheFrontendCodesInTheFrontendOrderAndParseEveryOne()
-      throws JsonProcessingException {
+  void shouldHoldTheFrontendCodesInTheFrontendOrderAndParseEveryOne() {
     assertThat(DocumentType.values())
         .extracting(Enum::name)
         .containsExactlyElementsOf(FRONTEND_DOCUMENT_TYPES);

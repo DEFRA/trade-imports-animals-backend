@@ -3,7 +3,6 @@ package uk.gov.defra.trade.imports.animals.integration.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.defra.trade.imports.animals.testsupport.PublishedEventSchemaUris.publishedEventSchemaUri;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -11,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import software.amazon.awssdk.services.sqs.model.Message;
+import tools.jackson.databind.JsonNode;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 import uk.gov.defra.trade.imports.animals.notification.NotificationTestSupport;
@@ -49,37 +49,37 @@ class OutboxPollerIT extends OutboxIntegrationBase {
 
         List<Message> messages = awaitSqsMessages(2);
         JsonNode snsEnvelope = snsEnvelopeByAggregateVersion(messages, 2L);
-        JsonNode publishedMessage = objectMapper.readTree(snsEnvelope.get("Message").asText());
+        JsonNode publishedMessage = objectMapper.readTree(snsEnvelope.get("Message").asString());
         assertThat(publishedMessage.get("aggregateVersion").asLong()).isEqualTo(2L);
-        assertThat(publishedMessage.get("eventId").asText()).isEqualTo(submittedEvent.getEventId());
-        assertThat(publishedMessage.get("aggregateId").asText()).isEqualTo(
+        assertThat(publishedMessage.get("eventId").asString()).isEqualTo(submittedEvent.getEventId());
+        assertThat(publishedMessage.get("aggregateId").asString()).isEqualTo(
             submittedEvent.getAggregateId());
-        assertThat(publishedMessage.get("aggregateType").asText()).isEqualTo("Notification");
-        assertThat(publishedMessage.get("subType").asText()).isEqualTo("GBN-AG");
-        assertThat(publishedMessage.get("eventType").asText())
+        assertThat(publishedMessage.get("aggregateType").asString()).isEqualTo("Notification");
+        assertThat(publishedMessage.get("subType").asString()).isEqualTo("GBN-AG");
+        assertThat(publishedMessage.get("eventType").asString())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationSubmitted");
         assertThat(publishedMessage.get("timestamp")).isNotNull();
-        assertThat(publishedMessage.get("metadata").get("correlationId").asText())
+        assertThat(publishedMessage.get("metadata").get("correlationId").asString())
             .isEqualTo(TRACE_PREFIX + "001");
-        assertThat(publishedMessage.get("metadata").get("schemaVersion").asText())
+        assertThat(publishedMessage.get("metadata").get("schemaVersion").asString())
             .isEqualTo("1.0.0");
         String submittedSchemaUri = publishedEventSchemaUri(
             outboxConfig, "gbn-ag-event-notification-submitted-v1.schema.json");
-        assertThat(publishedMessage.get("metadata").get("schemaUri").asText())
+        assertThat(publishedMessage.get("metadata").get("schemaUri").asString())
             .isEqualTo(submittedSchemaUri);
         assertThat(publishedMessage.get("data").get("exchangedDocument").get("identifier")
-            .asText()).isEqualTo(referenceNumber);
+            .asString()).isEqualTo(referenceNumber);
         assertThat(publishedMessage.get("data").get("exchangedDocument").get("versionId")
             .textValue()).isEqualTo("1");
         assertThat(publishedMessage.has("publishedAt")).isFalse();
 
         JsonNode attributes = snsEnvelope.get("MessageAttributes");
-        assertThat(attributes.get("eventType").get("Value").asText())
+        assertThat(attributes.get("eventType").get("Value").asString())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationSubmitted");
-        assertThat(attributes.get("correlationId").get("Value").asText())
+        assertThat(attributes.get("correlationId").get("Value").asString())
             .isEqualTo(TRACE_PREFIX + "001");
-        assertThat(attributes.get("schemaVersion").get("Value").asText()).isEqualTo("1.0.0");
-        assertThat(attributes.get("schemaUri").get("Value").asText()).isEqualTo(submittedSchemaUri);
+        assertThat(attributes.get("schemaVersion").get("Value").asString()).isEqualTo("1.0.0");
+        assertThat(attributes.get("schemaUri").get("Value").asString()).isEqualTo(submittedSchemaUri);
     }
 
     @Test
@@ -107,7 +107,7 @@ class OutboxPollerIT extends OutboxIntegrationBase {
         assertThat(outboxPublishService.publishUnpublishedEvents()).isEqualTo(1);
 
         JsonNode attributes = objectMapper.readTree(awaitSqsMessage().body()).get("MessageAttributes");
-        assertThat(attributes.get("correlationId").get("Value").asText())
+        assertThat(attributes.get("correlationId").get("Value").asString())
             .isEqualTo(stored.getMetadata().getCorrelationId());
     }
 
@@ -157,22 +157,22 @@ class OutboxPollerIT extends OutboxIntegrationBase {
         JsonNode firstSubmitEnvelope = snsEnvelopeByAggregateVersion(messages, 2L);
         JsonNode secondSubmitEnvelope = snsEnvelopeByAggregateVersion(messages, 3L);
         assertThat(
-            firstSubmitEnvelope.get("MessageAttributes").get("correlationId").get("Value").asText())
+            firstSubmitEnvelope.get("MessageAttributes").get("correlationId").get("Value").asString())
             .isEqualTo("trace-v1");
         assertThat(secondSubmitEnvelope.get("MessageAttributes").get("correlationId").get("Value")
-            .asText())
+            .asString())
             .isEqualTo("trace-v2");
 
-        JsonNode firstPayload = objectMapper.readTree(firstSubmitEnvelope.get("Message").asText());
+        JsonNode firstPayload = objectMapper.readTree(firstSubmitEnvelope.get("Message").asString());
         JsonNode secondPayload = objectMapper.readTree(
-            secondSubmitEnvelope.get("Message").asText());
+            secondSubmitEnvelope.get("Message").asString());
         assertThat(firstPayload.get("aggregateVersion").asLong()).isEqualTo(2L);
         assertThat(secondPayload.get("aggregateVersion").asLong()).isEqualTo(3L);
         assertThat(
-            firstPayload.get("data").get("exchangedDocument").get("identifier").asText()).isEqualTo(
+            firstPayload.get("data").get("exchangedDocument").get("identifier").asString()).isEqualTo(
             referenceNumber);
         assertThat(secondPayload.get("data").get("exchangedDocument").get("identifier")
-            .asText()).isEqualTo(referenceNumber);
+            .asString()).isEqualTo(referenceNumber);
         assertThat(firstPayload.has("publishedAt")).isFalse();
         assertThat(secondPayload.has("publishedAt")).isFalse();
     }
@@ -209,20 +209,20 @@ class OutboxPollerIT extends OutboxIntegrationBase {
 
         List<Message> messages = awaitSqsMessages(2);
         JsonNode snsEnvelope = snsEnvelopeByAggregateVersion(messages, 2L);
-        JsonNode publishedMessage = objectMapper.readTree(snsEnvelope.get("Message").asText());
+        JsonNode publishedMessage = objectMapper.readTree(snsEnvelope.get("Message").asString());
         assertThat(publishedMessage.get("aggregateVersion").asLong()).isEqualTo(2L);
-        assertThat(publishedMessage.get("eventType").asText())
+        assertThat(publishedMessage.get("eventType").asString())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationEdited");
-        assertThat(publishedMessage.get("metadata").get("correlationId").asText())
+        assertThat(publishedMessage.get("metadata").get("correlationId").asString())
             .isEqualTo(TRACE_PREFIX + "edited-001");
-        assertThat(publishedMessage.get("data").get("exchangedDocument").get("identifier").asText())
+        assertThat(publishedMessage.get("data").get("exchangedDocument").get("identifier").asString())
             .isEqualTo(referenceNumber);
         assertThat(publishedMessage.has("publishedAt")).isFalse();
 
         JsonNode attributes = snsEnvelope.get("MessageAttributes");
-        assertThat(attributes.get("eventType").get("Value").asText())
+        assertThat(attributes.get("eventType").get("Value").asString())
             .isEqualTo("uk.gov.defra.imports.notification.NotificationEdited");
-        assertThat(attributes.get("correlationId").get("Value").asText())
+        assertThat(attributes.get("correlationId").get("Value").asString())
             .isEqualTo(TRACE_PREFIX + "edited-001");
     }
 
@@ -278,7 +278,7 @@ class OutboxPollerIT extends OutboxIntegrationBase {
     }
 
     private String aggregateIdOf(Message message) throws Exception {
-        return objectMapper.readTree(objectMapper.readTree(message.body()).get("Message").asText())
-            .get("aggregateId").asText();
+        return objectMapper.readTree(objectMapper.readTree(message.body()).get("Message").asString())
+            .get("aggregateId").asString();
     }
 }
