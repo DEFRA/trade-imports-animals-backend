@@ -614,7 +614,7 @@ class DocumentControllerTest {
           .andExpect(status().isOk())
           .andExpect(header().string(
               "Content-Disposition",
-              "attachment; filename=\"=?UTF-8?Q?test-doc.pdf?=\"; filename*=UTF-8''test-doc.pdf"))
+              "attachment; filename=\"test-doc.pdf\"; filename*=UTF-8''test-doc.pdf"))
           .andExpect(header().string("Content-Type", "application/pdf"));
     }
 
