@@ -5,6 +5,7 @@ import static uk.gov.defra.trade.imports.animals.testsupport.PublishedEventSchem
 
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -2267,6 +2268,28 @@ class NotificationIT extends IntegrationBase {
     }
 
     @Test
+    void post_shouldStoreASpeciesTotalGrossWeightAsTextKeepingItsScale() {
+        String referenceNumber = createGerminalWithQuantities().getReferenceNumber();
+
+        assertThat(storedFirstSpecies(referenceNumber).get("totalGrossWeight"))
+            .isInstanceOf(String.class)
+            .isEqualTo("24.50");
+    }
+
+    @Test
+    void read_shouldReturnTheDecimalOfASpeciesTotalGrossWeightStoredAsText() {
+        String referenceNumber = createGerminalWithQuantities().getReferenceNumber();
+        mongoTemplate.getCollection("notification").updateOne(
+            Filters.eq("referenceNumber", referenceNumber),
+            Updates.set("notification.commodities.0.species.0.totalGrossWeight", "7.250"));
+
+        Species semen = NotificationTestSupport.findByReferenceNumber(mongoTemplate, referenceNumber)
+            .orElseThrow().getNotification().getCommodities().getFirst().getSpecies().getFirst();
+
+        assertThat(semen.getTotalGrossWeight()).isEqualTo(new BigDecimal("7.250"));
+    }
+
+    @Test
     void submit_shouldPublishATradeLineQuantityOfTheLargestInteger() {
         NotificationDto dto = createNotificationDto("GB", "Live cattle");
         dto.setCategory(NotificationCategory.LIVE_ANIMALS);
@@ -2346,6 +2369,13 @@ class NotificationIT extends IntegrationBase {
         NotificationDto dto = createNotificationDto("GB", "Live cattle");
         dto.setCategory(category);
         return saveAndRead(dto);
+    }
+
+    private Document storedFirstSpecies(String referenceNumber) {
+        Document storedNotification = NotificationTestSupport.storedDocument(mongoTemplate, referenceNumber)
+            .get("notification", Document.class);
+        Document firstCommodity = storedNotification.getList("commodities", Document.class).getFirst();
+        return firstCommodity.getList("species", Document.class).getFirst();
     }
 
     private String storedCategory(String referenceNumber) {
