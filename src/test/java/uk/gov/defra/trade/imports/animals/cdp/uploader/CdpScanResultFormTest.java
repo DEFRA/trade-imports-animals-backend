@@ -7,8 +7,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.logged
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,15 +14,16 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.file.FileStatus;
 
 class CdpScanResultFormTest {
 
-  private ObjectMapper objectMapper;
+  private JsonMapper objectMapper;
 
   @BeforeEach
   void setUp() {
-    objectMapper = new ObjectMapper();
+    objectMapper = JsonMapper.builder().build();
   }
 
   private static CdpScanResultFile scannedFile() {
@@ -37,8 +36,7 @@ class CdpScanResultFormTest {
   class Deserialization {
 
     @Test
-    void deserialize_shouldPopulateFilesMap_whenJsonContainsFileField()
-        throws JsonProcessingException {
+    void deserialize_shouldPopulateFilesMap_whenJsonContainsFileField() {
       String json = """
           {
             "certificateFile": {
@@ -75,8 +73,7 @@ class CdpScanResultFormTest {
     }
 
     @Test
-    void deserialize_shouldPopulateMultipleFileFields_whenJsonContainsMultipleKeys()
-        throws JsonProcessingException {
+    void deserialize_shouldPopulateMultipleFileFields_whenJsonContainsMultipleKeys() {
       String json = """
           {
             "passportFile": {
@@ -118,8 +115,7 @@ class CdpScanResultFormTest {
     }
 
     @Test
-    void deserialize_shouldReturnEmptyFilesMap_whenJsonObjectIsEmpty()
-        throws JsonProcessingException {
+    void deserialize_shouldReturnEmptyFilesMap_whenJsonObjectIsEmpty() {
       CdpScanResultForm form = objectMapper.readValue("{}", CdpScanResultForm.class);
 
       assertThat(form.getFiles()).isNotNull();
@@ -127,8 +123,7 @@ class CdpScanResultFormTest {
     }
 
     @Test
-    void deserialize_shouldKeepOnlyTheFileEntries_whenOtherFormValuesAreSubmittedAlongsideTheFile()
-        throws JsonProcessingException {
+    void deserialize_shouldKeepOnlyTheFileEntries_whenOtherFormValuesAreSubmittedAlongsideTheFile() {
       String json = """
           {
             "documentType": "ITAHC",
@@ -192,8 +187,7 @@ class CdpScanResultFormTest {
     }
 
     @Test
-    void deserialize_shouldBindTheKnownComponents_whenAFileEntryCarriesAnUnknownField()
-        throws JsonProcessingException {
+    void deserialize_shouldBindTheKnownComponents_whenAFileEntryCarriesAnUnknownField() {
       String json = """
           {
             "file": {

@@ -17,7 +17,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs.outbo
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +28,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.services.sns.model.SnsException;
+import tools.jackson.core.JacksonException;
 import uk.gov.defra.trade.imports.animals.audit.Action;
 import uk.gov.defra.trade.imports.animals.audit.Audit;
 import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
@@ -66,7 +66,7 @@ class OutboxReplayServiceTest {
     class Replay {
 
         @Test
-        void replay_shouldPublishEventsInOrderAndReturnCount() throws JsonProcessingException {
+        void replay_shouldPublishEventsInOrderAndReturnCount() {
             List<OutboxEvent> events = givenTwoStoredEvents();
             OutboxEvent v1 = events.get(0);
             OutboxEvent v2 = events.get(1);
@@ -80,7 +80,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldWriteAuditRecordAfterSuccessfulPublish() throws JsonProcessingException {
+        void replay_shouldWriteAuditRecordAfterSuccessfulPublish() {
             OutboxEvent v1 = storedEvent("evt-1", 1L);
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of(v1));
             when(auditRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -99,7 +99,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldThrowNotFoundException_whenNoEventsExist() throws JsonProcessingException {
+        void replay_shouldThrowNotFoundException_whenNoEventsExist() {
             when(outboxService.findByReferenceNumber(REF)).thenReturn(List.of());
 
             assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
@@ -129,12 +129,11 @@ class OutboxReplayServiceTest {
 
 
         @Test
-        void replay_shouldStopPublishingAndStillWriteAuditRecord_whenFirstEventIsNotSerializable()
-            throws JsonProcessingException {
+        void replay_shouldStopPublishingAndStillWriteAuditRecord_whenFirstEventIsNotSerializable() {
             List<OutboxEvent> events = givenTwoStoredEvents();
             OutboxEvent v1 = events.get(0);
             OutboxEvent v2 = events.get(1);
-            JsonProcessingException badPayload = new JsonProcessingException("bad payload") {};
+            JacksonException badPayload = new JacksonException("bad payload") {};
             doThrow(badPayload).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
 
             assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
@@ -147,12 +146,11 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldStopPublishingAndWriteFailureAuditRecord_whenLaterEventIsNotSerializable()
-            throws JsonProcessingException {
+        void replay_shouldStopPublishingAndWriteFailureAuditRecord_whenLaterEventIsNotSerializable() {
             List<OutboxEvent> events = givenTwoStoredEvents();
             OutboxEvent v1 = events.get(0);
             OutboxEvent v2 = events.get(1);
-            lenient().doThrow(new JsonProcessingException("bad payload") {})
+            lenient().doThrow(new JacksonException("bad payload") {})
                 .when(outboxPublishService).publishToSns(eq(v2), eq(TOPIC_ARN));
 
             assertThatThrownBy(() -> outboxReplayService.replay(REF, AUDIT_CTX))
@@ -165,7 +163,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldRethrowTheSnsException_whenSnsPublishFails() throws JsonProcessingException {
+        void replay_shouldRethrowTheSnsException_whenSnsPublishFails() {
             OutboxEvent v1 = givenTwoStoredEvents().get(0);
             SnsException refused = snsRefusal();
             doThrow(refused).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
@@ -174,7 +172,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldNotPublishLaterEvents_whenAnEventFails() throws JsonProcessingException {
+        void replay_shouldNotPublishLaterEvents_whenAnEventFails() {
             List<OutboxEvent> events = givenTwoStoredEvents();
             OutboxEvent v1 = events.get(0);
             OutboxEvent v2 = events.get(1);
@@ -187,7 +185,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldAuditFailure_whenSnsPublishFails() throws JsonProcessingException {
+        void replay_shouldAuditFailure_whenSnsPublishFails() {
             OutboxEvent v1 = givenTwoStoredEvents().get(0);
             doThrow(snsRefusal()).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
 
@@ -198,7 +196,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldAuditTraceId_whenSnsPublishFails() throws JsonProcessingException {
+        void replay_shouldAuditTraceId_whenSnsPublishFails() {
             OutboxEvent v1 = givenTwoStoredEvents().get(0);
             doThrow(snsRefusal()).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
 
@@ -226,8 +224,7 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldLogTheEventAndTheSnsExceptionsTypeAndMessage_whenSnsPublishFails()
-            throws JsonProcessingException {
+        void replay_shouldLogTheEventAndTheSnsExceptionsTypeAndMessage_whenSnsPublishFails() {
             OutboxEvent v1 = givenTwoStoredEvents().get(0);
             doThrow(snsRefusal()).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
 
@@ -247,10 +244,9 @@ class OutboxReplayServiceTest {
         }
 
         @Test
-        void replay_shouldLogTheEventAndTheJsonExceptionsTypeAndMessage_whenPayloadIsNotSerializable()
-            throws JsonProcessingException {
+        void replay_shouldLogTheEventAndTheJsonExceptionsTypeAndMessage_whenPayloadIsNotSerializable() {
             OutboxEvent v1 = givenTwoStoredEvents().get(0);
-            JsonProcessingException badPayload = new JsonProcessingException("bad payload") {};
+            JacksonException badPayload = new JacksonException("bad payload") {};
             doThrow(badPayload).when(outboxPublishService).publishToSns(eq(v1), eq(TOPIC_ARN));
 
             List<ILoggingEvent> lines = loggedBy(OutboxReplayService.class,

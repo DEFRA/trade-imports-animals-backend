@@ -1,6 +1,5 @@
 package uk.gov.defra.trade.imports.animals.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -11,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
@@ -25,6 +25,7 @@ import org.springframework.web.client.RestClient;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
 import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocumentRepository;
@@ -48,6 +49,7 @@ import uk.gov.defra.trade.imports.animals.notification.Origin;
 import uk.gov.defra.trade.imports.animals.notification.SaveNotificationDto;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureTestRestTemplate
 @ActiveProfiles("integration-test")
 public abstract class IntegrationBase {
 
@@ -122,8 +124,8 @@ public abstract class IntegrationBase {
                     .formatted(OAUTH_CONTAINER.getHost(), OAUTH_CONTAINER.getMappedPort(8080)));
         registry.add("spring.security.jwt.aud", () -> "integration-test");
 
-        registry.add("spring.data.mongodb.uri", MONGO_CONTAINER::getReplicaSetUrl);
-        registry.add("spring.data.mongodb.ssl.enabled", () -> "false");
+        registry.add("spring.mongodb.uri", MONGO_CONTAINER::getReplicaSetUrl);
+        registry.add("spring.mongodb.ssl.enabled", () -> "false");
     }
 
     protected WebTestClient webClient(String clientType) {

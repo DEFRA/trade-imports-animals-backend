@@ -1,7 +1,5 @@
 package uk.gov.defra.trade.imports.animals.outbox;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.annotation.Timed;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -17,6 +15,8 @@ import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.SnsException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import uk.gov.defra.trade.imports.animals.configuration.OutboxConfig;
 import uk.gov.defra.trade.imports.animals.logging.LogFields;
 import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
@@ -34,7 +34,7 @@ public class OutboxPublishService {
 
     private final OutboxEventRepository outboxEventRepository;
     private final SnsClient snsClient;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final OutboxConfig outboxConfig;
 
     @Timed("service.publishUnpublishedEvents.time")
@@ -97,7 +97,7 @@ public class OutboxPublishService {
             publishToSns(event, topicArn);
             outboxEventRepository.save(event);
             return EventOutcome.PUBLISHED;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             event.setPublishedAt(null);
             OutboxEventLog.about(log.atError(), event)
                 .setCause(e)
@@ -120,8 +120,8 @@ public class OutboxPublishService {
 
     private record BatchOutcome(int published, int skipped, boolean stoppedOnError) {}
 
-    void publishToSns(OutboxEvent event, String topicArn) throws JsonProcessingException {
-        String messageBody = objectMapper.writeValueAsString(event);
+    void publishToSns(OutboxEvent event, String topicArn) {
+        String messageBody = jsonMapper.writeValueAsString(event);
         snsClient.publish(PublishRequest.builder()
             .topicArn(topicArn)
             .message(messageBody)

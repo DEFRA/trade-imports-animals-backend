@@ -16,7 +16,7 @@ import uk.gov.defra.trade.imports.animals.notification.NotificationAggregate;
 @TestPropertySource(
     properties = {
         "notification.ttl.expiry.enabled=true",
-        "spring.data.mongodb.database=notification-expiry-startup-it"
+        "spring.mongodb.database=notification-expiry-startup-it"
     })
 class NotificationExpiryStartupIT extends IntegrationBase {
 

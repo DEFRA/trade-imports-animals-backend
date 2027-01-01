@@ -8,8 +8,6 @@ import static uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.logged
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -24,6 +22,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.FieldSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.AccompanyingDocument;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.DocumentType;
 import uk.gov.defra.trade.imports.animals.accompanyingdocument.ScanStatus;
@@ -86,7 +86,7 @@ class GbnAgMapperTest {
 
         @Test
         void shouldSendTheDocumentRevisionNumberAsAJsonString() {
-            JsonNode exchangedDocument = new ObjectMapper().valueToTree(result.exchangedDocument());
+            JsonNode exchangedDocument = JsonMapper.builder().build().valueToTree(result.exchangedDocument());
 
             assertThat(exchangedDocument.get("versionId").isTextual()).isTrue();
             assertThat(exchangedDocument.get("versionId").textValue()).isEqualTo("1");
@@ -94,9 +94,9 @@ class GbnAgMapperTest {
 
         @Test
         void shouldSendExactlyTheExchangedDocumentKeysPimsReads() {
-            JsonNode exchangedDocument = new ObjectMapper().valueToTree(result.exchangedDocument());
+            JsonNode exchangedDocument = JsonMapper.builder().build().valueToTree(result.exchangedDocument());
 
-            assertThat(exchangedDocument.fieldNames()).toIterable().containsExactlyInAnyOrder(
+            assertThat(exchangedDocument.propertyNames()).containsExactlyInAnyOrder(
                 "identifier",
                 "traderAssignedId",
                 "notificationStatusCode",
@@ -108,7 +108,7 @@ class GbnAgMapperTest {
 
         @Test
         void shouldSendNoIssuerAnywhereInTheEventData() {
-            JsonNode eventData = new ObjectMapper().valueToTree(result);
+            JsonNode eventData = JsonMapper.builder().build().valueToTree(result);
 
             assertThat(eventData.findValues("issuer")).isEmpty();
         }
@@ -1268,14 +1268,14 @@ class GbnAgMapperTest {
         TradeCountry wholeCountry = originCountryFor(Origin.builder().countryCode("FR").requiresRegionCode("no").build());
         TradeCountry subdivision = originCountryFor(Origin.builder().countryCode("ES").countrySubdivisionCode("ES-CN").build());
 
-        JsonNode wholeCountryJson = new ObjectMapper().valueToTree(wholeCountry);
-        JsonNode subdivisionJson = new ObjectMapper().valueToTree(subdivision);
+        JsonNode wholeCountryJson = JsonMapper.builder().build().valueToTree(wholeCountry);
+        JsonNode subdivisionJson = JsonMapper.builder().build().valueToTree(subdivision);
 
         assertThat(wholeCountryJson.has("subordinateTradeCountrySubDivision")).isFalse();
         assertThat(wholeCountryJson.has("regionOfOriginCode")).isFalse();
         assertThat(subdivisionJson.has("regionOfOriginCode")).isFalse();
-        assertThat(subdivisionJson.path("subordinateTradeCountrySubDivision").path(0).fieldNames())
-            .toIterable().containsExactlyInAnyOrder("identifier", "urlId", "functionTypeCode");
+        assertThat(subdivisionJson.path("subordinateTradeCountrySubDivision").path(0).propertyNames())
+            .containsExactlyInAnyOrder("identifier", "urlId", "functionTypeCode");
     }
 
     private TradeCountry originCountryFor(Origin origin) {

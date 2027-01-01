@@ -1,16 +1,15 @@
 package uk.gov.defra.trade.imports.animals.cdp.uploader;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import uk.gov.defra.trade.imports.animals.logging.LogFields;
 import uk.gov.defra.trade.imports.animals.logging.NamedValuesText;
 
@@ -45,14 +44,13 @@ public class CdpScanResultForm {
   }
 
   @Slf4j
-  static class Deserializer extends JsonDeserializer<CdpScanResultForm> {
+  static class Deserializer extends ValueDeserializer<CdpScanResultForm> {
 
     private static final String FILE_ENTRY_MARKER = "fileId";
 
     @Override
-    public CdpScanResultForm deserialize(JsonParser parser, DeserializationContext context)
-        throws IOException {
-      JsonNode root = parser.readValueAsTree();
+    public CdpScanResultForm deserialize(JsonParser parser, DeserializationContext context) {
+      JsonNode root = context.readTree(parser);
       CdpScanResultForm form = new CdpScanResultForm();
       for (Map.Entry<String, JsonNode> formValue : root.properties()) {
         String fieldName = formValue.getKey();

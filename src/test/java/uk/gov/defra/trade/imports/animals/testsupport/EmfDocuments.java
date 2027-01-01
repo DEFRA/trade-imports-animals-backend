@@ -1,8 +1,8 @@
 package uk.gov.defra.trade.imports.animals.testsupport;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
+import tools.jackson.databind.JsonNode;
 
 public final class EmfDocuments {
 
@@ -13,11 +13,11 @@ public final class EmfDocuments {
   }
 
   public static String namespaceOf(JsonNode document) {
-    return directiveOf(document).path("Namespace").asText();
+    return directiveOf(document).path("Namespace").asString();
   }
 
   public static String unitOf(JsonNode document) {
-    return directiveOf(document).path("Metrics").path(0).path("Unit").asText();
+    return directiveOf(document).path("Metrics").path(0).path("Unit").asString();
   }
 
   public static List<List<String>> dimensionSetsOf(JsonNode document) {
@@ -27,7 +27,7 @@ public final class EmfDocuments {
         .forEach(
             dimensionSet -> {
               List<String> keys = new ArrayList<>();
-              dimensionSet.forEach(key -> keys.add(key.asText()));
+              dimensionSet.forEach(key -> keys.add(key.asString()));
               dimensionSets.add(keys);
             });
     return dimensionSets;

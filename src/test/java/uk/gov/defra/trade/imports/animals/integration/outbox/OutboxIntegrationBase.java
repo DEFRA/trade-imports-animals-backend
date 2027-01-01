@@ -3,8 +3,6 @@ package uk.gov.defra.trade.imports.animals.integration.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.floci.testcontainers.FlociContainer;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,6 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.lifecycle.Startables;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import uk.gov.defra.trade.imports.animals.testsupport.ContainerImages;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.sns.SnsClient;
@@ -129,7 +129,7 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
     protected NotificationRepository notificationRepository;
 
     @Autowired
-    protected ObjectMapper objectMapper;
+    protected JsonMapper objectMapper;
 
     @BeforeEach
     void clearOutboxState() {
@@ -200,7 +200,7 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
         throws Exception {
         for (Message message : messages) {
             JsonNode snsEnvelope = objectMapper.readTree(message.body());
-            JsonNode payload = objectMapper.readTree(snsEnvelope.get("Message").asText());
+            JsonNode payload = objectMapper.readTree(snsEnvelope.get("Message").asString());
             if (payload.get("aggregateVersion").asLong() == aggregateVersion) {
                 return snsEnvelope;
             }
@@ -237,9 +237,7 @@ abstract class OutboxIntegrationBase extends IntegrationBase {
 
     protected void assertOnlyEventTypeAttributeDelivered(Message message) throws Exception {
         JsonNode attributes = objectMapper.readTree(message.body()).get("MessageAttributes");
-        List<String> names = new ArrayList<>();
-        attributes.fieldNames().forEachRemaining(names::add);
-        assertThat(names).containsExactly("eventType");
+        assertThat(attributes.propertyNames()).containsExactly("eventType");
     }
 
     protected String createAndSubmitNotification(String traceId) {

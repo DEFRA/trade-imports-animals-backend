@@ -1,6 +1,5 @@
 package uk.gov.defra.trade.imports.animals.outbox;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import io.micrometer.core.annotation.Timed;
 import java.time.Instant;
 import java.util.List;
@@ -9,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.sns.model.SnsException;
+import tools.jackson.core.JacksonException;
 import uk.gov.defra.trade.imports.animals.audit.Action;
 import uk.gov.defra.trade.imports.animals.audit.Audit;
 import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
@@ -45,7 +45,7 @@ public class OutboxReplayService {
         for (OutboxEvent event : events) {
             try {
                 outboxPublishService.publishToSns(event, topicArn);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 logReplayFailure("Outbox event payload is not serializable", event, e);
                 failure = new TradeImportsAnimalsBackendException(
                     "Outbox event payload is not serializable: " + event.getEventId(), e);

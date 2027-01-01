@@ -2,13 +2,13 @@ package uk.gov.defra.trade.imports.animals.integration.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import software.amazon.awssdk.services.sqs.model.Message;
+import tools.jackson.databind.JsonNode;
 import uk.gov.defra.trade.imports.animals.audit.Action;
 import uk.gov.defra.trade.imports.animals.audit.Audit;
 import uk.gov.defra.trade.imports.animals.audit.AuditRepository;
@@ -64,8 +64,8 @@ class ReplayIT extends OutboxIntegrationBase {
 
         List<Message> messages = awaitSqsMessages(1);
         JsonNode snsEnvelope = snsEnvelopeByAggregateVersion(messages, 1L);
-        JsonNode payload = objectMapper.readTree(snsEnvelope.get("Message").asText());
-        assertThat(payload.get("eventId").asText()).isEqualTo(event.getEventId());
+        JsonNode payload = objectMapper.readTree(snsEnvelope.get("Message").asString());
+        assertThat(payload.get("eventId").asString()).isEqualTo(event.getEventId());
         assertThat(payload.get("aggregateVersion").asLong()).isEqualTo(1L);
     }
 
@@ -144,8 +144,8 @@ class ReplayIT extends OutboxIntegrationBase {
         assertThat(messages).hasSize(3);
         for (Message message : messages) {
             JsonNode payload = objectMapper.readTree(
-                objectMapper.readTree(message.body()).get("Message").asText());
-            assertThat(payload.get("data").get("exchangedDocument").get("identifier").asText())
+                objectMapper.readTree(message.body()).get("Message").asString());
+            assertThat(payload.get("data").get("exchangedDocument").get("identifier").asString())
                 .isEqualTo(referenceNumber);
         }
     }

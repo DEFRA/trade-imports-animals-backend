@@ -29,13 +29,12 @@ import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.dest
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.species;
 import static uk.gov.defra.trade.imports.animals.utils.NotificationTestData.transporters;
 
+import tools.jackson.databind.json.JsonMapper;
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.LoggedLine;
 import uk.gov.defra.trade.imports.animals.testsupport.OutboxConfigs;
 import uk.gov.defra.trade.imports.animals.testsupport.CapturedLogs.ThrowingRunnable;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -134,7 +133,7 @@ class NotificationServiceTest {
         documentService = new DocumentService(accompanyingDocumentRepository, uploadSessionRepository, notificationRepository);
         outboxService = new OutboxService(
             outboxEventRepository,
-            new ObjectMapper().registerModule(new JavaTimeModule()),
+            JsonMapper.builder().build(),
             new GbnAgEventDataMapper(),
             documentService,
             OutboxConfigs.outboxConfig());

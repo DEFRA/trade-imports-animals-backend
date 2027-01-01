@@ -1,9 +1,9 @@
 package uk.gov.defra.trade.imports.animals.notification;
 
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * Interface projection backing {@code GET /notifications?…}. SpEL accessors unwrap

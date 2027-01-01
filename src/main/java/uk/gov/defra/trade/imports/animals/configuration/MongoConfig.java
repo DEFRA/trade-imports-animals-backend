@@ -7,7 +7,6 @@ import com.mongodb.WriteConcern;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.connection.ConnectionPoolSettings;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +21,7 @@ import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.MongoTransactionManager;
 import org.springframework.data.mongodb.config.EnableMongoAuditing;
 import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
+import org.springframework.data.mongodb.core.convert.MongoCustomConversions.BigDecimalRepresentation;
 import uk.gov.defra.trade.imports.animals.configuration.tls.TrustStoreConfiguration;
 import uk.gov.defra.trade.imports.animals.metrics.MongoAvailability;
 import uk.gov.defra.trade.imports.animals.metrics.MongoCallRecorder;
@@ -33,10 +33,10 @@ public class MongoConfig {
 
   @Bean
   ConnectionPoolSettings connectionPoolSettings(
-      @Value("${spring.data.mongodb.connection-pool.min-size}") int minPoolSize,
-      @Value("${spring.data.mongodb.connection-pool.max-size}") int maxPoolSize,
-      @Value("${spring.data.mongodb.connection-pool.max-wait-time-ms}") int maxWaitTimeMs,
-      @Value("${spring.data.mongodb.connection-pool.max-connection-idle-time-ms}")
+      @Value("${spring.mongodb.connection-pool.min-size}") int minPoolSize,
+      @Value("${spring.mongodb.connection-pool.max-size}") int maxPoolSize,
+      @Value("${spring.mongodb.connection-pool.max-wait-time-ms}") int maxWaitTimeMs,
+      @Value("${spring.mongodb.connection-pool.max-connection-idle-time-ms}")
           int maxIdleTimeMs) {
 
     return ConnectionPoolSettings.builder()
@@ -49,10 +49,10 @@ public class MongoConfig {
 
   @Bean
   MongoClientSettings mongoClientSettings(
-      @Value("${spring.data.mongodb.ssl.enabled}") boolean sslEnabled,
-      @Value("${spring.data.mongodb.uri}") String mongoUri,
-      @Value("${spring.data.mongodb.read-preference}") ReadPreference readPreference,
-      @Value("${spring.data.mongodb.write-concern}") WriteConcern writeConcern,
+      @Value("${spring.mongodb.ssl.enabled}") boolean sslEnabled,
+      @Value("${spring.mongodb.uri}") String mongoUri,
+      @Value("${spring.mongodb.read-preference}") ReadPreference readPreference,
+      @Value("${spring.mongodb.write-concern}") WriteConcern writeConcern,
       TrustStoreConfiguration trustStoreConfiguration,
       ConnectionPoolSettings connectionPoolSettings,
       MongoAvailability mongoAvailability,
@@ -78,9 +78,10 @@ public class MongoConfig {
 
   @Bean
   MongoCustomConversions mongoCustomConversions() {
-    return new MongoCustomConversions(List.of(
-        new LocalDateStringConverters.LocalDateToStringConverter(),
-        new LocalDateStringConverters.StringToLocalDateConverter()));
+    return MongoCustomConversions.create(conversions -> conversions
+        .registerConverter(new LocalDateStringConverters.LocalDateToStringConverter())
+        .registerConverter(new LocalDateStringConverters.StringToLocalDateConverter())
+        .bigDecimal(BigDecimalRepresentation.STRING));
   }
 
   @Bean
@@ -101,7 +102,7 @@ public class MongoConfig {
 
   @Bean
   LockProvider lockProvider(MongoClient mongoClient,
-      @Value("${spring.data.mongodb.database}") String dbName) {
+      @Value("${spring.mongodb.database}") String dbName) {
     return new MongoLockProvider(mongoClient.getDatabase(dbName));
   }
 
